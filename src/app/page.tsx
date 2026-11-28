@@ -21,7 +21,9 @@ const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://hunayshallots.com"
 // prerender would bake in an empty list until the first revalidation.
 export const dynamic = "force-dynamic";
 
-const TITLE = "Fried Shallots Manufacturer & Exporter from Indonesia";
+// Brand first: the root layout's "%s | Hunay" template does not apply to the homepage, and
+// "hunay" searches (the top query) showed a title without the brand name.
+const TITLE = "Hunay Fried Shallots – Manufacturer & Exporter from Indonesia";
 const DESCRIPTION =
   "Manufacturer & exporter of fried shallots, fried garlic and sambal from Indonesia. Halal, HACCP, ISO 9001. Bulk, OEM & private label. Request a quote.";
 
@@ -34,7 +36,7 @@ export const metadata: Metadata = {
     type: "website",
     url: BASE_URL,
     siteName: "Hunay Fried Onions",
-    title: `${TITLE} | Hunay`,
+    title: TITLE,
     description: DESCRIPTION,
     images: [{ url: "/og-image.jpg", width: 1200, height: 630, alt: "Hunay premium fried shallots — export quality from Indonesia" }],
   },
@@ -55,7 +57,7 @@ const webPageSchema = {
   "@type": "WebPage",
   "@id": `${BASE_URL}/#webpage`,
   url: BASE_URL,
-  name: `${TITLE} | Hunay`,
+  name: TITLE,
   inLanguage: "en",
   isPartOf: { "@id": `${BASE_URL}/#website` },
   about: { "@id": `${BASE_URL}/#organization` },
