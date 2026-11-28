@@ -126,11 +126,12 @@ model AdminUser {
   @@map("admin_users")
 }
 
-// Orders from TikTok Shop / Shopee, entered by hand in /admin/orders/new.
+// Orders from TikTok Shop / Shopee and direct sales (POS), entered by hand in /admin/orders/new.
 model MarketplaceOrder {
-  id           String   @id @default(cuid())
-  channel      String // "tiktok" | "shopee"
-  externalId   String   @map("external_id") // order number in the marketplace
+  id            String   @id @default(cuid())
+  channel       String // "tiktok" | "shopee" | "pos"
+  externalId    String   @map("external_id") // marketplace order number, or receipt number for POS
+  paymentMethod String?  @map("payment_method") // POS only: "tunai" | "transfer" | "qris"
   customerName String?  @map("customer_name")
   // [{ productId, name, quantity, price }] — prices in IDR
   items        Json

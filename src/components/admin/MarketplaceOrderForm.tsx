@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { MARKETPLACE_STATUSES } from "@/lib/status";
+import { MARKETPLACE_STATUSES, PAYMENT_METHODS } from "@/lib/status";
 
 type ProductOption = { id: string; nameId: string; price: number; stock: number };
 type Row = { key: number; productId: string; quantity: number; price: number };
@@ -16,6 +16,8 @@ export default function MarketplaceOrderForm({
   products: ProductOption[];
   action: (formData: FormData) => Promise<void>;
 }) {
+  const [channel, setChannel] = useState("");
+  const isPos = channel === "pos";
   const [rows, setRows] = useState<Row[]>([{ key: 0, productId: "", quantity: 1, price: 0 }]);
   const update = (key: number, patch: Partial<Row>) =>
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
@@ -26,19 +28,41 @@ export default function MarketplaceOrderForm({
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Kanal</label>
-          <select name="channel" required defaultValue="" className={input}>
+          <select
+            name="channel"
+            required
+            value={channel}
+            onChange={(e) => setChannel(e.target.value)}
+            className={input}
+          >
             <option value="" disabled>Pilih…</option>
             <option value="tiktok">TikTok Shop</option>
             <option value="shopee">Shopee</option>
+            <option value="pos">Penjualan Langsung (POS)</option>
           </select>
         </div>
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">No. Pesanan Marketplace</label>
-          <input name="externalId" required maxLength={80} className={input} />
+          <label className="block text-sm font-medium text-gray-700 mb-1">
+            {isPos ? (
+              <>
+                No. Nota <span className="text-gray-400 font-normal">(opsional)</span>
+              </>
+            ) : (
+              "No. Pesanan Marketplace"
+            )}
+          </label>
+          <input
+            name="externalId"
+            required={!isPos}
+            maxLength={80}
+            placeholder={isPos ? "kosong = dibuat otomatis" : undefined}
+            className={input}
+          />
         </div>
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Status</label>
-          <select name="status" defaultValue="diproses" className={input}>
+          {/* key: re-mount so the default follows the channel — POS sales are usually done on the spot */}
+          <select key={isPos ? "pos" : "mp"} name="status" defaultValue={isPos ? "selesai" : "diproses"} className={input}>
             {MARKETPLACE_STATUSES.map((s) => (
               <option key={s.value} value={s.value}>{s.label}</option>
             ))}
@@ -46,11 +70,23 @@ export default function MarketplaceOrderForm({
         </div>
       </div>
 
-      <div>
-        <label className="block text-sm font-medium text-gray-700 mb-1">
-          Nama Pembeli <span className="text-gray-400 font-normal">(opsional)</span>
-        </label>
-        <input name="customerName" maxLength={120} className={input} />
+      <div className={`grid grid-cols-1 gap-4 ${isPos ? "md:grid-cols-2" : ""}`}>
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">
+            Nama Pembeli <span className="text-gray-400 font-normal">(opsional)</span>
+          </label>
+          <input name="customerName" maxLength={120} className={input} />
+        </div>
+        {isPos && (
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Metode Bayar</label>
+            <select name="paymentMethod" defaultValue="tunai" className={input}>
+              {PAYMENT_METHODS.map((m) => (
+                <option key={m.value} value={m.value}>{m.label}</option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
 
       <div>

@@ -16,13 +16,20 @@ export const LOCAL_STATUSES = [
   { value: "batal", label: "Batal", className: "bg-gray-200 text-gray-600" },
 ] as const;
 
-// TikTok Shop / Shopee orders entered by hand.
+// TikTok Shop / Shopee orders and direct sales (POS) entered by hand.
 export const MARKETPLACE_STATUSES = [
   { value: "baru", label: "Baru", className: "bg-red-100 text-red-700" },
   { value: "diproses", label: "Diproses", className: "bg-amber-100 text-amber-700" },
   { value: "dikirim", label: "Dikirim", className: "bg-purple-100 text-purple-700" },
   { value: "selesai", label: "Selesai", className: "bg-green-100 text-green-700" },
   { value: "batal", label: "Batal", className: "bg-gray-200 text-gray-600" },
+] as const;
+
+// Payment methods for direct sales (POS).
+export const PAYMENT_METHODS = [
+  { value: "tunai", label: "Tunai" },
+  { value: "transfer", label: "Transfer" },
+  { value: "qris", label: "QRIS" },
 ] as const;
 
 // Statuses that mean the goods are taken out of stock (processed or later, not cancelled).

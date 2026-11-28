@@ -19,7 +19,7 @@ export default async function AdminStockPage() {
     <div>
       <h1 className="text-2xl font-bold text-gray-900 mb-2">Stok</h1>
       <p className="text-sm text-gray-500 mb-6">
-        Satu stok untuk semua kanal: hunayshallots.com, bawanghunay.com, TikTok Shop, dan Shopee. Stok
+        Satu stok untuk semua kanal: hunayshallots.com, bawanghunay.com, TikTok Shop, Shopee, dan penjualan langsung (POS). Stok
         berkurang otomatis saat pesanan diproses dan kembali jika pesanan dibatalkan. Isi jumlah hasil
         hitung fisik / produksi baru lalu klik Simpan.
       </p>
