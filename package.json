@@ -1,6 +1,6 @@
 {
   "name": "hunayid",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -21,7 +21,7 @@
     "iconsax-react": "^0.0.8",
     "ioredis": "^5.11.0",
     "lucide-react": "^0.563.0",
-    "next": "16.4.3",
+    "next": "16.4.6",
     "next-cloudinary": "^7.0.0",
     "nodemailer": "^10.2.1",
     "prisma": "^7.8.0",
@@ -37,7 +37,7 @@
     "cloudinary": "^2.10.0",
     "dotenv": "^17.4.2",
     "eslint": "^9",
-    "eslint-config-next": "16.4.3",
+    "eslint-config-next": "16.4.6",
     "tailwindcss": "^4",
     "tsx": "^4.22.4",
     "typescript": "^5"
