@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { getProducts } from "@/actions/products";
 import { createMarketplaceOrder } from "@/actions/marketplace";
+import { requirePermission } from "@/actions/auth";
 import MarketplaceOrderForm from "@/components/admin/MarketplaceOrderForm";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Catat Pesanan Marketplace / POS | Hunay Admin" };
 
 export default async function NewMarketplaceOrderPage() {
+  await requirePermission("recordManualOrders");
   const products = await getProducts().catch(() => []);
   return (
     <div className="max-w-3xl">

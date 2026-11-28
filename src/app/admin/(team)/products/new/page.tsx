@@ -1,11 +1,13 @@
 import { createProduct } from "@/actions/products";
+import { requirePermission } from "@/actions/auth";
 import ProductForm from "@/components/admin/ProductForm";
 import Link from "next/link";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Tambah Produk | Hunay Admin" };
 
-export default function NewProductPage() {
+export default async function NewProductPage() {
+  await requirePermission("products");
   return (
     <div>
       <div className="flex items-center gap-3 mb-6">

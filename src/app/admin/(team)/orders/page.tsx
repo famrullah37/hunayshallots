@@ -12,6 +12,8 @@ import { getPayments, setPaid } from "@/actions/payments";
 import { paymentKey } from "@/lib/sales";
 import type { StockChannel } from "@/lib/stock";
 import { STOCK_OUT_STATUSES } from "@/lib/status";
+import { requirePermission } from "@/actions/auth";
+import { can } from "@/lib/roles";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Pesanan | Hunay Admin" };
@@ -42,9 +44,16 @@ export default async function AdminOrdersPage({
   searchParams: Promise<{ source?: string; only?: string }>;
 }) {
   const { source = "all", only } = await searchParams;
+  const user = await requirePermission("viewOrders");
+  const canChangeStatus = can(user.role, "changeOrderStatus");
+  const canMarkPaid = can(user.role, "markPaid");
+  const canRecord = can(user.role, "recordManualOrders");
+  // Kasir only works with the sales it records: keep website customers' addresses and phone numbers out of view.
+  const manualOnly = user.role === "kasir";
+
   const [exportOrders, localOrders, marketplaceOrders, products, payments] = await Promise.all([
-    getOrders().catch(() => []),
-    fetchLocalOrders(),
+    manualOnly ? [] : getOrders().catch(() => []),
+    manualOnly ? [] : fetchLocalOrders(),
     getMarketplaceOrders().catch(() => []),
     getProducts().catch(() => []),
     getPayments().catch(() => new Map()),
@@ -79,6 +88,7 @@ export default async function AdminOrdersPage({
         paidBy={p?.paidBy}
         paidAt={p?.paidAt}
         onChange={setPaid.bind(null, channelOf(e), e.order.id)}
+        readOnly={!canMarkPaid}
       />
     );
   };
@@ -109,12 +119,14 @@ export default async function AdminOrdersPage({
           Pesanan ({all.length})
           {newCount > 0 && <span className="ml-2 text-base font-semibold text-red-600">· {newCount} baru</span>}
         </h1>
-        <Link
-          href="/admin/orders/new"
-          className="px-4 py-2 bg-green-700 text-white rounded-lg font-medium hover:bg-green-800 transition"
-        >
-          + Catat Pesanan TikTok Shop / Shopee / POS
-        </Link>
+        {canRecord && (
+          <Link
+            href="/admin/orders/new"
+            className="px-4 py-2 bg-green-700 text-white rounded-lg font-medium hover:bg-green-800 transition"
+          >
+            + Catat Pesanan TikTok Shop / Shopee / POS
+          </Link>
+        )}
       </div>
       <p className="text-sm text-gray-500 mb-4">
         Pesanan dari hunayshallots.com (ekspor/retail luar negeri), bawanghunay.com (pasar Indonesia), TikTok Shop, Shopee,
@@ -131,8 +143,10 @@ export default async function AdminOrdersPage({
 
       <div className="flex flex-wrap gap-2 mb-6">
         <Link href={filterHref("all", only)} className={chip(source === "all")}>Semua</Link>
-        <Link href={filterHref("export", only)} className={chip(source === "export")}>hunayshallots.com</Link>
-        {isLocalOrdersEnabled && (
+        {!manualOnly && (
+          <Link href={filterHref("export", only)} className={chip(source === "export")}>hunayshallots.com</Link>
+        )}
+        {isLocalOrdersEnabled && !manualOnly && (
           <Link href={filterHref("lokal", only)} className={chip(source === "lokal")}>bawanghunay.com</Link>
         )}
         <Link href={filterHref("tiktok", only)} className={chip(source === "tiktok")}>TikTok Shop</Link>
@@ -155,11 +169,11 @@ export default async function AdminOrdersPage({
         <div className="space-y-3">
           {entries.map((e) =>
             e.source === "export" ? (
-              <ExportOrderCard key={`export-${e.order.id}`} order={e.order} paid={paidToggle(e)} />
+              <ExportOrderCard key={`export-${e.order.id}`} order={e.order} paid={paidToggle(e)} readOnly={!canChangeStatus} />
             ) : e.source === "lokal" ? (
-              <LocalOrderCard key={`lokal-${e.order.id}`} order={e.order} paid={paidToggle(e)} />
+              <LocalOrderCard key={`lokal-${e.order.id}`} order={e.order} paid={paidToggle(e)} readOnly={!canChangeStatus} />
             ) : (
-              <MarketplaceOrderCard key={`mp-${e.order.id}`} order={e.order} paid={paidToggle(e)} />
+              <MarketplaceOrderCard key={`mp-${e.order.id}`} order={e.order} paid={paidToggle(e)} readOnly={!canChangeStatus} />
             )
           )}
         </div>
@@ -173,7 +187,7 @@ function SourceBadge({ source }: { source: keyof typeof SOURCE_LABEL }) {
   return <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${s.className}`}>{s.text}</span>;
 }
 
-function ExportOrderCard({ order: o, paid }: { order: ExportOrder; paid: React.ReactNode }) {
+function ExportOrderCard({ order: o, paid, readOnly }: { order: ExportOrder; paid: React.ReactNode; readOnly: boolean }) {
   const items = o.items as OrderItemInput[];
   const waDigits = o.whatsapp.replace(/\D/g, "");
   return (
@@ -187,7 +201,7 @@ function ExportOrderCard({ order: o, paid }: { order: ExportOrder; paid: React.R
         </div>
         <div className="flex items-center gap-3">
           {paid}
-          <StatusSelect status={o.status} handledBy={o.handledBy} onChange={updateOrderStatus.bind(null, o.id)} />
+          <StatusSelect status={o.status} handledBy={o.handledBy} onChange={updateOrderStatus.bind(null, o.id)} readOnly={readOnly} />
           <span className="text-xs text-gray-400">{dateTime(o.createdAt)}</span>
         </div>
       </div>
@@ -227,7 +241,7 @@ function ExportOrderCard({ order: o, paid }: { order: ExportOrder; paid: React.R
   );
 }
 
-function MarketplaceOrderCard({ order: o, paid }: { order: MarketplaceOrder; paid: React.ReactNode }) {
+function MarketplaceOrderCard({ order: o, paid, readOnly }: { order: MarketplaceOrder; paid: React.ReactNode; readOnly: boolean }) {
   const items = o.items as MarketplaceItem[];
   return (
     <div className="bg-white rounded-xl border border-gray-200 p-5">
@@ -246,6 +260,7 @@ function MarketplaceOrderCard({ order: o, paid }: { order: MarketplaceOrder; pai
             handledBy={o.handledBy}
             options={MARKETPLACE_STATUSES}
             onChange={updateMarketplaceOrderStatus.bind(null, o.id)}
+            readOnly={readOnly}
           />
           <span className="text-xs text-gray-400">{dateTime(o.createdAt)}</span>
         </div>
@@ -271,6 +286,12 @@ function MarketplaceOrderCard({ order: o, paid }: { order: MarketplaceOrder; pai
           </span>
         )}
       </p>
+      {o.address && (
+        <p className="mt-1 text-sm text-gray-700 whitespace-pre-line">
+          <span className="text-gray-400">Alamat: </span>
+          {o.address}
+        </p>
+      )}
       {o.notes && (
         <p className="mt-1 text-sm text-gray-700 whitespace-pre-line">
           <span className="text-gray-400">Catatan: </span>
@@ -281,7 +302,7 @@ function MarketplaceOrderCard({ order: o, paid }: { order: MarketplaceOrder; pai
   );
 }
 
-function LocalOrderCard({ order: o, paid }: { order: LocalOrder; paid: React.ReactNode }) {
+function LocalOrderCard({ order: o, paid, readOnly }: { order: LocalOrder; paid: React.ReactNode; readOnly: boolean }) {
   // bawanghunay.com stores Indonesian numbers like 0812…; WhatsApp needs 62812…
   const digits = (o.customer?.phone ?? "").replace(/\D/g, "").replace(/^0/, "62");
   const shipping =
@@ -305,6 +326,7 @@ function LocalOrderCard({ order: o, paid }: { order: LocalOrder; paid: React.Rea
             handledBy={o.handledBy ?? null}
             options={LOCAL_STATUSES}
             onChange={updateLocalOrderStatus.bind(null, o.id)}
+            readOnly={readOnly}
           />
           <span className="text-xs text-gray-400">{dateTime(new Date(o.createdAt))}</span>
         </div>

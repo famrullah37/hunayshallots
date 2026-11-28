@@ -7,13 +7,25 @@ export default function PaidToggle({
   paidBy,
   paidAt,
   onChange,
+  readOnly = false,
 }: {
   paid: boolean;
   paidBy?: string | null;
   paidAt?: Date | null;
   onChange: (paid: boolean) => Promise<void>;
+  /** Only admin may change the paid status; other roles see it. */
+  readOnly?: boolean;
 }) {
   const [pending, startTransition] = useTransition();
+  if (readOnly) {
+    return paid ? (
+      <span className="rounded-full px-3 py-1 text-xs font-semibold bg-green-600 text-white">✓ Lunas</span>
+    ) : (
+      <span className="rounded-full px-3 py-1 text-xs font-semibold border border-gray-200 text-gray-500">
+        Belum lunas
+      </span>
+    );
+  }
   const toggle = () => {
     if (paid && !confirm("Batalkan status lunas pesanan ini?")) return;
     startTransition(() => onChange(!paid));

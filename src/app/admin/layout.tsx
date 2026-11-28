@@ -1,13 +1,15 @@
 import Link from "next/link";
 import Image from "next/image";
-import { getCurrentUser, logoutAction, type Role } from "@/actions/auth";
+import { getCurrentUser, logoutAction } from "@/actions/auth";
+import { homeFor, roleLabel, type Role } from "@/lib/roles";
 
 const NAV: { href: string; label: string; roles: Role[] }[] = [
   { href: "/admin", label: "Dashboard", roles: ["admin"] },
-  { href: "/admin/orders", label: "Pesanan", roles: ["admin", "produksi"] },
+  { href: "/admin/orders", label: "Pesanan", roles: ["admin", "produksi", "kasir", "gudang"] },
+  { href: "/admin/orders/new", label: "Catat Penjualan", roles: ["kasir"] },
   { href: "/admin/inquiries", label: "Penawaran", roles: ["admin", "produksi"] },
   { href: "/admin/products", label: "Produk", roles: ["admin", "produksi"] },
-  { href: "/admin/stock", label: "Stok", roles: ["admin", "produksi"] },
+  { href: "/admin/stock", label: "Stok", roles: ["admin", "produksi", "kasir", "gudang"] },
   { href: "/admin/reports", label: "Laporan", roles: ["admin"] },
   { href: "/admin/blog", label: "Blog", roles: ["admin"] },
   { href: "/admin/videos", label: "Video", roles: ["admin"] },
@@ -25,7 +27,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     <div className="min-h-screen bg-gray-50">
       <nav className="bg-green-800 text-white px-6 py-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-          <Link href={user.role === "admin" ? "/admin" : "/admin/orders"} className="flex items-center gap-2">
+          <Link href={homeFor(user.role)} className="flex items-center gap-2">
             <Image src="/hunay_logo.png" alt="Hunay" width={36} height={36} className="rounded-md" />
             <span className="font-bold text-lg">Admin</span>
           </Link>
@@ -38,7 +40,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         </div>
         <div className="flex items-center gap-4 text-sm">
           <span className="text-green-200">
-            {user.name} · {user.role === "admin" ? "Admin" : "Produksi"}
+            {user.name} · {roleLabel(user.role)}
           </span>
           <form action={logoutAction}>
             <button type="submit" className="text-green-200 hover:text-white transition">

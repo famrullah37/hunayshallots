@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { requireTeam } from "@/actions/auth";
+import { requirePermission } from "@/actions/auth";
 import { MARKETPLACE_STATUSES, PAYMENT_METHODS } from "@/lib/status";
 import { applyStock, type StockChannel } from "@/lib/stock";
 
@@ -36,24 +36,25 @@ function posStamp() {
 }
 
 export async function getMarketplaceOrders() {
-  await requireTeam();
+  await requirePermission("viewOrders");
   return prisma.marketplaceOrder.findMany({ orderBy: { createdAt: "desc" }, take: 500 });
 }
 
 /** All manual orders in [start, end) — for reports, which must not be cut off by the list limit. */
 export async function getMarketplaceOrdersBetween(start: Date, end: Date) {
-  await requireTeam();
+  await requirePermission("viewOrders");
   return prisma.marketplaceOrder.findMany({ where: { createdAt: { gte: start, lt: end } } });
 }
 
 export async function createMarketplaceOrder(formData: FormData) {
-  const user = await requireTeam();
+  const user = await requirePermission("recordManualOrders");
   const channel = String(formData.get("channel") ?? "");
   const status = String(formData.get("status") ?? "baru");
   // POS sales often have no receipt number: number them by time, e.g. POS-20261128-1405.
   const externalId =
     String(formData.get("externalId") ?? "").trim().slice(0, 80) ||
-    (channel === "pos" ? `POS-${posStamp()}` : "");
+    // Random suffix: two cashiers saving in the same second must not collide with the duplicate check.
+    (channel === "pos" ? `POS-${posStamp()}-${Math.random().toString(36).slice(2, 5).toUpperCase()}` : "");
   if (!CHANNELS.includes(channel) || !externalId) throw new Error("Kanal dan nomor pesanan wajib diisi");
   const payment = String(formData.get("paymentMethod") ?? "");
   const paymentMethod =
@@ -88,6 +89,7 @@ export async function createMarketplaceOrder(formData: FormData) {
         externalId,
         paymentMethod,
         customerName: String(formData.get("customerName") ?? "").trim().slice(0, 120) || null,
+        address: String(formData.get("address") ?? "").trim().slice(0, 1000) || null,
         items,
         total: items.reduce((sum, i) => sum + i.price * i.quantity, 0),
         notes: String(formData.get("notes") ?? "").trim().slice(0, 1000) || null,
@@ -108,7 +110,7 @@ export async function createMarketplaceOrder(formData: FormData) {
 }
 
 export async function updateMarketplaceOrderStatus(id: string, status: string) {
-  const user = await requireTeam();
+  const user = await requirePermission("changeOrderStatus");
   if (!MARKETPLACE_STATUSES.some((s) => s.value === status)) return;
   await prisma.$transaction(async (tx) => {
     const order = await tx.marketplaceOrder.update({

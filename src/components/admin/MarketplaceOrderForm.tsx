@@ -90,7 +90,7 @@ export default function MarketplaceOrderForm({
           <label className="block text-sm font-medium text-gray-700 mb-1">
             Nama Pembeli <span className="text-gray-400 font-normal">(opsional)</span>
           </label>
-          <input name="customerName" maxLength={120} className={input} />
+          <input name="customerName" maxLength={120} autoComplete="off" className={input} />
         </div>
         {isPos && (
           <div>
@@ -102,6 +102,19 @@ export default function MarketplaceOrderForm({
             </select>
           </div>
         )}
+      </div>
+
+      <div>
+        <label className="block text-sm font-medium text-gray-700 mb-1">
+          Alamat Pengiriman <span className="text-gray-400 font-normal">(opsional)</span>
+        </label>
+        <textarea
+          name="address"
+          rows={2}
+          maxLength={1000}
+          placeholder={isPos ? "kosongkan jika barang diambil langsung" : "alamat dari aplikasi marketplace"}
+          className={input}
+        />
       </div>
 
       <div>

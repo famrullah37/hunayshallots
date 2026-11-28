@@ -6,14 +6,14 @@ import { redis } from "@/lib/redis";
 import { prisma } from "@/lib/prisma";
 import { verifyPassword } from "@/lib/password";
 import crypto from "crypto";
+import { can, homeFor, isRole, type Permission, type Role } from "@/lib/roles";
 
 const COOKIE_NAME = "admin_token";
 const SESSION_TTL = 60 * 60 * 24 * 7; // 7 days in seconds
 const RATE_LIMIT_TTL = 60 * 15; // 15 minutes
 const MAX_ATTEMPTS = 5;
 
-// "admin" sees everything; "produksi" (production team) handles orders, quote requests and products.
-export type Role = "admin" | "produksi";
+// Roles and their permissions live in @/lib/roles.
 export type CurrentUser = { id: string | null; name: string; role: Role };
 
 // Session values in Redis: "admin" for the owner account from env (also what
@@ -38,10 +38,6 @@ function getRateLimitKey(ip: string) {
 
 function getSessionKey(token: string) {
   return `session:admin:${token}`;
-}
-
-function homeFor(role: Role) {
-  return role === "admin" ? "/admin" : "/admin/orders";
 }
 
 export async function loginAction(formData: FormData) {
@@ -80,7 +76,7 @@ export async function loginAction(formData: FormData) {
     const user = await prisma.adminUser.findUnique({ where: { username } }).catch(() => null);
     if (user?.isActive && (await verifyPassword(password, user.passwordHash))) {
       sessionValue = `user:${user.id}`;
-      role = user.role === "admin" ? "admin" : "produksi";
+      role = isRole(user.role) ? user.role : "produksi";
     }
   }
 
@@ -136,7 +132,7 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
 
     const user = await prisma.adminUser.findUnique({ where: { id: session.slice(5) } });
     if (!user?.isActive) return null;
-    return { id: user.id, name: user.name, role: user.role === "admin" ? "admin" : "produksi" };
+    return { id: user.id, name: user.name, role: isRole(user.role) ? user.role : "produksi" };
   } catch {
     return null;
   }
@@ -157,7 +153,15 @@ export async function requireAdmin(): Promise<CurrentUser> {
   return requireRole(["admin"]);
 }
 
-/** Admin or production team: orders, quote requests, products. */
+/** Admin or production team: quote requests, products. */
 export async function requireTeam(): Promise<CurrentUser> {
   return requireRole(["admin", "produksi"]);
+}
+
+/** Any role that has this permission (see @/lib/roles). */
+export async function requirePermission(permission: Permission): Promise<CurrentUser> {
+  const user = await getCurrentUser();
+  if (!user) redirect("/admin/login");
+  if (!can(user.role, permission)) redirect(homeFor(user.role));
+  return user;
 }

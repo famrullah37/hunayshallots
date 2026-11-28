@@ -1,10 +1,13 @@
 import { getInquiries, updateInquiryStatus } from "@/actions/inquiry";
+import { requirePermission } from "@/actions/auth";
 import StatusSelect from "@/components/admin/StatusSelect";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Permintaan Penawaran | Hunay Admin" };
 
 export default async function AdminInquiriesPage() {
+  // Guard before the catch below, which would otherwise swallow the redirect for other roles.
+  await requirePermission("inquiries");
   const inquiries = await getInquiries().catch(() => []);
   const newCount = inquiries.filter((q) => q.status === "new").length;
 

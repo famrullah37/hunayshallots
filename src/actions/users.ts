@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { hashPassword } from "@/lib/password";
 import { requireAdmin } from "@/actions/auth";
+import { isRole } from "@/lib/roles";
 
 export type UserFormState = { ok: boolean; error?: string };
 
@@ -22,7 +23,7 @@ export async function createUser(_prev: UserFormState, formData: FormData): Prom
   const name = String(formData.get("name") ?? "").trim().slice(0, 80);
   const username = String(formData.get("username") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
-  const role = formData.get("role") === "admin" ? "admin" : "produksi";
+  const role = isRole(formData.get("role")) ? String(formData.get("role")) : "produksi";
 
   if (!name || !username || !password) return { ok: false, error: "Semua kolom wajib diisi." };
   if (!/^[a-z0-9._-]{3,32}$/.test(username)) {

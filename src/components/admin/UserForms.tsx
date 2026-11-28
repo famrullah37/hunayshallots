@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import type { UserFormState } from "@/actions/users";
+import { ROLES } from "@/lib/roles";
 
 const input =
   "w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500";
@@ -33,8 +34,9 @@ export function CreateUserForm({ action }: { action: FormAction }) {
       <label className="block">
         <span className="text-xs font-medium text-gray-600">Peran</span>
         <select name="role" defaultValue="produksi" className={input}>
-          <option value="produksi">Produksi</option>
-          <option value="admin">Admin</option>
+          {ROLES.map((r) => (
+            <option key={r.value} value={r.value}>{r.label}</option>
+          ))}
         </select>
       </label>
       <button

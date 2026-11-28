@@ -1,12 +1,14 @@
 import Link from "next/link";
 import Image from "next/image";
 import { getProducts, deleteProduct } from "@/actions/products";
+import { requirePermission } from "@/actions/auth";
 import DeleteButton from "@/components/admin/DeleteButton";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Produk | Hunay Admin" };
 
 export default async function AdminProductsPage() {
+  await requirePermission("products");
   const products = await getProducts().catch(() => []);
 
   return (

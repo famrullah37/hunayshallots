@@ -3,7 +3,7 @@
 import { headers } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import { redis } from "@/lib/redis";
-import { requireTeam } from "@/actions/auth";
+import { requirePermission } from "@/actions/auth";
 import { revalidatePath } from "next/cache";
 import { isStatus, LOCAL_STATUSES } from "@/lib/status";
 import { fetchLocalOrders, setLocalOrderStatus } from "@/lib/bawanghunay";
@@ -87,18 +87,18 @@ export async function submitOrder(input: OrderInput): Promise<{ ok: boolean }> {
 }
 
 export async function getOrders() {
-  await requireTeam();
+  await requirePermission("viewOrders");
   return prisma.order.findMany({ orderBy: { createdAt: "desc" }, take: 500 });
 }
 
 /** All orders in [start, end) — for reports, which must not be cut off by the list limit. */
 export async function getOrdersBetween(start: Date, end: Date) {
-  await requireTeam();
+  await requirePermission("viewOrders");
   return prisma.order.findMany({ where: { createdAt: { gte: start, lt: end } } });
 }
 
 export async function updateOrderStatus(id: string, status: string) {
-  const user = await requireTeam();
+  const user = await requirePermission("changeOrderStatus");
   if (!isStatus(status)) return;
   await prisma.$transaction(async (tx) => {
     const order = await tx.order.update({
@@ -115,7 +115,7 @@ export async function updateOrderStatus(id: string, status: string) {
 
 // Orders from bawanghunay.com live in that site's own storage; update them through its internal API.
 export async function updateLocalOrderStatus(id: string, status: string) {
-  const user = await requireTeam();
+  const user = await requirePermission("changeOrderStatus");
   if (!LOCAL_STATUSES.some((s) => s.value === status)) return;
   const ok = await setLocalOrderStatus(id, status, user.name);
   if (!ok) throw new Error("Gagal mengubah status pesanan bawanghunay.com");

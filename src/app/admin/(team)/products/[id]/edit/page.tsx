@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { updateProduct } from "@/actions/products";
+import { requirePermission } from "@/actions/auth";
 import ProductForm from "@/components/admin/ProductForm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -8,6 +9,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Edit Produk | Hunay Admin" };
 
 export default async function EditProductPage({ params }: { params: Promise<{ id: string }> }) {
+  await requirePermission("products");
   const { id } = await params;
   const product = await prisma.product.findUnique({ where: { id } });
   if (!product) notFound();

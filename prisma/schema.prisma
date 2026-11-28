@@ -133,6 +133,7 @@ model MarketplaceOrder {
   externalId    String   @map("external_id") // marketplace order number, or receipt number for POS
   paymentMethod String?  @map("payment_method") // POS only: "tunai" | "transfer" | "qris"
   customerName String?  @map("customer_name")
+  address      String?  @db.Text
   // [{ productId, name, quantity, price }] — prices in IDR
   items        Json
   total        Int

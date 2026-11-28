@@ -1,4 +1,5 @@
 import { getUsers, createUser, setUserActive, resetUserPassword } from "@/actions/users";
+import { ROLES, isRole, roleLabel } from "@/lib/roles";
 import { CreateUserForm, ResetPasswordForm } from "@/components/admin/UserForms";
 
 export const dynamic = "force-dynamic";
@@ -10,11 +11,14 @@ export default async function AdminUsersPage() {
   return (
     <div>
       <h1 className="text-2xl font-bold text-gray-900 mb-2">Akun Tim</h1>
-      <p className="text-sm text-gray-500 mb-6">
-        <strong>Produksi</strong>: memproses Pesanan (termasuk mencatat pesanan TikTok Shop, Shopee &amp; penjualan langsung/POS) dan Penawaran,
-        serta mengelola Produk &amp; Stok.{" "}
-        <strong>Admin</strong>: semua menu termasuk Dashboard dan Laporan Penjualan. Akun admin utama (dari pengaturan server) tidak tampil di sini.
-      </p>
+      <ul className="text-sm text-gray-500 mb-6 space-y-1">
+        {ROLES.map((r) => (
+          <li key={r.value}>
+            <strong className="text-gray-700">{r.label}</strong>: {r.desc}.
+          </li>
+        ))}
+        <li>Akun admin utama (dari pengaturan server) tidak tampil di sini.</li>
+      </ul>
 
       <div className="bg-white rounded-xl border border-gray-200 p-5 mb-6">
         <h2 className="font-semibold text-gray-900 mb-4">Tambah akun</h2>
@@ -34,7 +38,7 @@ export default async function AdminUsersPage() {
                   {u.name} <span className="font-normal text-gray-500">@{u.username}</span>
                 </p>
                 <p className="text-xs text-gray-500">
-                  {u.role === "admin" ? "Admin" : "Produksi"}
+                  {isRole(u.role) ? roleLabel(u.role) : u.role}
                   {!u.isActive && " · nonaktif"}
                 </p>
               </div>

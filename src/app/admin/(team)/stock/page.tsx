@@ -2,6 +2,8 @@ import { getProducts } from "@/actions/products";
 import { setStock } from "@/actions/stock";
 import { LOW_STOCK } from "@/lib/stock";
 import StockAlert from "@/components/admin/StockAlert";
+import { requirePermission } from "@/actions/auth";
+import { can } from "@/lib/roles";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Stok | Hunay Admin" };
@@ -13,6 +15,8 @@ function stockBadge(stock: number) {
 }
 
 export default async function AdminStockPage() {
+  const user = await requirePermission("viewStock");
+  const canEdit = can(user.role, "editStock");
   const products = (await getProducts().catch(() => [])).sort((a, b) => a.stock - b.stock);
 
   return (
@@ -53,6 +57,7 @@ export default async function AdminStockPage() {
                     </td>
                     <td className="px-4 py-3 text-right font-semibold text-gray-900">{p.stock}</td>
                     <td className="px-4 py-3">
+                      {canEdit ? (
                       <form action={setStock.bind(null, p.id)} className="flex items-center gap-2">
                         <input
                           name="stock"
@@ -67,6 +72,9 @@ export default async function AdminStockPage() {
                           Simpan
                         </button>
                       </form>
+                      ) : (
+                        <span className="text-xs text-gray-400">Hanya lihat</span>
+                      )}
                     </td>
                   </tr>
                 );
