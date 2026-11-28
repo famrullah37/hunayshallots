@@ -18,30 +18,24 @@ interface Props {
 
 export default function ProductForm({ product, action, submitLabel = "Simpan" }: Props) {
   const [imageUrl, setImageUrl] = useState(product?.imageUrl || "");
-  const [nameEn, setNameEn] = useState(product?.nameEn || "");
 
   return (
     <form action={action} className="space-y-6 max-w-2xl">
       <input type="hidden" name="imageUrl" value={imageUrl} />
-      {/* nameId is required in the database (in case the ID sister site still
-          reads it) but this admin only writes English content now, so mirror
-          the English name into it rather than asking the admin to type it twice. */}
-      <input type="hidden" name="nameId" value={nameEn} />
 
-      <div className="space-y-4">
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Product Name</label>
-          <input
-            name="nameEn"
-            type="text"
-            value={nameEn}
-            onChange={(e) => setNameEn(e.target.value)}
-            required
-            className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-500"
-          />
-        </div>
+      {/* bawanghunay.com reads nameId/descriptionId from this dashboard (/api/internal/products),
+          so both languages are entered here. */}
+      <fieldset className="space-y-4 rounded-xl border border-gray-200 p-4">
+        <legend className="px-2 text-sm font-semibold text-gray-800">🇮🇩 Bahasa Indonesia — tampil di bawanghunay.com</legend>
+        <Field label="Nama Produk" name="nameId" defaultValue={product?.nameId || ""} required />
+        <Textarea label="Deskripsi Produk" name="descriptionId" defaultValue={product?.descriptionId || ""} />
+      </fieldset>
+
+      <fieldset className="space-y-4 rounded-xl border border-gray-200 p-4">
+        <legend className="px-2 text-sm font-semibold text-gray-800">🇬🇧 English — shown on hunayshallots.com</legend>
+        <Field label="Product Name" name="nameEn" defaultValue={product?.nameEn || ""} required />
         <Textarea label="Product Description" name="descriptionEn" defaultValue={product?.descriptionEn || ""} />
-      </div>
+      </fieldset>
 
       {/* Shared fields */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
