@@ -8,26 +8,30 @@ import { STOCK_OUT_STATUSES } from "@/lib/status";
 
 export type StockChannel = "hunayshallots" | "bawanghunay" | "tiktok" | "shopee" | "pos";
 export type StockItem = { productId: string; quantity: number };
+type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 
 export const LOW_STOCK = 10;
 
-export async function syncStock(channel: StockChannel, orderRef: string, items: StockItem[], status: string) {
+/** Apply inside an existing transaction, so the order change and the stock change commit together. */
+export async function applyStock(tx: Tx, channel: StockChannel, orderRef: string, items: StockItem[], status: string) {
   const out = STOCK_OUT_STATUSES.has(status);
-  await prisma.$transaction(async (tx) => {
-    const existing = await tx.stockDeduction.findUnique({
-      where: { channel_orderRef: { channel, orderRef } },
-    });
-    if (out && !existing) {
-      const valid = items.filter((i) => i.productId && i.quantity > 0);
-      await tx.stockDeduction.create({ data: { channel, orderRef, items: valid } });
-      for (const i of valid) {
-        await tx.product.updateMany({ where: { id: i.productId }, data: { stock: { decrement: i.quantity } } });
-      }
-    } else if (!out && existing) {
-      await tx.stockDeduction.delete({ where: { id: existing.id } });
-      for (const i of existing.items as StockItem[]) {
-        await tx.product.updateMany({ where: { id: i.productId }, data: { stock: { increment: i.quantity } } });
-      }
-    }
+  const existing = await tx.stockDeduction.findUnique({
+    where: { channel_orderRef: { channel, orderRef } },
   });
+  if (out && !existing) {
+    const valid = items.filter((i) => i.productId && i.quantity > 0);
+    await tx.stockDeduction.create({ data: { channel, orderRef, items: valid } });
+    for (const i of valid) {
+      await tx.product.updateMany({ where: { id: i.productId }, data: { stock: { decrement: i.quantity } } });
+    }
+  } else if (!out && existing) {
+    await tx.stockDeduction.delete({ where: { id: existing.id } });
+    for (const i of existing.items as StockItem[]) {
+      await tx.product.updateMany({ where: { id: i.productId }, data: { stock: { increment: i.quantity } } });
+    }
+  }
+}
+
+export async function syncStock(channel: StockChannel, orderRef: string, items: StockItem[], status: string) {
+  await prisma.$transaction((tx) => applyStock(tx, channel, orderRef, items, status));
 }

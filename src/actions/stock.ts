@@ -8,8 +8,8 @@ import { requireTeam } from "@/actions/auth";
 export async function setStock(productId: string, formData: FormData) {
   await requireTeam();
   const stock = Math.round(Number(formData.get("stock")));
-  if (!Number.isFinite(stock) || stock < 0) return;
-  await prisma.product.update({ where: { id: productId }, data: { stock } });
+  if (!Number.isFinite(stock) || stock < 0 || stock > 10_000_000) return;
+  await prisma.product.updateMany({ where: { id: productId }, data: { stock } });
   revalidatePath("/admin/stock");
   revalidatePath("/admin");
 }

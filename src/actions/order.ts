@@ -7,7 +7,8 @@ import { requireTeam } from "@/actions/auth";
 import { revalidatePath } from "next/cache";
 import { isStatus, LOCAL_STATUSES } from "@/lib/status";
 import { fetchLocalOrders, setLocalOrderStatus } from "@/lib/bawanghunay";
-import { syncStock } from "@/lib/stock";
+import { applyStock, syncStock } from "@/lib/stock";
+import { resolveLocalProductId } from "@/lib/sales";
 
 export type OrderItemInput = { id: string; name: string; quantity: number; price: number; weight: number };
 
@@ -90,15 +91,23 @@ export async function getOrders() {
   return prisma.order.findMany({ orderBy: { createdAt: "desc" }, take: 500 });
 }
 
+/** All orders in [start, end) — for reports, which must not be cut off by the list limit. */
+export async function getOrdersBetween(start: Date, end: Date) {
+  await requireTeam();
+  return prisma.order.findMany({ where: { createdAt: { gte: start, lt: end } } });
+}
+
 export async function updateOrderStatus(id: string, status: string) {
   const user = await requireTeam();
   if (!isStatus(status)) return;
-  const order = await prisma.order.update({
-    where: { id },
-    data: { status, handledBy: status === "new" ? null : user.name },
+  await prisma.$transaction(async (tx) => {
+    const order = await tx.order.update({
+      where: { id },
+      data: { status, handledBy: status === "new" ? null : user.name },
+    });
+    const items = (order.items as OrderItemInput[]).map((i) => ({ productId: i.id, quantity: i.quantity }));
+    await applyStock(tx, "hunayshallots", id, items, status);
   });
-  const items = (order.items as OrderItemInput[]).map((i) => ({ productId: i.id, quantity: i.quantity }));
-  await syncStock("hunayshallots", id, items, status);
   revalidatePath("/admin/orders");
   revalidatePath("/admin/stock");
   revalidatePath("/admin");
@@ -118,13 +127,7 @@ export async function updateLocalOrderStatus(id: string, status: string) {
   revalidatePath("/admin");
 }
 
-// bawanghunay.com order items carry the product slug (older orders only the Indonesian name).
 async function resolveLocalItems(items: { slug?: string; productName: string; qty: number }[]) {
   const products = await prisma.product.findMany({ select: { id: true, slug: true, nameId: true } });
-  return items.map((i) => {
-    const product =
-      products.find((p) => i.slug && p.slug === i.slug) ??
-      products.find((p) => p.nameId.trim().toLowerCase() === i.productName.trim().toLowerCase());
-    return { productId: product?.id ?? "", quantity: i.qty };
-  });
+  return items.map((i) => ({ productId: resolveLocalProductId(products, i), quantity: i.qty }));
 }

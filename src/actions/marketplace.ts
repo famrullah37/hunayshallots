@@ -5,11 +5,12 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { requireTeam } from "@/actions/auth";
 import { MARKETPLACE_STATUSES, PAYMENT_METHODS } from "@/lib/status";
-import { syncStock, type StockChannel } from "@/lib/stock";
+import { applyStock, type StockChannel } from "@/lib/stock";
 
 export type MarketplaceItem = { productId: string; name: string; quantity: number; price: number };
 
 const CHANNELS = ["tiktok", "shopee", "pos"];
+const MAX_ITEMS = 50;
 
 function toInt(value: FormDataEntryValue | null, max = 1_000_000_000) {
   const n = Math.round(Number(value));
@@ -39,6 +40,12 @@ export async function getMarketplaceOrders() {
   return prisma.marketplaceOrder.findMany({ orderBy: { createdAt: "desc" }, take: 500 });
 }
 
+/** All manual orders in [start, end) — for reports, which must not be cut off by the list limit. */
+export async function getMarketplaceOrdersBetween(start: Date, end: Date) {
+  await requireTeam();
+  return prisma.marketplaceOrder.findMany({ where: { createdAt: { gte: start, lt: end } } });
+}
+
 export async function createMarketplaceOrder(formData: FormData) {
   const user = await requireTeam();
   const channel = String(formData.get("channel") ?? "");
@@ -53,7 +60,7 @@ export async function createMarketplaceOrder(formData: FormData) {
     channel === "pos" && PAYMENT_METHODS.some((m) => m.value === payment) ? payment : null;
   if (!MARKETPLACE_STATUSES.some((s) => s.value === status)) throw new Error("Status tidak valid");
 
-  const productIds = formData.getAll("productId").map(String);
+  const productIds = formData.getAll("productId").map(String).slice(0, MAX_ITEMS);
   const quantities = formData.getAll("quantity");
   const prices = formData.getAll("price");
   const products = await prisma.product.findMany({ where: { id: { in: productIds } } });
@@ -70,21 +77,32 @@ export async function createMarketplaceOrder(formData: FormData) {
     .filter((i) => i.name && i.quantity > 0);
   if (items.length === 0) throw new Error("Tambahkan minimal satu produk");
 
-  const order = await prisma.marketplaceOrder.create({
-    data: {
-      channel,
-      externalId,
-      paymentMethod,
-      customerName: String(formData.get("customerName") ?? "").trim().slice(0, 120) || null,
-      items,
-      total: items.reduce((sum, i) => sum + i.price * i.quantity, 0),
-      notes: String(formData.get("notes") ?? "").trim().slice(0, 1000) || null,
-      status,
-      handledBy: status === "baru" ? null : user.name,
-    },
+  // The same marketplace order entered twice (or a double-clicked Save) would deduct stock twice.
+  const duplicate = await prisma.marketplaceOrder.findFirst({ where: { channel, externalId } });
+  if (duplicate) throw new Error(`Pesanan ${externalId} sudah pernah dicatat`);
+
+  await prisma.$transaction(async (tx) => {
+    const order = await tx.marketplaceOrder.create({
+      data: {
+        channel,
+        externalId,
+        paymentMethod,
+        customerName: String(formData.get("customerName") ?? "").trim().slice(0, 120) || null,
+        items,
+        total: items.reduce((sum, i) => sum + i.price * i.quantity, 0),
+        notes: String(formData.get("notes") ?? "").trim().slice(0, 1000) || null,
+        status,
+        handledBy: status === "baru" ? null : user.name,
+      },
+    });
+    await applyStock(tx, channel as StockChannel, order.id, items, status);
+    // POS sales are paid on the spot
+    if (channel === "pos" && status !== "batal") {
+      await tx.orderPayment.create({ data: { channel, orderRef: order.id, paidBy: user.name } });
+    }
   });
-  await syncStock(channel as StockChannel, order.id, items, status);
   revalidatePath("/admin/orders");
+  revalidatePath("/admin/reports");
   revalidatePath("/admin/stock");
   redirect("/admin/orders");
 }
@@ -92,11 +110,14 @@ export async function createMarketplaceOrder(formData: FormData) {
 export async function updateMarketplaceOrderStatus(id: string, status: string) {
   const user = await requireTeam();
   if (!MARKETPLACE_STATUSES.some((s) => s.value === status)) return;
-  const order = await prisma.marketplaceOrder.update({
-    where: { id },
-    data: { status, handledBy: status === "baru" ? null : user.name },
+  await prisma.$transaction(async (tx) => {
+    const order = await tx.marketplaceOrder.update({
+      where: { id },
+      data: { status, handledBy: status === "baru" ? null : user.name },
+    });
+    await applyStock(tx, order.channel as StockChannel, id, order.items as MarketplaceItem[], status);
   });
-  await syncStock(order.channel as StockChannel, id, order.items as MarketplaceItem[], status);
   revalidatePath("/admin/orders");
+  revalidatePath("/admin/reports");
   revalidatePath("/admin/stock");
 }

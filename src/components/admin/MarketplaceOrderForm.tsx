@@ -1,7 +1,22 @@
 "use client";
 
 import { useState } from "react";
+import { useFormStatus } from "react-dom";
 import { MARKETPLACE_STATUSES, PAYMENT_METHODS } from "@/lib/status";
+
+// Disabled while saving: a double click would otherwise submit the order twice.
+function SubmitButton() {
+  const { pending } = useFormStatus();
+  return (
+    <button
+      type="submit"
+      disabled={pending}
+      className="px-5 py-2 bg-green-700 text-white rounded-lg font-medium hover:bg-green-800 transition disabled:opacity-60"
+    >
+      {pending ? "Menyimpan…" : "Simpan Pesanan"}
+    </button>
+  );
+}
 
 type ProductOption = { id: string; nameId: string; price: number; stock: number };
 type Row = { key: number; productId: string; quantity: number; price: number };
@@ -168,9 +183,7 @@ export default function MarketplaceOrderForm({
         <textarea name="notes" rows={2} maxLength={1000} className={input} />
       </div>
 
-      <button type="submit" className="px-5 py-2 bg-green-700 text-white rounded-lg font-medium hover:bg-green-800 transition">
-        Simpan Pesanan
-      </button>
+      <SubmitButton />
     </form>
   );
 }

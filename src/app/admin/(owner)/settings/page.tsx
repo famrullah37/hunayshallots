@@ -4,7 +4,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Pengaturan | Hunay Admin" };
 
 export default async function SettingsPage() {
-  const usdRate = await getUsdRate();
+  const { rate: usdRate, updatedAt } = await getUsdRate();
 
   return (
     <div className="space-y-8">
@@ -29,8 +29,10 @@ export default async function SettingsPage() {
                 name="usd_rate"
                 type="number"
                 defaultValue={usdRate}
-                min={1}
+                min={1000}
+                max={100000}
                 step={1}
+                required
                 className="flex-1 px-3 py-2 text-sm focus:outline-none"
                 placeholder="15800"
               />
@@ -38,6 +40,15 @@ export default async function SettingsPage() {
             <p className="text-xs text-gray-400 mt-1">
               Contoh: produk Rp 30.000 akan tampil sebagai $
               {(30000 / usdRate).toFixed(2)} di halaman berbahasa Inggris.
+            </p>
+            <p className="text-xs text-gray-500 mt-1">
+              {updatedAt
+                ? `Terakhir diubah: ${updatedAt.toLocaleString("id-ID", {
+                    dateStyle: "long",
+                    timeStyle: "short",
+                    timeZone: "Asia/Jakarta",
+                  })} WIB`
+                : "Belum pernah diubah (memakai kurs bawaan)."}
             </p>
           </div>
 

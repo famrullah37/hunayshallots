@@ -158,3 +158,16 @@ model StockDeduction {
   @@unique([channel, orderRef])
   @@map("stock_deductions")
 }
+
+// One row per order marked as paid (lunas), for every channel; no row = not paid yet.
+// Keyed like StockDeduction so bawanghunay.com orders (stored on that site) work too.
+model OrderPayment {
+  id       String   @id @default(cuid())
+  channel  String // "hunayshallots" | "bawanghunay" | "tiktok" | "shopee" | "pos"
+  orderRef String   @map("order_ref")
+  paidBy   String?  @map("paid_by")
+  paidAt   DateTime @default(now()) @map("paid_at")
+
+  @@unique([channel, orderRef])
+  @@map("order_payments")
+}

@@ -7,6 +7,11 @@ import { LOCAL_STATUSES, MARKETPLACE_STATUSES, PAYMENT_METHODS } from "@/lib/sta
 import { getMarketplaceOrders, updateMarketplaceOrderStatus, type MarketplaceItem } from "@/actions/marketplace";
 import { getProducts } from "@/actions/products";
 import StockAlert from "@/components/admin/StockAlert";
+import PaidToggle from "@/components/admin/PaidToggle";
+import { getPayments, setPaid } from "@/actions/payments";
+import { paymentKey } from "@/lib/sales";
+import type { StockChannel } from "@/lib/stock";
+import { STOCK_OUT_STATUSES } from "@/lib/status";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Pesanan | Hunay Admin" };
@@ -37,11 +42,12 @@ export default async function AdminOrdersPage({
   searchParams: Promise<{ source?: string; only?: string }>;
 }) {
   const { source = "all", only } = await searchParams;
-  const [exportOrders, localOrders, marketplaceOrders, products] = await Promise.all([
+  const [exportOrders, localOrders, marketplaceOrders, products, payments] = await Promise.all([
     getOrders().catch(() => []),
     fetchLocalOrders(),
     getMarketplaceOrders().catch(() => []),
     getProducts().catch(() => []),
+    getPayments().catch(() => new Map()),
   ]);
 
   const all: Entry[] = [
@@ -60,8 +66,31 @@ export default async function AdminOrdersPage({
     })),
   ].sort((a, b) => b.date.getTime() - a.date.getTime());
 
-  const entries = all.filter((e) => (source === "all" || e.source === source) && (only !== "new" || e.isNew));
+  const channelOf = (e: Entry): StockChannel =>
+    e.source === "export" ? "hunayshallots" : e.source === "lokal" ? "bawanghunay" : e.source;
+  const paymentOf = (e: Entry) => payments.get(paymentKey(channelOf(e), e.order.id));
+  // Processed (or later) but not marked paid yet
+  const isUnpaid = (e: Entry) => STOCK_OUT_STATUSES.has(e.order.status) && !paymentOf(e);
+  const paidToggle = (e: Entry) => {
+    const p = paymentOf(e);
+    return (
+      <PaidToggle
+        paid={Boolean(p)}
+        paidBy={p?.paidBy}
+        paidAt={p?.paidAt}
+        onChange={setPaid.bind(null, channelOf(e), e.order.id)}
+      />
+    );
+  };
+
+  const entries = all.filter(
+    (e) =>
+      (source === "all" || e.source === source) &&
+      (only !== "new" || e.isNew) &&
+      (only !== "unpaid" || isUnpaid(e)),
+  );
   const newCount = all.filter((e) => e.isNew).length;
+  const unpaidCount = all.filter(isUnpaid).length;
 
   const filterHref = (s: string, o?: string) => {
     const p = new URLSearchParams();
@@ -113,6 +142,9 @@ export default async function AdminOrdersPage({
         <Link href={filterHref(source, only === "new" ? undefined : "new")} className={chip(only === "new")}>
           Hanya yang baru
         </Link>
+        <Link href={filterHref(source, only === "unpaid" ? undefined : "unpaid")} className={chip(only === "unpaid")}>
+          Belum lunas{unpaidCount > 0 && ` (${unpaidCount})`}
+        </Link>
       </div>
 
       {entries.length === 0 ? (
@@ -123,11 +155,11 @@ export default async function AdminOrdersPage({
         <div className="space-y-3">
           {entries.map((e) =>
             e.source === "export" ? (
-              <ExportOrderCard key={`export-${e.order.id}`} order={e.order} />
+              <ExportOrderCard key={`export-${e.order.id}`} order={e.order} paid={paidToggle(e)} />
             ) : e.source === "lokal" ? (
-              <LocalOrderCard key={`lokal-${e.order.id}`} order={e.order} />
+              <LocalOrderCard key={`lokal-${e.order.id}`} order={e.order} paid={paidToggle(e)} />
             ) : (
-              <MarketplaceOrderCard key={`mp-${e.order.id}`} order={e.order} />
+              <MarketplaceOrderCard key={`mp-${e.order.id}`} order={e.order} paid={paidToggle(e)} />
             )
           )}
         </div>
@@ -141,7 +173,7 @@ function SourceBadge({ source }: { source: keyof typeof SOURCE_LABEL }) {
   return <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${s.className}`}>{s.text}</span>;
 }
 
-function ExportOrderCard({ order: o }: { order: ExportOrder }) {
+function ExportOrderCard({ order: o, paid }: { order: ExportOrder; paid: React.ReactNode }) {
   const items = o.items as OrderItemInput[];
   const waDigits = o.whatsapp.replace(/\D/g, "");
   return (
@@ -154,6 +186,7 @@ function ExportOrderCard({ order: o }: { order: ExportOrder }) {
           </h2>
         </div>
         <div className="flex items-center gap-3">
+          {paid}
           <StatusSelect status={o.status} handledBy={o.handledBy} onChange={updateOrderStatus.bind(null, o.id)} />
           <span className="text-xs text-gray-400">{dateTime(o.createdAt)}</span>
         </div>
@@ -194,7 +227,7 @@ function ExportOrderCard({ order: o }: { order: ExportOrder }) {
   );
 }
 
-function MarketplaceOrderCard({ order: o }: { order: MarketplaceOrder }) {
+function MarketplaceOrderCard({ order: o, paid }: { order: MarketplaceOrder; paid: React.ReactNode }) {
   const items = o.items as MarketplaceItem[];
   return (
     <div className="bg-white rounded-xl border border-gray-200 p-5">
@@ -207,6 +240,7 @@ function MarketplaceOrderCard({ order: o }: { order: MarketplaceOrder }) {
           </h2>
         </div>
         <div className="flex items-center gap-3">
+          {paid}
           <StatusSelect
             status={o.status}
             handledBy={o.handledBy}
@@ -247,7 +281,7 @@ function MarketplaceOrderCard({ order: o }: { order: MarketplaceOrder }) {
   );
 }
 
-function LocalOrderCard({ order: o }: { order: LocalOrder }) {
+function LocalOrderCard({ order: o, paid }: { order: LocalOrder; paid: React.ReactNode }) {
   // bawanghunay.com stores Indonesian numbers like 0812…; WhatsApp needs 62812…
   const digits = (o.customer?.phone ?? "").replace(/\D/g, "").replace(/^0/, "62");
   const shipping =
@@ -265,6 +299,7 @@ function LocalOrderCard({ order: o }: { order: LocalOrder }) {
           </h2>
         </div>
         <div className="flex items-center gap-3">
+          {paid}
           <StatusSelect
             status={o.status}
             handledBy={o.handledBy ?? null}

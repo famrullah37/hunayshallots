@@ -13,7 +13,7 @@ export default async function AdminUsersPage() {
       <p className="text-sm text-gray-500 mb-6">
         <strong>Produksi</strong>: memproses Pesanan (termasuk mencatat pesanan TikTok Shop, Shopee &amp; penjualan langsung/POS) dan Penawaran,
         serta mengelola Produk &amp; Stok.{" "}
-        <strong>Admin</strong>: semua menu termasuk Dashboard. Akun admin utama (dari pengaturan server) tidak tampil di sini.
+        <strong>Admin</strong>: semua menu termasuk Dashboard dan Laporan Penjualan. Akun admin utama (dari pengaturan server) tidak tampil di sini.
       </p>
 
       <div className="bg-white rounded-xl border border-gray-200 p-5 mb-6">
