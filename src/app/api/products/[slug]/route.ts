@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { withExportPrice } from "@/lib/exportPrice";
 
 const FALLBACK: Record<string, object> = {
   "paket-camilan-bawang-kemasan-box-200g": { id: "p1", slug: "paket-camilan-bawang-kemasan-box-200g", nameId: "Paket Camilan Bawang Kemasan Box 200g", nameEn: "Onion Snack Package Box 200g", descriptionId: "Paket camilan bawang goreng premium dalam kemasan box eksklusif 200g.", descriptionEn: "Premium fried onion snack package in exclusive 200g box packaging.", price: 30000, weight: 250, category: "bawang-merah", imageUrl: "/products/camilan-bawang-merah-box.jpg", whatsappText: null, isActive: true },
@@ -16,7 +17,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
   const { slug } = await params;
   try {
     const product = await prisma.product.findUnique({ where: { slug } });
-    if (product) return NextResponse.json(product);
+    if (product) return NextResponse.json(withExportPrice(product));
   } catch {
     // fall through to fallback
   }

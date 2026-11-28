@@ -60,6 +60,11 @@ export default async function AdminProductsPage() {
                   </td>
                   <td className="px-4 py-3 text-gray-700">
                     Rp {product.price.toLocaleString("id-ID")}
+                    {product.exportPrice != null && (
+                      <p className="text-xs text-gray-400">
+                        Ekspor: Rp {product.exportPrice.toLocaleString("id-ID")}
+                      </p>
+                    )}
                   </td>
                   <td className="px-4 py-3 text-gray-600">{product.category}</td>
                   <td className="px-4 py-3 text-gray-600">{product.sortOrder}</td>

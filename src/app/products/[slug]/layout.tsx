@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
+import { withExportPrice } from "@/lib/exportPrice";
 import { DEFAULT_USD_RATE } from "@/lib/currency";
 
 const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://hunayshallots.com";
@@ -22,7 +23,7 @@ async function getUsdRate(): Promise<number> {
 
 async function getProductSEO(slug: string) {
   try {
-    return await prisma.product.findUnique({
+    const product = await prisma.product.findUnique({
       where: { slug },
       select: {
         nameEn: true,
@@ -31,11 +32,13 @@ async function getProductSEO(slug: string) {
         descriptionId: true,
         imageUrl: true,
         price: true,
+        exportPrice: true,
         category: true,
         weight: true,
         keywords: true,
       },
     });
+    return product && withExportPrice(product);
   } catch {
     return null;
   }

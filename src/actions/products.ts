@@ -14,6 +14,12 @@ function toSlug(text: string) {
     .replace(/-+/g, "-");
 }
 
+/** Empty field → null (export price falls back to the retail price). */
+function optionalInt(value: FormDataEntryValue | null) {
+  const n = parseInt(String(value ?? ""), 10);
+  return Number.isNaN(n) ? null : n;
+}
+
 async function uniqueSlug(base: string, excludeId?: string) {
   const slug = toSlug(base);
   const existing = await prisma.product.findUnique({ where: { slug } });
@@ -33,6 +39,7 @@ export async function createProduct(formData: FormData) {
       descriptionId: (formData.get("descriptionId") as string) || null,
       descriptionEn: (formData.get("descriptionEn") as string) || null,
       price: parseInt(formData.get("price") as string, 10),
+      exportPrice: optionalInt(formData.get("exportPrice")),
       weight: parseInt((formData.get("weight") as string) || "0", 10),
       category: formData.get("category") as string,
       imageUrl: (formData.get("imageUrl") as string) || null,
@@ -58,6 +65,7 @@ export async function updateProduct(id: string, formData: FormData) {
       descriptionId: (formData.get("descriptionId") as string) || null,
       descriptionEn: (formData.get("descriptionEn") as string) || null,
       price: parseInt(formData.get("price") as string, 10),
+      exportPrice: optionalInt(formData.get("exportPrice")),
       weight: parseInt((formData.get("weight") as string) || "0", 10),
       category: formData.get("category") as string,
       imageUrl: (formData.get("imageUrl") as string) || null,

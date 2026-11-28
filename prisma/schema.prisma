@@ -15,6 +15,7 @@ model Product {
   descriptionId String?  @map("description_id")
   descriptionEn String?  @map("description_en")
   price         Int
+  exportPrice   Int?     @map("export_price") // IDR; null = same as price
   category      String
   imageUrl      String?  @map("image_url")
   weight        Int      @default(0) @map("weight")

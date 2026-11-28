@@ -55,6 +55,21 @@ export default function ProductForm({ product, action, submitLabel = "Simpan" }:
             min={0}
             className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-500"
           />
+          <p className="text-xs text-gray-400 mt-1">Harga eceran, dipakai bawanghunay.com</p>
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">
+            Harga Ekspor (IDR) <span className="text-gray-400 font-normal">(opsional)</span>
+          </label>
+          <input
+            name="exportPrice"
+            type="number"
+            defaultValue={product?.exportPrice ?? ""}
+            min={0}
+            placeholder="kosong = sama dengan harga"
+            className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-500"
+          />
+          <p className="text-xs text-gray-400 mt-1">Dipakai hunayshallots.com, tampil dalam USD sesuai kurs</p>
         </div>
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">

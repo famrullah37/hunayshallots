@@ -4,6 +4,7 @@ import Footer from "@/components/Footer";
 import WhatsAppFloat from "@/components/WhatsAppFloat";
 import ProductCatalog from "@/components/ProductCatalog";
 import { getProducts } from "@/actions/products";
+import { withExportPrice } from "@/lib/exportPrice";
 
 const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://hunayshallots.com";
 
@@ -28,7 +29,7 @@ export const metadata: Metadata = {
 };
 
 export default async function ProdukPage() {
-  const products = await getProducts(true).catch(() => []);
+  const products = (await getProducts(true).catch(() => [])).map((p) => withExportPrice(p));
 
   const breadcrumbSchema = {
     "@context": "https://schema.org",
