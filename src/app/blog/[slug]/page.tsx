@@ -7,6 +7,9 @@ import type { Metadata } from "next";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import WhatsAppFloat from "@/components/WhatsAppFloat";
+// Posts with an Indonesian original under the same slug on bawanghunay.com (a copy of this
+// list lives in bawanghunay.com: src/data/translated-posts.json — keep them in sync).
+import translatedPosts from "@/lib/translated-posts.json";
 
 const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://hunayshallots.com";
 
@@ -35,7 +38,13 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     keywords: post.keywords
       ? post.keywords.split(",").map((k) => k.trim()).filter(Boolean)
       : undefined,
-    alternates: { canonical: url },
+    alternates: {
+      canonical: url,
+      ...(hasEnglish &&
+        translatedPosts.includes(slug) && {
+          languages: { en: url, id: `https://bawanghunay.com/blog/${slug}`, "x-default": url },
+        }),
+    },
     openGraph: {
       type: "article",
       url,
