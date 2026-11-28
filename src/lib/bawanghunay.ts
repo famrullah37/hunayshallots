@@ -12,7 +12,7 @@ export type LocalOrder = {
   status: string;
   handledBy?: string;
   customer?: { name?: string; phone?: string; city?: string; zone?: string };
-  items?: { productName: string; qty: number; price: number }[];
+  items?: { slug?: string; productName: string; qty: number; price: number }[];
   courier?: string;
   shippingCost?: number;
   shippingEstimate?: string;

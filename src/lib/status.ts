@@ -16,6 +16,18 @@ export const LOCAL_STATUSES = [
   { value: "batal", label: "Batal", className: "bg-gray-200 text-gray-600" },
 ] as const;
 
+// TikTok Shop / Shopee orders entered by hand.
+export const MARKETPLACE_STATUSES = [
+  { value: "baru", label: "Baru", className: "bg-red-100 text-red-700" },
+  { value: "diproses", label: "Diproses", className: "bg-amber-100 text-amber-700" },
+  { value: "dikirim", label: "Dikirim", className: "bg-purple-100 text-purple-700" },
+  { value: "selesai", label: "Selesai", className: "bg-green-100 text-green-700" },
+  { value: "batal", label: "Batal", className: "bg-gray-200 text-gray-600" },
+] as const;
+
+// Statuses that mean the goods are taken out of stock (processed or later, not cancelled).
+export const STOCK_OUT_STATUSES = new Set(["processing", "done", "dikonfirmasi", "diproses", "dikirim", "selesai"]);
+
 export type StatusOption = { value: string; label: string; className: string };
 
 export function isStatus(value: string): value is Status {

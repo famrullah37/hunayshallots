@@ -4,6 +4,7 @@ import { getPosts } from "@/actions/blog";
 import { getInquiries } from "@/actions/inquiry";
 import { getOrders } from "@/actions/order";
 import { fetchLocalOrders } from "@/lib/bawanghunay";
+import StockAlert from "@/components/admin/StockAlert";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Dashboard | Hunay Admin" };
@@ -26,6 +27,7 @@ export default async function AdminDashboard() {
   return (
     <div>
       <h1 className="text-2xl font-bold text-gray-900 mb-6">Dashboard</h1>
+      <StockAlert products={products} />
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
         <QuickLink
           href="/admin/inquiries"

@@ -16,6 +16,8 @@ model Product {
   descriptionEn String?  @map("description_en")
   price         Int
   exportPrice   Int?     @map("export_price") // IDR; null = same as price
+  // Shared stock for all channels (both websites, TikTok Shop, Shopee); see src/lib/stock.ts.
+  stock         Int      @default(0)
   category      String
   imageUrl      String?  @map("image_url")
   weight        Int      @default(0) @map("weight")
@@ -122,4 +124,36 @@ model AdminUser {
   createdAt    DateTime @default(now()) @map("created_at")
 
   @@map("admin_users")
+}
+
+// Orders from TikTok Shop / Shopee, entered by hand in /admin/orders/new.
+model MarketplaceOrder {
+  id           String   @id @default(cuid())
+  channel      String // "tiktok" | "shopee"
+  externalId   String   @map("external_id") // order number in the marketplace
+  customerName String?  @map("customer_name")
+  // [{ productId, name, quantity, price }] — prices in IDR
+  items        Json
+  total        Int
+  notes        String?  @db.Text
+  status       String   @default("baru")
+  handledBy    String?  @map("handled_by")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@map("marketplace_orders")
+}
+
+// One row per order whose items were taken out of stock. Deleting the row puts the
+// items back, so changing an order's status back and forth never deducts twice.
+model StockDeduction {
+  id        String   @id @default(cuid())
+  channel   String // "hunayshallots" | "bawanghunay" | "tiktok" | "shopee"
+  orderRef  String   @map("order_ref")
+  // [{ productId, quantity }]
+  items     Json
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([channel, orderRef])
+  @@map("stock_deductions")
 }

@@ -1,0 +1,140 @@
+"use client";
+
+import { useState } from "react";
+import { MARKETPLACE_STATUSES } from "@/lib/status";
+
+type ProductOption = { id: string; nameId: string; price: number; stock: number };
+type Row = { key: number; productId: string; quantity: number; price: number };
+
+const input =
+  "w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-500";
+
+export default function MarketplaceOrderForm({
+  products,
+  action,
+}: {
+  products: ProductOption[];
+  action: (formData: FormData) => Promise<void>;
+}) {
+  const [rows, setRows] = useState<Row[]>([{ key: 0, productId: "", quantity: 1, price: 0 }]);
+  const update = (key: number, patch: Partial<Row>) =>
+    setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  const total = rows.reduce((sum, r) => sum + r.price * r.quantity, 0);
+
+  return (
+    <form action={action} className="bg-white rounded-xl border border-gray-200 p-6 space-y-5">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Kanal</label>
+          <select name="channel" required defaultValue="" className={input}>
+            <option value="" disabled>Pilih…</option>
+            <option value="tiktok">TikTok Shop</option>
+            <option value="shopee">Shopee</option>
+          </select>
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">No. Pesanan Marketplace</label>
+          <input name="externalId" required maxLength={80} className={input} />
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Status</label>
+          <select name="status" defaultValue="diproses" className={input}>
+            {MARKETPLACE_STATUSES.map((s) => (
+              <option key={s.value} value={s.value}>{s.label}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      <div>
+        <label className="block text-sm font-medium text-gray-700 mb-1">
+          Nama Pembeli <span className="text-gray-400 font-normal">(opsional)</span>
+        </label>
+        <input name="customerName" maxLength={120} className={input} />
+      </div>
+
+      <div>
+        <p className="text-sm font-medium text-gray-700 mb-2">Produk</p>
+        <div className="space-y-2">
+          {rows.map((r) => {
+            const product = products.find((p) => p.id === r.productId);
+            return (
+              <div key={r.key} className="grid grid-cols-12 gap-2 items-center">
+                <select
+                  name="productId"
+                  required
+                  value={r.productId}
+                  onChange={(e) => {
+                    const p = products.find((x) => x.id === e.target.value);
+                    update(r.key, { productId: e.target.value, price: p?.price ?? 0 });
+                  }}
+                  className={`${input} col-span-12 md:col-span-6`}
+                >
+                  <option value="" disabled>Pilih produk…</option>
+                  {products.map((p) => (
+                    <option key={p.id} value={p.id}>{p.nameId} (stok {p.stock})</option>
+                  ))}
+                </select>
+                <input
+                  name="quantity"
+                  type="number"
+                  min={1}
+                  required
+                  value={r.quantity}
+                  onChange={(e) => update(r.key, { quantity: Number(e.target.value) })}
+                  className={`${input} col-span-4 md:col-span-2`}
+                  aria-label="Jumlah"
+                />
+                <input
+                  name="price"
+                  type="number"
+                  min={0}
+                  required
+                  value={r.price}
+                  onChange={(e) => update(r.key, { price: Number(e.target.value) })}
+                  className={`${input} col-span-6 md:col-span-3`}
+                  aria-label="Harga satuan (IDR)"
+                />
+                <button
+                  type="button"
+                  onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}
+                  disabled={rows.length === 1}
+                  className="col-span-2 md:col-span-1 text-red-600 text-sm disabled:opacity-30"
+                  aria-label="Hapus baris"
+                >
+                  ✕
+                </button>
+                {product && r.quantity > product.stock && (
+                  <p className="col-span-12 text-xs text-amber-700">
+                    Stok tercatat {product.stock}, kurang dari jumlah pesanan. Pesanan tetap tersimpan; update stok setelahnya.
+                  </p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        <button
+          type="button"
+          onClick={() => setRows((rs) => [...rs, { key: Date.now(), productId: "", quantity: 1, price: 0 }])}
+          className="mt-2 text-sm text-green-700 font-semibold"
+        >
+          + Tambah produk
+        </button>
+        <p className="mt-3 text-sm text-gray-700">
+          Total: <span className="font-semibold">Rp {total.toLocaleString("id-ID")}</span>
+        </p>
+      </div>
+
+      <div>
+        <label className="block text-sm font-medium text-gray-700 mb-1">
+          Catatan <span className="text-gray-400 font-normal">(opsional)</span>
+        </label>
+        <textarea name="notes" rows={2} maxLength={1000} className={input} />
+      </div>
+
+      <button type="submit" className="px-5 py-2 bg-green-700 text-white rounded-lg font-medium hover:bg-green-800 transition">
+        Simpan Pesanan
+      </button>
+    </form>
+  );
+}

@@ -6,7 +6,8 @@ import { redis } from "@/lib/redis";
 import { requireTeam } from "@/actions/auth";
 import { revalidatePath } from "next/cache";
 import { isStatus, LOCAL_STATUSES } from "@/lib/status";
-import { setLocalOrderStatus } from "@/lib/bawanghunay";
+import { fetchLocalOrders, setLocalOrderStatus } from "@/lib/bawanghunay";
+import { syncStock } from "@/lib/stock";
 
 export type OrderItemInput = { id: string; name: string; quantity: number; price: number; weight: number };
 
@@ -92,11 +93,14 @@ export async function getOrders() {
 export async function updateOrderStatus(id: string, status: string) {
   const user = await requireTeam();
   if (!isStatus(status)) return;
-  await prisma.order.update({
+  const order = await prisma.order.update({
     where: { id },
     data: { status, handledBy: status === "new" ? null : user.name },
   });
+  const items = (order.items as OrderItemInput[]).map((i) => ({ productId: i.id, quantity: i.quantity }));
+  await syncStock("hunayshallots", id, items, status);
   revalidatePath("/admin/orders");
+  revalidatePath("/admin/stock");
   revalidatePath("/admin");
 }
 
@@ -106,6 +110,21 @@ export async function updateLocalOrderStatus(id: string, status: string) {
   if (!LOCAL_STATUSES.some((s) => s.value === status)) return;
   const ok = await setLocalOrderStatus(id, status, user.name);
   if (!ok) throw new Error("Gagal mengubah status pesanan bawanghunay.com");
+
+  const order = (await fetchLocalOrders())?.find((o) => o.id === id);
+  if (order) await syncStock("bawanghunay", id, await resolveLocalItems(order.items ?? []), status);
   revalidatePath("/admin/orders");
+  revalidatePath("/admin/stock");
   revalidatePath("/admin");
+}
+
+// bawanghunay.com order items carry the product slug (older orders only the Indonesian name).
+async function resolveLocalItems(items: { slug?: string; productName: string; qty: number }[]) {
+  const products = await prisma.product.findMany({ select: { id: true, slug: true, nameId: true } });
+  return items.map((i) => {
+    const product =
+      products.find((p) => i.slug && p.slug === i.slug) ??
+      products.find((p) => p.nameId.trim().toLowerCase() === i.productName.trim().toLowerCase());
+    return { productId: product?.id ?? "", quantity: i.qty };
+  });
 }

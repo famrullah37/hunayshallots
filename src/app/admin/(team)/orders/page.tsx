@@ -3,7 +3,10 @@ import { getOrders, updateOrderStatus, updateLocalOrderStatus } from "@/actions/
 import StatusSelect from "@/components/admin/StatusSelect";
 import type { OrderItemInput } from "@/actions/order";
 import { fetchLocalOrders, isLocalOrdersEnabled, type LocalOrder } from "@/lib/bawanghunay";
-import { LOCAL_STATUSES } from "@/lib/status";
+import { LOCAL_STATUSES, MARKETPLACE_STATUSES } from "@/lib/status";
+import { getMarketplaceOrders, updateMarketplaceOrderStatus, type MarketplaceItem } from "@/actions/marketplace";
+import { getProducts } from "@/actions/products";
+import StockAlert from "@/components/admin/StockAlert";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Pesanan | Hunay Admin" };
@@ -13,13 +16,17 @@ const weight = (g: number) => (g >= 1000 ? `${(g / 1000).toFixed(2)} kg` : `${g}
 const dateTime = (d: Date) => d.toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" });
 
 type ExportOrder = Awaited<ReturnType<typeof getOrders>>[number];
+type MarketplaceOrder = Awaited<ReturnType<typeof getMarketplaceOrders>>[number];
 type Entry =
   | { source: "export"; date: Date; isNew: boolean; order: ExportOrder }
-  | { source: "lokal"; date: Date; isNew: boolean; order: LocalOrder };
+  | { source: "lokal"; date: Date; isNew: boolean; order: LocalOrder }
+  | { source: "tiktok" | "shopee"; date: Date; isNew: boolean; order: MarketplaceOrder };
 
 const SOURCE_LABEL = {
   export: { text: "🌏 hunayshallots.com", className: "bg-blue-50 text-blue-700" },
   lokal: { text: "🇮🇩 bawanghunay.com", className: "bg-red-50 text-red-700" },
+  tiktok: { text: "🎵 TikTok Shop", className: "bg-gray-900 text-white" },
+  shopee: { text: "🛍️ Shopee", className: "bg-orange-50 text-orange-700" },
 };
 
 export default async function AdminOrdersPage({
@@ -28,13 +35,24 @@ export default async function AdminOrdersPage({
   searchParams: Promise<{ source?: string; only?: string }>;
 }) {
   const { source = "all", only } = await searchParams;
-  const [exportOrders, localOrders] = await Promise.all([getOrders().catch(() => []), fetchLocalOrders()]);
+  const [exportOrders, localOrders, marketplaceOrders, products] = await Promise.all([
+    getOrders().catch(() => []),
+    fetchLocalOrders(),
+    getMarketplaceOrders().catch(() => []),
+    getProducts().catch(() => []),
+  ]);
 
   const all: Entry[] = [
     ...exportOrders.map((order) => ({ source: "export" as const, date: order.createdAt, isNew: order.status === "new", order })),
     ...(localOrders ?? []).map((order) => ({
       source: "lokal" as const,
       date: new Date(order.createdAt),
+      isNew: order.status === "baru",
+      order,
+    })),
+    ...marketplaceOrders.map((order) => ({
+      source: order.channel as "tiktok" | "shopee",
+      date: order.createdAt,
       isNew: order.status === "baru",
       order,
     })),
@@ -55,13 +73,24 @@ export default async function AdminOrdersPage({
 
   return (
     <div>
-      <h1 className="text-2xl font-bold text-gray-900 mb-2">
-        Pesanan ({all.length})
-        {newCount > 0 && <span className="ml-2 text-base font-semibold text-red-600">· {newCount} baru</span>}
-      </h1>
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-2">
+        <h1 className="text-2xl font-bold text-gray-900">
+          Pesanan ({all.length})
+          {newCount > 0 && <span className="ml-2 text-base font-semibold text-red-600">· {newCount} baru</span>}
+        </h1>
+        <Link
+          href="/admin/orders/new"
+          className="px-4 py-2 bg-green-700 text-white rounded-lg font-medium hover:bg-green-800 transition"
+        >
+          + Catat Pesanan TikTok Shop / Shopee
+        </Link>
+      </div>
       <p className="text-sm text-gray-500 mb-4">
-        Pesanan dari hunayshallots.com (ekspor/retail luar negeri) dan bawanghunay.com (pasar Indonesia) dalam satu daftar.
+        Pesanan dari hunayshallots.com (ekspor/retail luar negeri), bawanghunay.com (pasar Indonesia), TikTok Shop, dan
+        Shopee dalam satu daftar. Stok berkurang otomatis saat pesanan diproses.
       </p>
+
+      <StockAlert products={products} />
 
       {isLocalOrdersEnabled && localOrders === null && (
         <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
@@ -75,6 +104,8 @@ export default async function AdminOrdersPage({
         {isLocalOrdersEnabled && (
           <Link href={filterHref("lokal", only)} className={chip(source === "lokal")}>bawanghunay.com</Link>
         )}
+        <Link href={filterHref("tiktok", only)} className={chip(source === "tiktok")}>TikTok Shop</Link>
+        <Link href={filterHref("shopee", only)} className={chip(source === "shopee")}>Shopee</Link>
         <span className="mx-1 border-l border-gray-200" />
         <Link href={filterHref(source, only === "new" ? undefined : "new")} className={chip(only === "new")}>
           Hanya yang baru
@@ -90,8 +121,10 @@ export default async function AdminOrdersPage({
           {entries.map((e) =>
             e.source === "export" ? (
               <ExportOrderCard key={`export-${e.order.id}`} order={e.order} />
-            ) : (
+            ) : e.source === "lokal" ? (
               <LocalOrderCard key={`lokal-${e.order.id}`} order={e.order} />
+            ) : (
+              <MarketplaceOrderCard key={`mp-${e.order.id}`} order={e.order} />
             )
           )}
         </div>
@@ -154,6 +187,53 @@ function ExportOrderCard({ order: o }: { order: ExportOrder }) {
       </dl>
       <p className="mt-3 text-sm text-gray-700 whitespace-pre-line"><span className="text-gray-400">Alamat: </span>{o.address}</p>
       {o.notes && <p className="mt-1 text-sm text-gray-700 whitespace-pre-line"><span className="text-gray-400">Catatan: </span>{o.notes}</p>}
+    </div>
+  );
+}
+
+function MarketplaceOrderCard({ order: o }: { order: MarketplaceOrder }) {
+  const items = o.items as MarketplaceItem[];
+  return (
+    <div className="bg-white rounded-xl border border-gray-200 p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <SourceBadge source={o.channel as "tiktok" | "shopee"} />
+          <h2 className="font-bold text-gray-900">
+            {o.customerName ?? "Pembeli marketplace"} <span className="font-normal text-gray-500">— #{o.externalId}</span>
+          </h2>
+        </div>
+        <div className="flex items-center gap-3">
+          <StatusSelect
+            status={o.status}
+            handledBy={o.handledBy}
+            options={MARKETPLACE_STATUSES}
+            onChange={updateMarketplaceOrderStatus.bind(null, o.id)}
+          />
+          <span className="text-xs text-gray-400">{dateTime(o.createdAt)}</span>
+        </div>
+      </div>
+
+      <table className="w-full text-sm mb-3">
+        <tbody>
+          {items.map((i, idx) => (
+            <tr key={idx} className="border-t border-gray-100">
+              <td className="py-1.5">{i.name}</td>
+              <td className="py-1.5 text-gray-500 text-right whitespace-nowrap">× {i.quantity}</td>
+              <td className="py-1.5 text-right whitespace-nowrap">{rupiah(i.price * i.quantity)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="text-sm">
+        <span className="text-gray-400">Total: </span>
+        <span className="font-semibold">{rupiah(o.total)}</span>
+      </p>
+      {o.notes && (
+        <p className="mt-1 text-sm text-gray-700 whitespace-pre-line">
+          <span className="text-gray-400">Catatan: </span>
+          {o.notes}
+        </p>
+      )}
     </div>
   );
 }
