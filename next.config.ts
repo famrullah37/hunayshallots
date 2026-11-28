@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { readFileSync } from "fs";
 
 // Security headers for every route. No strict Content-Security-Policy on purpose:
 // the site loads third-party scripts and frames (YouTube, Cloudinary, Umami).
@@ -10,10 +11,19 @@ const securityHeaders = [
   { key: "Permissions-Policy", value: "geolocation=(), microphone=(), browsing-topics=()" },
 ];
 
+// App version (package.json) and build time (WIB), shown in the admin.
+const { version } = JSON.parse(readFileSync("./package.json", "utf8"));
+const buildTime = new Date().toLocaleString("id-ID", {
+  timeZone: "Asia/Jakarta",
+  dateStyle: "medium",
+  timeStyle: "short",
+});
+
 const nextConfig: NextConfig = {
   output: "standalone",
   serverExternalPackages: ["ioredis"],
   poweredByHeader: false,
+  env: { APP_VERSION: version, BUILD_TIME: buildTime },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

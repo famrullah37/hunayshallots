@@ -46,6 +46,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         </div>
       </nav>
       <main className="container mx-auto px-6 py-8 max-w-6xl">{children}</main>
+      <footer className="container mx-auto px-6 pb-6 max-w-6xl text-xs text-gray-400">
+        Versi {process.env.APP_VERSION} · build {process.env.BUILD_TIME} WIB
+      </footer>
     </div>
   );
 }
