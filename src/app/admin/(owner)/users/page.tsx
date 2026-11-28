@@ -11,7 +11,8 @@ export default async function AdminUsersPage() {
     <div>
       <h1 className="text-2xl font-bold text-gray-900 mb-2">Akun Tim</h1>
       <p className="text-sm text-gray-500 mb-6">
-        <strong>Produksi</strong>: memproses Pesanan &amp; Penawaran dan mengelola Produk.{" "}
+        <strong>Produksi</strong>: memproses Pesanan (termasuk mencatat pesanan TikTok Shop &amp; Shopee) dan Penawaran,
+        serta mengelola Produk &amp; Stok.{" "}
         <strong>Admin</strong>: semua menu termasuk Dashboard. Akun admin utama (dari pengaturan server) tidak tampil di sini.
       </p>
 
