@@ -172,3 +172,19 @@ model OrderPayment {
   @@unique([channel, orderRef])
   @@map("order_payments")
 }
+
+// Cash book entries entered by hand in /admin/cash: expenses (raw materials, wages, ...)
+// and income that is not an order. Paid orders are counted automatically from OrderPayment.
+model CashEntry {
+  id        String   @id @default(cuid())
+  type      String // "in" | "out"
+  category  String
+  amount    Int // IDR, always positive
+  date      DateTime // start of the day in WIB
+  note      String?
+  createdBy String?  @map("created_by")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([date])
+  @@map("cash_entries")
+}

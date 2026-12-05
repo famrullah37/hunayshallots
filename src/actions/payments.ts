@@ -29,4 +29,6 @@ export async function setPaid(channel: string, orderRef: string, paid: boolean) 
   }
   revalidatePath("/admin/orders");
   revalidatePath("/admin/reports");
+  revalidatePath("/admin/cash");
+  revalidatePath("/admin/finance");
 }

@@ -1,0 +1,217 @@
+import Link from "next/link";
+import { getCurrentUser } from "@/actions/auth";
+import { deleteCashEntry, getCashRows, getMyCashEntries } from "@/actions/cash";
+import CashEntryForm from "@/components/admin/CashEntryForm";
+import DeleteButton from "@/components/admin/DeleteButton";
+import PeriodPicker, { periodQuery } from "@/components/admin/PeriodPicker";
+import { formatIDR as rupiah } from "@/lib/currency";
+import { formatWibDate as fmt, resolvePeriod, toWibDate } from "@/lib/period";
+
+export const dynamic = "force-dynamic";
+export const metadata = { title: "Laporan Kas | Hunay Admin" };
+
+export default async function CashPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ period?: string; from?: string; to?: string }>;
+}) {
+  // The (team) layout already signed the user in; employees only record entries.
+  const user = await getCurrentUser();
+  if (user?.role !== "admin") return <StaffCash />;
+
+  const { period = "month", from, to } = await searchParams;
+  const range = resolvePeriod(period, from, to);
+  const { rows: all, localOk } = await getCashRows(range.end);
+
+  const signed = (r: { type: string; amount: number }) => (r.type === "in" ? r.amount : -r.amount);
+  const opening = all.filter((r) => r.date < range.start).reduce((s, r) => s + signed(r), 0);
+  const rows = all.filter((r) => r.date >= range.start);
+  const cashIn = rows.filter((r) => r.type === "in").reduce((s, r) => s + r.amount, 0);
+  const cashOut = rows.filter((r) => r.type === "out").reduce((s, r) => s + r.amount, 0);
+  const closing = opening + cashIn - cashOut;
+
+  const byCategory = (type: "in" | "out") => {
+    const map = new Map<string, number>();
+    for (const r of rows) if (r.type === type) map.set(r.category, (map.get(r.category) ?? 0) + r.amount);
+    return [...map.entries()].sort((a, b) => b[1] - a[1]);
+  };
+
+  const ledger = rows.reduce<((typeof rows)[number] & { balance: number })[]>(
+    (acc, r) => [...acc, { ...r, balance: (acc.at(-1)?.balance ?? opening) + signed(r) }],
+    [],
+  );
+
+  const qs = periodQuery(period, range.from, range.to);
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2">
+        <h1 className="text-2xl font-bold text-gray-900">Laporan Kas</h1>
+        <div className="flex gap-4 text-sm">
+          <Link href={`/admin/reports?${qs}`} className="text-green-700 hover:underline">
+            Laporan Penjualan →
+          </Link>
+          <Link href={`/admin/finance?${qs}`} className="text-green-700 hover:underline">
+            Laporan Keuangan →
+          </Link>
+        </div>
+      </div>
+      <p className="text-sm text-gray-500 mb-4">
+        {fmt(range.from)} – {fmt(range.to)}. Kas masuk dari pesanan dihitung otomatis saat pesanan ditandai Lunas
+        (menurut tanggal ditandai, harga barang × jumlah, tanpa ongkir); pesanan Batal tidak dihitung. Pengeluaran dan
+        pemasukan lain dicatat di bawah.
+      </p>
+
+      {!localOk && (
+        <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+          Pesanan bawanghunay.com tidak bisa dimuat, jadi pembayarannya belum ikut dihitung.
+        </div>
+      )}
+
+      <PeriodPicker path="/admin/cash" period={period} from={range.from} to={range.to} />
+
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+        <Stat label="Saldo awal" value={rupiah(opening)} />
+        <Stat label="Kas masuk" value={rupiah(cashIn)} className="text-green-700" />
+        <Stat label="Kas keluar" value={rupiah(cashOut)} className="text-red-600" />
+        <Stat label="Saldo akhir" value={rupiah(closing)} className={closing < 0 ? "text-red-600" : ""} />
+      </div>
+
+      <h2 className="text-lg font-semibold text-gray-900 mb-3">Catat transaksi</h2>
+      <CashEntryForm isAdmin />
+
+      <div className="grid gap-6 lg:grid-cols-2 mb-8">
+        <CategoryTable title="Kas masuk per kategori" rows={byCategory("in")} className="text-green-700" />
+        <CategoryTable title="Kas keluar per kategori" rows={byCategory("out")} className="text-red-600" />
+      </div>
+
+      <h2 className="text-lg font-semibold text-gray-900 mb-3">Buku kas</h2>
+      {ledger.length === 0 ? (
+        <div className="bg-white rounded-xl border border-gray-200 p-8 text-center text-gray-500">
+          Belum ada transaksi pada periode ini.
+        </div>
+      ) : (
+        <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="bg-gray-50 text-gray-600 text-left">
+              <tr>
+                <th className="px-4 py-3 font-medium">Tanggal</th>
+                <th className="px-4 py-3 font-medium">Kategori</th>
+                <th className="px-4 py-3 font-medium">Keterangan</th>
+                <th className="px-4 py-3 font-medium text-right">Masuk</th>
+                <th className="px-4 py-3 font-medium text-right">Keluar</th>
+                <th className="px-4 py-3 font-medium text-right">Saldo</th>
+                <th className="px-4 py-3" />
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              <tr className="bg-gray-50/50">
+                <td className="px-4 py-3 text-gray-500" colSpan={5}>
+                  Saldo awal
+                </td>
+                <td className="px-4 py-3 text-right font-semibold">{rupiah(opening)}</td>
+                <td />
+              </tr>
+              {ledger.map((r) => (
+                <tr key={r.key}>
+                  <td className="px-4 py-3 whitespace-nowrap text-gray-600">{fmt(toWibDate(r.date))}</td>
+                  <td className="px-4 py-3 text-gray-900">{r.category}</td>
+                  <td className="px-4 py-3 text-gray-600">{r.description}</td>
+                  <td className="px-4 py-3 text-right text-green-700">{r.type === "in" ? rupiah(r.amount) : ""}</td>
+                  <td className="px-4 py-3 text-right text-red-600">{r.type === "out" ? rupiah(r.amount) : ""}</td>
+                  <td className={`px-4 py-3 text-right font-semibold ${r.balance < 0 ? "text-red-600" : ""}`}>{rupiah(r.balance)}</td>
+                  <td className="px-4 py-3 text-right">
+                    {r.entryId && (
+                      <DeleteButton
+                        action={deleteCashEntry.bind(null, r.entryId)}
+                        confirmMessage={`Hapus transaksi ${r.category} ${rupiah(r.amount)}?`}
+                        className="text-xs text-red-600 hover:underline"
+                      >
+                        Hapus
+                      </DeleteButton>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+async function StaffCash() {
+  const entries = await getMyCashEntries();
+  return (
+    <div>
+      <h1 className="text-2xl font-bold text-gray-900 mb-2">Catat Kas</h1>
+      <p className="text-sm text-gray-500 mb-4">
+        Catat uang yang keluar (beli bahan baku, kemasan, ongkir, dll.) atau masuk di luar pesanan. Penjualan dari pesanan
+        tidak perlu dicatat di sini. Salah catat? Hubungi admin untuk menghapusnya.
+      </p>
+      <CashEntryForm isAdmin={false} />
+
+      <h2 className="text-lg font-semibold text-gray-900 mb-3">Catatan saya</h2>
+      {entries.length === 0 ? (
+        <div className="bg-white rounded-xl border border-gray-200 p-8 text-center text-gray-500">Belum ada catatan.</div>
+      ) : (
+        <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="bg-gray-50 text-gray-600 text-left">
+              <tr>
+                <th className="px-4 py-3 font-medium">Tanggal</th>
+                <th className="px-4 py-3 font-medium">Kategori</th>
+                <th className="px-4 py-3 font-medium">Keterangan</th>
+                <th className="px-4 py-3 font-medium text-right">Masuk</th>
+                <th className="px-4 py-3 font-medium text-right">Keluar</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {entries.map((e) => (
+                <tr key={e.id}>
+                  <td className="px-4 py-3 whitespace-nowrap text-gray-600">{fmt(toWibDate(e.date))}</td>
+                  <td className="px-4 py-3 text-gray-900">{e.category}</td>
+                  <td className="px-4 py-3 text-gray-600">{e.note}</td>
+                  <td className="px-4 py-3 text-right text-green-700">{e.type === "in" ? rupiah(e.amount) : ""}</td>
+                  <td className="px-4 py-3 text-right text-red-600">{e.type === "out" ? rupiah(e.amount) : ""}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Stat({ label, value, className = "" }: { label: string; value: string; className?: string }) {
+  return (
+    <div className="bg-white rounded-xl border border-gray-200 p-5">
+      <p className="text-sm text-gray-500">{label}</p>
+      <p className={`text-2xl font-bold text-gray-900 mt-1 ${className}`}>{value}</p>
+    </div>
+  );
+}
+
+function CategoryTable({ title, rows, className }: { title: string; rows: [string, number][]; className: string }) {
+  return (
+    <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+      <h3 className="px-4 py-3 bg-gray-50 text-sm font-medium text-gray-600">{title}</h3>
+      {rows.length === 0 ? (
+        <p className="px-4 py-3 text-sm text-gray-400">—</p>
+      ) : (
+        <table className="w-full text-sm">
+          <tbody className="divide-y divide-gray-100">
+            {rows.map(([category, amount]) => (
+              <tr key={category}>
+                <td className="px-4 py-2 text-gray-900">{category}</td>
+                <td className={`px-4 py-2 text-right font-semibold ${className}`}>{rupiah(amount)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}

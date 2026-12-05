@@ -1,50 +1,14 @@
 import Link from "next/link";
-import { getOrdersBetween } from "@/actions/order";
-import { getMarketplaceOrdersBetween } from "@/actions/marketplace";
-import { getProducts } from "@/actions/products";
-import { getPayments } from "@/actions/payments";
-import { fetchLocalOrders } from "@/lib/bawanghunay";
-import { CHANNEL_LABELS, toSales, type Sale } from "@/lib/sales";
+import { getSalesBetween } from "@/actions/sales";
+import PeriodPicker, { periodQuery } from "@/components/admin/PeriodPicker";
+import { CHANNEL_LABELS, type Sale } from "@/lib/sales";
 import type { StockChannel } from "@/lib/stock";
+import { formatWibDate as fmt, resolvePeriod } from "@/lib/period";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Laporan Penjualan | Hunay Admin" };
 
 const rupiah = (n: number) => `Rp ${n.toLocaleString("id-ID")}`;
-
-// Period boundaries in WIB (UTC+7, no DST). Dates are "yyyy-mm-dd".
-const toWibDate = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
-const startOf = (date: string) => new Date(`${date}T00:00:00+07:00`);
-const addDays = (date: string, n: number) => {
-  const d = startOf(date);
-  d.setUTCDate(d.getUTCDate() + n);
-  return toWibDate(d);
-};
-const isDate = (s?: string): s is string =>
-  Boolean(s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(startOf(s).getTime()));
-
-const PERIODS = [
-  { value: "today", label: "Hari ini" },
-  { value: "7d", label: "7 hari" },
-  { value: "month", label: "Bulan ini" },
-  { value: "lastmonth", label: "Bulan lalu" },
-] as const;
-
-/** Inclusive from/to dates for display, and [start, end) instants for filtering. */
-function resolvePeriod(period: string, from?: string, to?: string) {
-  const today = toWibDate(new Date());
-  const monthStart = `${today.slice(0, 7)}-01`;
-  const range = (f: string, t: string) => ({ from: f, to: t, start: startOf(f), end: startOf(addDays(t, 1)) });
-
-  if (period === "custom" && isDate(from) && isDate(to)) return from <= to ? range(from, to) : range(to, from);
-  if (period === "today") return range(today, today);
-  if (period === "7d") return range(addDays(today, -6), today);
-  if (period === "lastmonth") {
-    const lastMonthEnd = addDays(monthStart, -1);
-    return range(`${lastMonthEnd.slice(0, 7)}-01`, lastMonthEnd);
-  }
-  return range(monthStart, today);
-}
 
 function totals(sales: Sale[]) {
   const value = (list: Sale[]) => list.reduce((s, x) => s + x.value, 0);
@@ -64,18 +28,7 @@ export default async function ReportsPage({
   const { period = "month", from, to } = await searchParams;
   const range = resolvePeriod(period, from, to);
 
-  const [exportOrders, localOrders, manualOrders, products, payments] = await Promise.all([
-    getOrdersBetween(range.start, range.end).catch(() => []),
-    fetchLocalOrders(),
-    getMarketplaceOrdersBetween(range.start, range.end).catch(() => []),
-    getProducts().catch(() => []),
-    getPayments().catch(() => new Map()),
-  ]);
-  const sales = toSales(
-    { exportOrders, localOrders: localOrders ?? [], manualOrders },
-    products,
-    new Set(payments.keys()),
-  ).filter((s) => s.sold && s.date >= range.start && s.date < range.end);
+  const { sales, products, localOk } = await getSalesBetween(range.start, range.end);
 
   const total = totals(sales);
   const channels = (Object.keys(CHANNEL_LABELS) as StockChannel[]).map((channel) => ({
@@ -96,55 +49,33 @@ export default async function ReportsPage({
   }
   const productRows = [...byProduct.entries()].sort((a, b) => b[1].value - a[1].value);
 
-  const chip = (active: boolean) =>
-    `px-3 py-1.5 rounded-lg text-sm font-semibold transition ${active ? "bg-green-700 text-white" : "bg-white border border-gray-200 text-gray-600 hover:border-green-700"}`;
-  const fmt = (d: string) => startOf(d).toLocaleDateString("id-ID", { dateStyle: "medium", timeZone: "Asia/Jakarta" });
 
   return (
     <div>
-      <h1 className="text-2xl font-bold text-gray-900 mb-2">Laporan Penjualan</h1>
+      <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2">
+        <h1 className="text-2xl font-bold text-gray-900">Laporan Penjualan</h1>
+        <div className="flex gap-4 text-sm">
+          <Link href={`/admin/cash?${periodQuery(period, range.from, range.to)}`} className="text-green-700 hover:underline">
+            Laporan Kas →
+          </Link>
+          <Link href={`/admin/finance?${periodQuery(period, range.from, range.to)}`} className="text-green-700 hover:underline">
+            Laporan Keuangan →
+          </Link>
+        </div>
+      </div>
       <p className="text-sm text-gray-500 mb-4">
         {fmt(range.from)} – {fmt(range.to)}. Dihitung dari pesanan yang sudah diproses, dikirim, atau selesai (menurut
         tanggal pesanan); pesanan Baru dan Batal tidak dihitung. Nilai = harga barang × jumlah, tanpa ongkir. TikTok Shop
         &amp; Shopee: harga jual sebelum potongan platform.
       </p>
 
-      {localOrders === null && (
+      {!localOk && (
         <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
           Pesanan bawanghunay.com tidak bisa dimuat, jadi belum ikut dihitung.
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-2 mb-6">
-        {PERIODS.map((p) => (
-          <Link key={p.value} href={`/admin/reports?period=${p.value}`} className={chip(period === p.value)}>
-            {p.label}
-          </Link>
-        ))}
-        <form action="/admin/reports" className="flex flex-wrap items-center gap-2 text-sm">
-          <input type="hidden" name="period" value="custom" />
-          <input
-            type="date"
-            name="from"
-            defaultValue={range.from}
-            required
-            className="border border-gray-300 rounded-lg px-2 py-1"
-            aria-label="Dari tanggal"
-          />
-          <span className="text-gray-400">–</span>
-          <input
-            type="date"
-            name="to"
-            defaultValue={range.to}
-            required
-            className="border border-gray-300 rounded-lg px-2 py-1"
-            aria-label="Sampai tanggal"
-          />
-          <button type="submit" className={chip(period === "custom")}>
-            Terapkan
-          </button>
-        </form>
-      </div>
+      <PeriodPicker path="/admin/reports" period={period} from={range.from} to={range.to} />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         <Stat label="Omzet" value={rupiah(total.value)} />
