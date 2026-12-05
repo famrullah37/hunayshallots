@@ -4,6 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import Image from "next/image";
 import { createPosSale, type PosReceipt } from "@/actions/marketplace";
 import { PAYMENT_METHODS } from "@/lib/status";
+import { PrinterPanel, usePrinter, type Printer } from "@/components/admin/PosPrinter";
 
 type Product = { id: string; name: string; price: number; stock: number; imageUrl: string | null; category: string };
 type Line = { productId: string; name: string; price: number; quantity: number };
@@ -39,6 +40,7 @@ export default function PosScreen({ products }: { products: Product[] }) {
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState<PosReceipt | null>(null);
   const [pending, startTransition] = useTransition();
+  const printer = usePrinter();
 
   const categories = useMemo(() => [...new Set(products.map((p) => p.category))], [products]);
   const shown = products.filter(
@@ -84,8 +86,10 @@ export default function PosScreen({ products }: { products: Product[] }) {
         customerName: buyerName,
         customerPhone: buyerPhone,
       });
-      if (res.ok) setReceipt(res.receipt);
-      else setError(res.error);
+      if (res.ok) {
+        setReceipt(res.receipt);
+        if (printer.auto && printer.name) printer.print(res.receipt);
+      } else setError(res.error);
     });
   };
 
@@ -152,6 +156,9 @@ export default function PosScreen({ products }: { products: Product[] }) {
 
         {/* Cart */}
         <aside className="bg-white rounded-xl border border-gray-200 p-4 lg:sticky lg:top-4 self-start">
+          <div className="mb-3 pb-3 border-b border-gray-100">
+            <PrinterPanel printer={printer} />
+          </div>
           <div className="flex items-center justify-between mb-3">
             <h2 className="font-bold text-gray-900">Keranjang {count > 0 && <span className="text-gray-400 font-normal">({count})</span>}</h2>
             {lines.length > 0 && (
@@ -279,12 +286,12 @@ export default function PosScreen({ products }: { products: Product[] }) {
         </aside>
       </div>
 
-      {receipt && <ReceiptDialog receipt={receipt} onNew={reset} />}
+      {receipt && <ReceiptDialog receipt={receipt} onNew={reset} printer={printer} />}
     </>
   );
 }
 
-function ReceiptDialog({ receipt: r, onNew }: { receipt: PosReceipt; onNew: () => void }) {
+function ReceiptDialog({ receipt: r, onNew, printer }: { receipt: PosReceipt; onNew: () => void; printer: Printer }) {
   const method = PAYMENT_METHODS.find((m) => m.value === r.paymentMethod)?.label ?? r.paymentMethod;
   return (
     <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4 print:static print:bg-white print:p-0 print:block">
@@ -292,7 +299,9 @@ function ReceiptDialog({ receipt: r, onNew }: { receipt: PosReceipt; onNew: () =
         <p className="text-center text-green-700 font-semibold mb-3 print:hidden">✓ Transaksi tersimpan</p>
 
         {/* Receipt: also what gets printed (58/80 mm thermal printers print this narrow block). */}
-        <div className="font-mono text-xs text-gray-900 border border-dashed border-gray-300 rounded-lg p-3 print:border-0 print:p-0 print:w-[72mm]">
+        {/* Browser printing: no page margins, receipt as wide as the paper's printable area. */}
+        <style>{`@media print { @page { margin: 0; } .pos-receipt { width: ${printer.paper === 80 ? "72mm" : "48mm"}; } }`}</style>
+        <div className="pos-receipt font-mono text-xs text-gray-900 border border-dashed border-gray-300 rounded-lg p-3 print:border-0 print:p-0">
           <p className="text-center font-bold text-sm">HUNAY</p>
           <p className="text-center">Bawang Goreng</p>
           <p className="text-center mb-2">{new Date(r.date).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })}</p>
@@ -330,14 +339,31 @@ function ReceiptDialog({ receipt: r, onNew }: { receipt: PosReceipt; onNew: () =
           <p className="text-center">bawanghunay.com</p>
         </div>
 
+        {printer.error && <p className="mt-3 text-sm text-red-600 print:hidden">{printer.error}</p>}
         <div className="grid grid-cols-2 gap-2 mt-4 print:hidden">
-          <button type="button" onClick={() => window.print()} className="py-2.5 rounded-lg border border-gray-300 font-semibold text-gray-700">
-            🖨️ Cetak struk
-          </button>
+          {printer.supported ? (
+            <button
+              type="button"
+              onClick={() => printer.print(r)}
+              disabled={printer.busy}
+              className="py-2.5 rounded-lg border border-gray-300 font-semibold text-gray-700 disabled:opacity-60"
+            >
+              {printer.busy ? "Mencetak…" : "🖨️ Cetak Bluetooth"}
+            </button>
+          ) : (
+            <button type="button" onClick={() => window.print()} className="py-2.5 rounded-lg border border-gray-300 font-semibold text-gray-700">
+              🖨️ Cetak struk
+            </button>
+          )}
           <button type="button" onClick={onNew} autoFocus className="py-2.5 rounded-lg bg-green-700 text-white font-semibold">
             Transaksi baru
           </button>
         </div>
+        {printer.supported && (
+          <button type="button" onClick={() => window.print()} className="mt-2 w-full text-xs text-gray-500 hover:text-gray-700 print:hidden">
+            Cetak lewat browser (printer USB / RawBT)
+          </button>
+        )}
       </div>
     </div>
   );
