@@ -359,7 +359,13 @@ function LocalOrderCard({ order: o, paid, readOnly }: { order: LocalOrder; paid:
         </div>
         <div><dt className="text-gray-400">Total bayar</dt><dd className="font-semibold">{o.total != null ? rupiah(o.total) : "-"}</dd></div>
         <div><dt className="text-gray-400">Ongkir{o.courier ? ` (${o.courier})` : ""}</dt><dd>{shipping}</dd></div>
-        <div><dt className="text-gray-400">Pembayaran</dt><dd>{o.paymentMethod ?? "-"}</dd></div>
+        <div>
+          <dt className="text-gray-400">Pembayaran</dt>
+          <dd>
+            {o.paymentMethod ?? "-"}
+            {o.uniqueCode ? <span className="text-gray-500"> · kode unik {o.uniqueCode}</span> : null}
+          </dd>
+        </div>
       </dl>
       <p className="mt-3 text-xs text-gray-400">{o.id}</p>
     </div>

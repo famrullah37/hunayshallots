@@ -17,6 +17,8 @@ export type LocalOrder = {
   shippingCost?: number;
   shippingEstimate?: string;
   paymentMethod?: string;
+  /** 3-digit code added to the transfer amount so the payment can be matched; included in total. */
+  uniqueCode?: number;
   total?: number;
 };
 
