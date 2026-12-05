@@ -5,7 +5,9 @@ import PeriodPicker, { periodQuery } from "@/components/admin/PeriodPicker";
 import { CAPITAL, DRAWINGS, flowGroup, type CashType } from "@/lib/cash";
 import { formatIDR as rupiah } from "@/lib/currency";
 import { formatWibDate as fmt, resolvePeriod } from "@/lib/period";
-import { CHANNEL_LABELS } from "@/lib/sales";
+import Link from "next/link";
+import { getProductCosts } from "@/actions/costs";
+import { CHANNEL_LABELS, COST_OF_GOODS_CATEGORIES, costOfSales } from "@/lib/sales";
 import type { StockChannel } from "@/lib/stock";
 
 export const dynamic = "force-dynamic";
@@ -25,9 +27,10 @@ export default async function FinancePage({
 }) {
   const { period = "month", from, to } = await searchParams;
   const range = resolvePeriod(period, from, to);
-  const [{ sales, localOk }, entries] = await Promise.all([
+  const [{ sales, localOk }, entries, costs] = await Promise.all([
     getSalesBetween(range.start, range.end),
     getCashEntriesBetween(range.start, range.end),
+    getProductCosts(),
   ]);
 
   const revenue = sumBy(sales, (s) => CHANNEL_LABELS[s.channel as StockChannel] ?? s.channel, (s) => s.value);
@@ -39,18 +42,31 @@ export default async function FinancePage({
     (e) => e.category,
     (e) => e.amount,
   );
+  // Raw materials and packaging are covered by HPP (counted when the product is sold), so
+  // buying them is not an expense here, or they would be counted twice.
+  const isStockPurchase = (e: { type: string; category: string }) =>
+    e.type === "out" && COST_OF_GOODS_CATEGORIES.includes(e.category);
   const expenses = sumBy(
-    entries.filter((e) => e.type === "out" && operating(e)),
+    entries.filter((e) => e.type === "out" && operating(e) && !isStockPurchase(e)),
     (e) => e.category,
     (e) => e.amount,
   );
+  const stockPurchases = entries.filter(isStockPurchase).reduce((s, e) => s + e.amount, 0);
+  const fees = sumBy(
+    sales.filter((s) => s.fee > 0),
+    (s) => CHANNEL_LABELS[s.channel as StockChannel] ?? s.channel,
+    (s) => s.fee,
+  );
+  const hpp = costOfSales(sales, costs);
   const equity = (category: string, type: string) =>
     entries.filter((e) => e.category === category && e.type === type).reduce((s, e) => s + e.amount, 0);
 
   const totalRevenue = total(revenue);
-  const totalIncome = totalRevenue + total(otherIncome);
+  const totalFees = total(fees);
+  const grossProfit = totalRevenue - totalFees - hpp.total;
   const totalExpenses = total(expenses);
-  const profit = totalIncome - totalExpenses;
+  const totalIncome = totalRevenue + total(otherIncome);
+  const profit = grossProfit + total(otherIncome) - totalExpenses;
   const margin = totalIncome > 0 ? Math.round((profit / totalIncome) * 1000) / 10 : null;
   const unpaid = sales.filter((s) => !s.paid).reduce((s, x) => s + x.value, 0);
   const qs = periodQuery(period, range.from, range.to);
@@ -59,10 +75,10 @@ export default async function FinancePage({
     <div>
       <FinanceTabs active="profit" query={qs} />
       <p className="text-sm text-gray-500 mb-4">
-        Laba rugi {fmt(range.from)} – {fmt(range.to)}. Pendapatan = penjualan menurut tanggal pesanan (sama dengan Laporan
-        Penjualan, termasuk yang belum lunas). Beban = kas keluar yang dicatat di Kas menurut tanggalnya, jadi bahan baku
-        dihitung saat dibeli, bukan saat produknya terjual. Modal, pinjaman, prive, dan pembelian peralatan tidak dihitung
-        sebagai pendapatan atau beban (lihat tab Kas &amp; Arus Kas).
+        Laba rugi {fmt(range.from)} – {fmt(range.to)}. Penjualan = harga jual menurut tanggal pesanan (termasuk yang belum
+        lunas), dikurangi potongan TikTok Shop/Shopee dan HPP (harga modal × jumlah terjual, dari menu Produk). Beban = kas
+        keluar di Kas selain bahan baku &amp; kemasan, karena keduanya sudah dihitung lewat HPP. Modal, pinjaman, prive, dan
+        pembelian peralatan tidak dihitung (lihat tab Kas &amp; Arus Kas).
       </p>
 
       {!localOk && (
@@ -71,11 +87,31 @@ export default async function FinancePage({
         </div>
       )}
 
+      {hpp.missing.length > 0 && (
+        <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+          <p className="font-semibold">HPP belum diisi untuk produk berikut, jadi modalnya dihitung Rp 0 dan laba terlihat lebih besar:</p>
+          <ul className="mt-1 list-disc pl-5">
+            {hpp.missing.map((m) => (
+              <li key={m.productId || m.name}>
+                {m.productId ? (
+                  <Link href={`/admin/products/${m.productId}/edit`} className="underline">
+                    {m.name}
+                  </Link>
+                ) : (
+                  m.name
+                )}{" "}
+                ({m.quantity} terjual)
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <PeriodPicker path="/admin/finance" period={period} from={range.from} to={range.to} />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        <Stat label="Pendapatan" value={rupiah(totalIncome)} className="text-green-700" />
-        <Stat label="Beban" value={rupiah(totalExpenses)} className="text-red-600" />
+        <Stat label="Penjualan" value={rupiah(totalRevenue)} className="text-green-700" />
+        <Stat label="Laba kotor" value={rupiah(grossProfit)} className={grossProfit < 0 ? "text-red-600" : "text-green-700"} />
         <Stat
           label={profit < 0 ? "Rugi bersih" : "Laba bersih"}
           value={rupiah(profit)}
@@ -87,18 +123,26 @@ export default async function FinancePage({
       <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto mb-8">
         <table className="w-full text-sm">
           <tbody className="divide-y divide-gray-100">
-            <Section title="Pendapatan penjualan" />
+            <Section title="Penjualan (harga jual)" />
             {revenue.length === 0 && <Line label="Belum ada penjualan" value={0} muted />}
             {revenue.map(([label, v]) => (
               <Line key={label} label={label} value={v} />
             ))}
+            <Line label="Total penjualan" value={totalRevenue} strong />
+            <Section title="Potongan marketplace" />
+            {fees.length === 0 && <Line label="—" value={0} muted />}
+            {fees.map(([label, v]) => (
+              <Line key={label} label={label} value={-v} />
+            ))}
+            <Section title="HPP (harga modal barang terjual)" />
+            <Line label="HPP" value={-hpp.total} />
+            <Line label="Laba kotor" value={grossProfit} strong />
             <Section title="Pendapatan lain" />
             {otherIncome.length === 0 && <Line label="—" value={0} muted />}
             {otherIncome.map(([label, v]) => (
               <Line key={label} label={label} value={v} />
             ))}
-            <Line label="Total pendapatan" value={totalIncome} strong />
-            <Section title="Beban" />
+            <Section title="Beban operasional" />
             {expenses.length === 0 && <Line label="Belum ada pengeluaran yang dicatat" value={0} muted />}
             {expenses.map(([label, v]) => (
               <Line key={label} label={label} value={-v} />
@@ -115,8 +159,9 @@ export default async function FinancePage({
       </div>
 
       <h2 className="text-lg font-semibold text-gray-900 mb-3">Catatan</h2>
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <Stat label="Penjualan belum lunas (piutang)" value={rupiah(unpaid)} className={unpaid > 0 ? "text-red-600" : ""} />
+        <Stat label="Belanja bahan baku & kemasan (masuk HPP, bukan beban)" value={rupiah(stockPurchases)} />
         <Stat label={`Modal masuk (${CAPITAL})`} value={rupiah(equity(CAPITAL, "in"))} />
         <Stat label={`Prive (${DRAWINGS})`} value={rupiah(equity(DRAWINGS, "out"))} />
       </div>

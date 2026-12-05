@@ -27,16 +27,23 @@ const input =
 export default function MarketplaceOrderForm({
   products,
   action,
+  feeRates,
 }: {
   products: ProductOption[];
   action: (formData: FormData) => Promise<void>;
+  /** Usual marketplace fee in percent, to pre-fill "Potongan marketplace". */
+  feeRates: { tiktok: number; shopee: number };
 }) {
   const [channel, setChannel] = useState("");
   const isPos = channel === "pos";
+  // null = follow the percentage; a number = typed by hand (e.g. copied from the seller app).
+  const [feeTyped, setFeeTyped] = useState<number | null>(null);
   const [rows, setRows] = useState<Row[]>([{ key: 0, productId: "", quantity: 1, price: 0 }]);
   const update = (key: number, patch: Partial<Row>) =>
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const total = rows.reduce((sum, r) => sum + r.price * r.quantity, 0);
+  const rate = channel === "tiktok" ? feeRates.tiktok : channel === "shopee" ? feeRates.shopee : 0;
+  const fee = feeTyped ?? Math.round((total * rate) / 100);
 
   return (
     <form action={action} className="bg-white rounded-xl border border-gray-200 p-6 space-y-5">
@@ -47,7 +54,10 @@ export default function MarketplaceOrderForm({
             name="channel"
             required
             value={channel}
-            onChange={(e) => setChannel(e.target.value)}
+            onChange={(e) => {
+              setChannel(e.target.value);
+              setFeeTyped(null);
+            }}
             className={input}
           >
             <option value="" disabled>Pilih…</option>
@@ -85,12 +95,26 @@ export default function MarketplaceOrderForm({
         </div>
       </div>
 
-      <div className={`grid grid-cols-1 gap-4 ${isPos ? "md:grid-cols-2" : ""}`}>
+      <div className={`grid grid-cols-1 gap-4 ${isPos ? "md:grid-cols-3" : "md:grid-cols-2"}`}>
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">
             Nama Pembeli <span className="text-gray-400 font-normal">(opsional)</span>
           </label>
           <input name="customerName" maxLength={120} autoComplete="off" className={input} />
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">
+            No. HP <span className="text-gray-400 font-normal">(opsional)</span>
+          </label>
+          <input
+            name="customerPhone"
+            type="tel"
+            inputMode="tel"
+            maxLength={30}
+            autoComplete="off"
+            placeholder="08…"
+            className={input}
+          />
         </div>
         {isPos && (
           <div>
@@ -188,6 +212,38 @@ export default function MarketplaceOrderForm({
           Total: <span className="font-semibold">Rp {total.toLocaleString("id-ID")}</span>
         </p>
       </div>
+
+      {channel && !isPos && (
+        <div className="rounded-xl border border-gray-200 bg-gray-50 p-4">
+          <label className="block text-sm font-medium text-gray-700 mb-1">
+            Potongan marketplace (Rp){" "}
+            <span className="text-gray-400 font-normal">
+              — biaya admin, layanan, dll. {rate > 0 && feeTyped === null ? `(otomatis ${rate.toLocaleString("id-ID")}%)` : ""}
+            </span>
+          </label>
+          <div className="flex flex-wrap items-center gap-3">
+            <input
+              name="platformFee"
+              type="number"
+              min={0}
+              value={fee}
+              onChange={(e) => setFeeTyped(e.target.value === "" ? 0 : Number(e.target.value))}
+              className={`${input} md:w-48`}
+            />
+            <span className="text-sm text-gray-700">
+              Diterima bersih: <span className="font-semibold">Rp {Math.max(total - fee, 0).toLocaleString("id-ID")}</span>
+            </span>
+            {feeTyped !== null && rate > 0 && (
+              <button type="button" onClick={() => setFeeTyped(null)} className="text-xs text-green-700 font-semibold">
+                pakai {rate.toLocaleString("id-ID")}% lagi
+              </button>
+            )}
+          </div>
+          <p className="text-xs text-gray-500 mt-1">
+            Lihat angka pastinya di rincian pesanan aplikasi seller. Bisa diubah nanti di menu Pesanan jika belum tahu.
+          </p>
+        </div>
+      )}
 
       <div>
         <label className="block text-sm font-medium text-gray-700 mb-1">

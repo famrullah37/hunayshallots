@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireTeam } from "@/actions/auth";
+import { saveProductCost } from "@/actions/costs";
 
 function toSlug(text: string) {
   return text
@@ -28,10 +29,10 @@ async function uniqueSlug(base: string, excludeId?: string) {
 }
 
 export async function createProduct(formData: FormData) {
-  await requireTeam();
+  const user = await requireTeam();
   const nameEn = formData.get("nameEn") as string;
   const slug = await uniqueSlug(nameEn);
-  await prisma.product.create({
+  const product = await prisma.product.create({
     data: {
       slug,
       nameId: formData.get("nameId") as string,
@@ -49,6 +50,8 @@ export async function createProduct(formData: FormData) {
       sortOrder: parseInt((formData.get("sortOrder") as string) || "0", 10),
     },
   });
+  // HPP field is only rendered for the admin.
+  if (user.role === "admin" && formData.has("costPrice")) await saveProductCost(product.id, formData.get("costPrice"));
   revalidatePath("/admin/products");
   revalidatePath("/");
   revalidatePath("/products");
@@ -56,7 +59,7 @@ export async function createProduct(formData: FormData) {
 }
 
 export async function updateProduct(id: string, formData: FormData) {
-  await requireTeam();
+  const user = await requireTeam();
   await prisma.product.update({
     where: { id },
     data: {
@@ -75,6 +78,7 @@ export async function updateProduct(id: string, formData: FormData) {
       sortOrder: parseInt((formData.get("sortOrder") as string) || "0", 10),
     },
   });
+  if (user.role === "admin" && formData.has("costPrice")) await saveProductCost(id, formData.get("costPrice"));
   revalidatePath("/admin/products");
   revalidatePath("/");
   revalidatePath("/products");
@@ -84,6 +88,7 @@ export async function updateProduct(id: string, formData: FormData) {
 export async function deleteProduct(id: string) {
   await requireTeam();
   await prisma.product.delete({ where: { id } });
+  await prisma.productCost.deleteMany({ where: { productId: id } });
   revalidatePath("/admin/products");
   revalidatePath("/");
   revalidatePath("/products");

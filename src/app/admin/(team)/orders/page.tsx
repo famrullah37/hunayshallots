@@ -4,7 +4,13 @@ import StatusSelect from "@/components/admin/StatusSelect";
 import type { OrderItemInput } from "@/actions/order";
 import { fetchLocalOrders, isLocalOrdersEnabled, type LocalOrder } from "@/lib/bawanghunay";
 import { LOCAL_STATUSES, MARKETPLACE_STATUSES, PAYMENT_METHODS } from "@/lib/status";
-import { getMarketplaceOrders, updateMarketplaceOrderStatus, type MarketplaceItem } from "@/actions/marketplace";
+import {
+  getMarketplaceOrders,
+  updateMarketplaceCustomer,
+  updateMarketplaceOrderStatus,
+  type MarketplaceItem,
+} from "@/actions/marketplace";
+import CustomerEdit from "@/components/admin/CustomerEdit";
 import { getProducts } from "@/actions/products";
 import StockAlert from "@/components/admin/StockAlert";
 import PaidToggle from "@/components/admin/PaidToggle";
@@ -48,6 +54,7 @@ export default async function AdminOrdersPage({
   const canChangeStatus = can(user.role, "changeOrderStatus");
   const canMarkPaid = can(user.role, "markPaid");
   const canRecord = can(user.role, "recordManualOrders");
+  const canEditCustomer = can(user.role, "editCustomer");
   // Kasir only works with the sales it records: keep website customers' addresses and phone numbers out of view.
   const manualOnly = user.role === "kasir";
 
@@ -173,7 +180,13 @@ export default async function AdminOrdersPage({
             ) : e.source === "lokal" ? (
               <LocalOrderCard key={`lokal-${e.order.id}`} order={e.order} paid={paidToggle(e)} readOnly={!canChangeStatus} />
             ) : (
-              <MarketplaceOrderCard key={`mp-${e.order.id}`} order={e.order} paid={paidToggle(e)} readOnly={!canChangeStatus} />
+              <MarketplaceOrderCard
+                key={`mp-${e.order.id}`}
+                order={e.order}
+                paid={paidToggle(e)}
+                readOnly={!canChangeStatus}
+                canEditCustomer={canEditCustomer}
+              />
             )
           )}
         </div>
@@ -241,7 +254,28 @@ function ExportOrderCard({ order: o, paid, readOnly }: { order: ExportOrder; pai
   );
 }
 
-function MarketplaceOrderCard({ order: o, paid, readOnly }: { order: MarketplaceOrder; paid: React.ReactNode; readOnly: boolean }) {
+// Local numbers (08…) become 628… so the wa.me link opens the right chat.
+function PhoneLink({ phone }: { phone: string }) {
+  const digits = phone.replace(/\D/g, "").replace(/^0/, "62");
+  if (!digits) return <>{phone}</>;
+  return (
+    <a href={`https://wa.me/${digits}`} target="_blank" rel="noopener noreferrer" className="text-green-700 underline">
+      {phone}
+    </a>
+  );
+}
+
+function MarketplaceOrderCard({
+  order: o,
+  paid,
+  readOnly,
+  canEditCustomer,
+}: {
+  order: MarketplaceOrder;
+  paid: React.ReactNode;
+  readOnly: boolean;
+  canEditCustomer: boolean;
+}) {
   const items = o.items as MarketplaceItem[];
   return (
     <div className="bg-white rounded-xl border border-gray-200 p-5">
@@ -285,7 +319,29 @@ function MarketplaceOrderCard({ order: o, paid, readOnly }: { order: Marketplace
             {" "}· {PAYMENT_METHODS.find((m) => m.value === o.paymentMethod)?.label ?? o.paymentMethod}
           </span>
         )}
+        {o.platformFee > 0 && (
+          <span className="text-gray-500">
+            {" "}· potongan {rupiah(o.platformFee)} · bersih{" "}
+            <span className="font-semibold text-gray-700">{rupiah(o.total - o.platformFee)}</span>
+          </span>
+        )}
       </p>
+      {o.customerPhone && (
+        <p className="mt-1 text-sm text-gray-700">
+          <span className="text-gray-400">No. HP: </span>
+          <PhoneLink phone={o.customerPhone} />
+        </p>
+      )}
+      {canEditCustomer && (
+        <div className="mt-2">
+          <CustomerEdit
+            name={o.customerName}
+            phone={o.customerPhone}
+            fee={o.channel === "pos" ? undefined : o.platformFee}
+            action={updateMarketplaceCustomer.bind(null, o.id)}
+          />
+        </div>
+      )}
       {o.address && (
         <p className="mt-1 text-sm text-gray-700 whitespace-pre-line">
           <span className="text-gray-400">Alamat: </span>

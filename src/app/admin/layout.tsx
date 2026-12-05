@@ -1,22 +1,27 @@
 import Link from "next/link";
 import Image from "next/image";
 import { getCurrentUser, logoutAction } from "@/actions/auth";
-import { homeFor, roleLabel, type Role } from "@/lib/roles";
+import { can, homeFor, roleLabel, type Role } from "@/lib/roles";
+import AdminNav from "@/components/admin/AdminNav";
 
-const NAV: { href: string; label: string; roles: Role[] }[] = [
+type Nav = { href: string; label: string; roles: Role[]; more?: true; match?: string[] };
+
+// Daily pages stay in the bar; "more" items go under "Lainnya" to keep the menu short.
+const NAV: Nav[] = [
   { href: "/admin", label: "Dashboard", roles: ["admin"] },
   { href: "/admin/orders", label: "Pesanan", roles: ["admin", "produksi", "kasir", "gudang"] },
-  { href: "/admin/orders/new", label: "Catat Penjualan", roles: ["kasir"] },
-  { href: "/admin/inquiries", label: "Penawaran", roles: ["admin", "produksi"] },
-  { href: "/admin/products", label: "Produk", roles: ["admin", "produksi"] },
+  { href: "/admin/customers", label: "Pelanggan", roles: ["admin", "produksi", "kasir"] },
   { href: "/admin/stock", label: "Stok", roles: ["admin", "produksi", "kasir", "gudang"] },
   // Penjualan, Kas & Arus Kas and Laba Rugi are tabs of one menu (FinanceTabs).
-  { href: "/admin/cash", label: "Keuangan", roles: ["admin"] },
+  { href: "/admin/cash", label: "Keuangan", roles: ["admin"], match: ["/admin/reports", "/admin/finance"] },
   { href: "/admin/cash", label: "Catat Kas", roles: ["produksi", "kasir", "gudang"] },
-  { href: "/admin/blog", label: "Blog", roles: ["admin"] },
-  { href: "/admin/videos", label: "Video", roles: ["admin"] },
-  { href: "/admin/users", label: "Tim", roles: ["admin"] },
-  { href: "/admin/settings", label: "Pengaturan", roles: ["admin"] },
+  { href: "/admin/products", label: "Produk", roles: ["admin", "produksi"], more: true },
+  { href: "/admin/inquiries", label: "Penawaran Ekspor", roles: ["admin", "produksi"], more: true },
+  { href: "/admin/blog", label: "Blog", roles: ["admin"], more: true },
+  { href: "/admin/videos", label: "Video", roles: ["admin"], more: true },
+  { href: "/admin/users", label: "Tim", roles: ["admin"], more: true },
+  { href: "/admin/settings", label: "Pengaturan", roles: ["admin"], more: true },
+  { href: "/", label: "Lihat Website ↗", roles: ["admin", "produksi", "kasir", "gudang"], more: true },
 ];
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -24,21 +29,21 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
   // Login page (no session): no admin nav.
   if (!user) return <div className="min-h-screen bg-gray-50">{children}</div>;
+  const items = NAV.filter((n) => n.roles.includes(user.role));
 
   return (
     <div className="min-h-screen bg-gray-50">
       <nav className="bg-green-800 text-white px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <Link href={homeFor(user.role)} className="flex items-center gap-2">
             <Image src="/hunay_logo.png" alt="Hunay" width={36} height={36} className="rounded-md" />
             <span className="font-bold text-lg">Admin</span>
           </Link>
-          {NAV.filter((n) => n.roles.includes(user.role)).map((n) => (
-            <Link key={n.href} href={n.href} className="text-green-200 hover:text-white text-sm transition">
-              {n.label}
-            </Link>
-          ))}
-          <Link href="/" target="_blank" className="text-green-200 hover:text-white text-sm transition">Lihat Website ↗</Link>
+          <AdminNav
+            main={items.filter((n) => !n.more).map(({ href, label, match }) => ({ href, label, match }))}
+            more={items.filter((n) => n.more).map(({ href, label, match }) => ({ href, label, match }))}
+            recordHref={can(user.role, "recordManualOrders") ? "/admin/orders/new" : undefined}
+          />
         </div>
         <div className="flex items-center gap-4 text-sm">
           <span className="text-green-200">

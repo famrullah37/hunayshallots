@@ -6,8 +6,8 @@ export type Role = "admin" | "produksi" | "kasir" | "gudang";
 
 export const ROLES: { value: Role; label: string; desc: string }[] = [
   { value: "admin", label: "Admin", desc: "semua menu termasuk Dashboard, Laporan Penjualan, saldo dan Laporan Kas, Laporan Keuangan, dan tanda Lunas" },
-  { value: "produksi", label: "Produksi", desc: "Pesanan, Penawaran, Produk, Stok, dan mencatat Kas" },
-  { value: "kasir", label: "Kasir", desc: "mencatat penjualan langsung (POS) dan pesanan TikTok Shop/Shopee, melihat Stok, mencatat Kas" },
+  { value: "produksi", label: "Produksi", desc: "Pesanan, Pelanggan, Penawaran, Produk, Stok, dan mencatat Kas" },
+  { value: "kasir", label: "Kasir", desc: "mencatat penjualan langsung (POS) dan pesanan TikTok Shop/Shopee, mengisi no. HP pembeli dan melihat Pelanggan, melihat Stok, mencatat Kas" },
   { value: "gudang", label: "Gudang", desc: "update Stok, melihat Pesanan untuk menyiapkan barang, mencatat Kas" },
 ];
 
@@ -15,6 +15,8 @@ const PERMISSIONS = {
   viewOrders: ["admin", "produksi", "kasir", "gudang"],
   changeOrderStatus: ["admin", "produksi"],
   recordManualOrders: ["admin", "produksi", "kasir"],
+  // Fill in / fix the buyer's name and phone on a TikTok/Shopee/POS order, and see the Pelanggan list.
+  editCustomer: ["admin", "produksi", "kasir"],
   markPaid: ["admin"],
   inquiries: ["admin", "produksi"],
   products: ["admin", "produksi"],

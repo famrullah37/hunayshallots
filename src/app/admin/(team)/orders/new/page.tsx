@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getProducts } from "@/actions/products";
 import { createMarketplaceOrder } from "@/actions/marketplace";
 import { requirePermission } from "@/actions/auth";
+import { getPlatformFeeRates } from "@/actions/costs";
 import MarketplaceOrderForm from "@/components/admin/MarketplaceOrderForm";
 
 export const dynamic = "force-dynamic";
@@ -9,7 +10,7 @@ export const metadata = { title: "Catat Pesanan Marketplace / POS | Hunay Admin"
 
 export default async function NewMarketplaceOrderPage() {
   await requirePermission("recordManualOrders");
-  const products = await getProducts().catch(() => []);
+  const [products, feeRates] = await Promise.all([getProducts().catch(() => []), getPlatformFeeRates()]);
   return (
     <div className="max-w-3xl">
       <Link href="/admin/orders" className="text-sm text-gray-500 hover:text-green-700">← Pesanan</Link>
@@ -20,6 +21,7 @@ export default async function NewMarketplaceOrderPage() {
       <MarketplaceOrderForm
         products={products.map((p) => ({ id: p.id, nameId: p.nameId, price: p.price, stock: p.stock }))}
         action={createMarketplaceOrder}
+        feeRates={feeRates}
       />
     </div>
   );

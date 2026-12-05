@@ -12,7 +12,7 @@ export const CATEGORIES: CategoryInfo[] = [
   { type: "out", name: "Kemasan", group: "operasi", hint: "toples, pouch, stiker, kardus" },
   { type: "out", name: "Gaji / upah", group: "operasi", hint: "gaji karyawan, upah harian" },
   { type: "out", name: "Ongkir", group: "operasi", hint: "bayar kurir, kirim paket" },
-  { type: "out", name: "Biaya platform", group: "operasi", hint: "potongan TikTok Shop / Shopee, biaya admin" },
+  { type: "out", name: "Biaya platform", group: "operasi", hint: "iklan, langganan, biaya lain (potongan per pesanan dicatat di pesanannya)" },
   { type: "out", name: "Listrik / gas / air", group: "operasi", hint: "token listrik, tabung gas, PDAM" },
   { type: "out", name: "Operasional", group: "operasi", hint: "bensin, perbaikan kecil, alat tulis" },
   { type: "out", name: "Lain-lain", group: "operasi", hint: "pengeluaran lain" },

@@ -80,6 +80,10 @@ export async function createMarketplaceOrder(formData: FormData) {
   // total is a 32-bit Int column.
   if (items.reduce((sum, i) => sum + i.price * i.quantity, 0) > 2_000_000_000) throw new Error("Total pesanan terlalu besar");
 
+  const total = items.reduce((sum, i) => sum + i.price * i.quantity, 0);
+  // What TikTok Shop / Shopee keep; never more than the order itself.
+  const platformFee = channel === "pos" ? 0 : Math.min(toInt(formData.get("platformFee")), total);
+
   // The same marketplace order entered twice (or a double-clicked Save) would deduct stock twice.
   const duplicate = await prisma.marketplaceOrder.findFirst({ where: { channel, externalId } });
   if (duplicate) throw new Error(`Pesanan ${externalId} sudah pernah dicatat`);
@@ -91,9 +95,11 @@ export async function createMarketplaceOrder(formData: FormData) {
         externalId,
         paymentMethod,
         customerName: String(formData.get("customerName") ?? "").trim().slice(0, 120) || null,
+        customerPhone: String(formData.get("customerPhone") ?? "").trim().slice(0, 30) || null,
         address: String(formData.get("address") ?? "").trim().slice(0, 1000) || null,
         items,
-        total: items.reduce((sum, i) => sum + i.price * i.quantity, 0),
+        total,
+        platformFee,
         notes: String(formData.get("notes") ?? "").trim().slice(0, 1000) || null,
         status,
         handledBy: status === "baru" ? null : user.name,
@@ -109,6 +115,29 @@ export async function createMarketplaceOrder(formData: FormData) {
   revalidatePath("/admin/reports");
   revalidatePath("/admin/stock");
   redirect("/admin/orders");
+}
+
+/** Buyer name/phone are often known only after the order is recorded (e.g. TikTok hides the number). */
+/** The final marketplace fee is also often known only after the payout. */
+export async function updateMarketplaceCustomer(id: string, formData: FormData) {
+  await requirePermission("editCustomer");
+  const order = await prisma.marketplaceOrder.findUnique({ where: { id }, select: { channel: true, total: true } });
+  if (!order) return;
+  await prisma.marketplaceOrder.update({
+    where: { id },
+    data: {
+      customerName: String(formData.get("customerName") ?? "").trim().slice(0, 120) || null,
+      customerPhone: String(formData.get("customerPhone") ?? "").trim().slice(0, 30) || null,
+      ...(order.channel !== "pos" && formData.has("platformFee")
+        ? { platformFee: Math.min(toInt(formData.get("platformFee")), order.total) }
+        : {}),
+    },
+  });
+  revalidatePath("/admin/orders");
+  revalidatePath("/admin/customers");
+  revalidatePath("/admin/reports");
+  revalidatePath("/admin/finance");
+  revalidatePath("/admin/cash");
 }
 
 export async function updateMarketplaceOrderStatus(id: string, status: string) {

@@ -9,9 +9,11 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Edit Produk | Hunay Admin" };
 
 export default async function EditProductPage({ params }: { params: Promise<{ id: string }> }) {
-  await requirePermission("products");
+  const user = await requirePermission("products");
   const { id } = await params;
   const product = await prisma.product.findUnique({ where: { id } });
+  const cost =
+    user.role === "admin" ? ((await prisma.productCost.findUnique({ where: { productId: id } }))?.costPrice ?? null) : undefined;
   if (!product) notFound();
 
   const action = updateProduct.bind(null, id);
@@ -23,7 +25,7 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
         <h1 className="text-2xl font-bold text-gray-900">Edit Produk</h1>
       </div>
       <div className="bg-white rounded-xl border border-gray-200 p-6">
-        <ProductForm product={product} action={action} submitLabel="Update Produk" />
+        <ProductForm product={product} action={action} submitLabel="Update Produk" costPrice={cost} />
       </div>
     </div>
   );

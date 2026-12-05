@@ -133,6 +133,9 @@ model MarketplaceOrder {
   externalId    String   @map("external_id") // marketplace order number, or receipt number for POS
   paymentMethod String?  @map("payment_method") // POS only: "tunai" | "transfer" | "qris"
   customerName String?  @map("customer_name")
+  customerPhone String? @map("customer_phone") // optional
+  // What TikTok Shop / Shopee keep from this order (admin fee, service fee, ...), IDR. 0 for POS.
+  platformFee  Int      @default(0) @map("platform_fee")
   address      String?  @db.Text
   // [{ productId, name, quantity, price }] — prices in IDR
   items        Json
@@ -144,6 +147,17 @@ model MarketplaceOrder {
 
   @@index([createdAt])
   @@map("marketplace_orders")
+}
+
+// HPP (cost per piece) per product, kept apart from Product on purpose: public pages and
+// /api/products load whole Product rows, and cost prices must never reach them.
+// Only the admin reads or writes this table.
+model ProductCost {
+  productId String   @id @map("product_id")
+  costPrice Int      @map("cost_price") // IDR per piece: raw materials + oil + packaging
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("product_costs")
 }
 
 // One row per order whose items were taken out of stock. Deleting the row puts the

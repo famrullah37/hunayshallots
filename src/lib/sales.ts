@@ -21,6 +21,8 @@ export type Sale = {
   status: string;
   items: SaleItem[];
   value: number;
+  /** What TikTok Shop / Shopee keep from this order (0 for other channels). */
+  fee: number;
   /** Processed or later and not cancelled: counts as sold. */
   sold: boolean;
   paid: boolean;
@@ -28,7 +30,7 @@ export type Sale = {
 
 type ProductRef = { id: string; slug: string; nameId: string };
 type ExportOrderLike = { id: string; createdAt: Date; status: string; items: unknown };
-type ManualOrderLike = { id: string; channel: string; createdAt: Date; status: string; items: unknown };
+type ManualOrderLike = { id: string; channel: string; createdAt: Date; status: string; items: unknown; platformFee?: number };
 
 export const paymentKey = (channel: string, orderRef: string) => `${channel}:${orderRef}`;
 
@@ -52,13 +54,14 @@ export function toSales(
   products: ProductRef[],
   paidKeys: Set<string>,
 ): Sale[] {
-  const sale = (channel: StockChannel, orderRef: string, date: Date, status: string, items: SaleItem[]): Sale => ({
+  const sale = (channel: StockChannel, orderRef: string, date: Date, status: string, items: SaleItem[], fee = 0): Sale => ({
     channel,
     orderRef,
     date,
     status,
     items,
     value: items.reduce((sum, i) => sum + i.price * i.quantity, 0),
+    fee,
     sold: STOCK_OUT_STATUSES.has(status),
     paid: paidKeys.has(paymentKey(channel, orderRef)),
   });
@@ -92,6 +95,34 @@ export function toSales(
         })),
       ),
     ),
-    ...manualOrders.map((o) => sale(o.channel as StockChannel, o.id, o.createdAt, o.status, o.items as SaleItem[])),
+    ...manualOrders.map((o) =>
+      sale(o.channel as StockChannel, o.id, o.createdAt, o.status, o.items as SaleItem[], o.platformFee ?? 0),
+    ),
   ];
+}
+
+/** Cash book categories that HPP already stands for: buying them is stock, not an expense. */
+export const COST_OF_GOODS_CATEGORIES = ["Bahan baku", "Kemasan"];
+
+/**
+ * HPP of sold items, using each product's current cost per piece. Items whose product has
+ * no HPP yet are counted as 0 and listed in `missing` (product id or name → quantity).
+ */
+export function costOfSales(sales: Sale[], costs: Map<string, number>) {
+  let total = 0;
+  const missing = new Map<string, { productId: string; name: string; quantity: number }>();
+  for (const s of sales) {
+    for (const i of s.items) {
+      const cost = costs.get(i.productId);
+      if (cost !== undefined) {
+        total += cost * i.quantity;
+        continue;
+      }
+      const key = i.productId || `name:${i.name}`;
+      const row = missing.get(key) ?? { productId: i.productId, name: i.name, quantity: 0 };
+      row.quantity += i.quantity;
+      missing.set(key, row);
+    }
+  }
+  return { total, missing: [...missing.values()] };
 }

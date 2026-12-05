@@ -3,13 +3,18 @@ import Image from "next/image";
 import { getProducts, deleteProduct } from "@/actions/products";
 import { requirePermission } from "@/actions/auth";
 import DeleteButton from "@/components/admin/DeleteButton";
+import { getProductCosts } from "@/actions/costs";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Produk | Hunay Admin" };
 
 export default async function AdminProductsPage() {
-  await requirePermission("products");
-  const products = await getProducts().catch(() => []);
+  const user = await requirePermission("products");
+  const isAdmin = user.role === "admin";
+  const [products, costs] = await Promise.all([
+    getProducts().catch(() => []),
+    isAdmin ? getProductCosts() : Promise.resolve(new Map<string, number>()),
+  ]);
 
   return (
     <div>
@@ -34,6 +39,7 @@ export default async function AdminProductsPage() {
               <tr>
                 <th className="px-4 py-3 font-medium">Produk</th>
                 <th className="px-4 py-3 font-medium">Harga</th>
+                {isAdmin && <th className="px-4 py-3 font-medium">HPP</th>}
                 <th className="px-4 py-3 font-medium">Kategori</th>
                 <th className="px-4 py-3 font-medium">Urutan</th>
                 <th className="px-4 py-3 font-medium">Status</th>
@@ -68,6 +74,25 @@ export default async function AdminProductsPage() {
                       </p>
                     )}
                   </td>
+                  {isAdmin && (
+                    <td className="px-4 py-3">
+                      {costs.has(product.id) ? (
+                        <>
+                          <span className="text-gray-700">Rp {costs.get(product.id)!.toLocaleString("id-ID")}</span>
+                          {product.price > 0 && (
+                            <p className="text-xs text-gray-400">
+                              untung Rp {(product.price - costs.get(product.id)!).toLocaleString("id-ID")} (
+                              {Math.round(((product.price - costs.get(product.id)!) / product.price) * 100)}%)
+                            </p>
+                          )}
+                        </>
+                      ) : (
+                        <Link href={`/admin/products/${product.id}/edit`} className="text-xs font-semibold text-amber-700 hover:underline">
+                          Belum diisi
+                        </Link>
+                      )}
+                    </td>
+                  )}
                   <td className="px-4 py-3 text-gray-600">{product.category}</td>
                   <td className="px-4 py-3 text-gray-600">{product.sortOrder}</td>
                   <td className="px-4 py-3">

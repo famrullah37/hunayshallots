@@ -2,6 +2,7 @@ import Link from "next/link";
 import FinanceTabs from "@/components/admin/FinanceTabs";
 import { getSalesBetween } from "@/actions/sales";
 import PeriodPicker, { periodQuery } from "@/components/admin/PeriodPicker";
+import { getProductCosts } from "@/actions/costs";
 import { CHANNEL_LABELS, type Sale } from "@/lib/sales";
 import type { StockChannel } from "@/lib/stock";
 import { formatWibDate as fmt, resolvePeriod } from "@/lib/period";
@@ -16,6 +17,7 @@ function totals(sales: Sale[]) {
   return {
     count: sales.length,
     value: value(sales),
+    fee: sales.reduce((s, x) => s + x.fee, 0),
     paid: value(sales.filter((x) => x.paid)),
     unpaid: value(sales.filter((x) => !x.paid)),
   };
@@ -29,7 +31,10 @@ export default async function ReportsPage({
   const { period = "month", from, to } = await searchParams;
   const range = resolvePeriod(period, from, to);
 
-  const { sales, products, localOk } = await getSalesBetween(range.start, range.end);
+  const [{ sales, products, localOk }, costs] = await Promise.all([
+    getSalesBetween(range.start, range.end),
+    getProductCosts(),
+  ]);
 
   const total = totals(sales);
   const channels = (Object.keys(CHANNEL_LABELS) as StockChannel[]).map((channel) => ({
@@ -38,13 +43,16 @@ export default async function ReportsPage({
   }));
 
   const nameById = new Map(products.map((p) => [p.id, p.nameId]));
-  const byProduct = new Map<string, { name: string; quantity: number; value: number }>();
+  // Marketplace fees are per order: spread each order's fee over its items by value, so the
+  // per-product profit of TikTok/Shopee sales is not overstated.
+  const byProduct = new Map<string, { productId: string; name: string; quantity: number; value: number; fee: number }>();
   for (const s of sales) {
     for (const i of s.items) {
       const key = i.productId || `name:${i.name}`;
-      const row = byProduct.get(key) ?? { name: nameById.get(i.productId) ?? i.name, quantity: 0, value: 0 };
+      const row = byProduct.get(key) ?? { productId: i.productId, name: nameById.get(i.productId) ?? i.name, quantity: 0, value: 0, fee: 0 };
       row.quantity += i.quantity;
       row.value += i.price * i.quantity;
+      if (s.fee > 0 && s.value > 0) row.fee += (s.fee * i.price * i.quantity) / s.value;
       byProduct.set(key, row);
     }
   }
@@ -56,8 +64,8 @@ export default async function ReportsPage({
       <FinanceTabs active="sales" query={periodQuery(period, range.from, range.to)} />
       <p className="text-sm text-gray-500 mb-4">
         {fmt(range.from)} – {fmt(range.to)}. Dihitung dari pesanan yang sudah diproses, dikirim, atau selesai (menurut
-        tanggal pesanan); pesanan Baru dan Batal tidak dihitung. Nilai = harga barang × jumlah, tanpa ongkir. TikTok Shop
-        &amp; Shopee: harga jual sebelum potongan platform.
+        tanggal pesanan); pesanan Baru dan Batal tidak dihitung. Omzet = harga jual × jumlah, tanpa ongkir. Bersih = setelah
+        potongan TikTok Shop/Shopee. Laba kotor = nilai jual − potongan − HPP (harga modal dari menu Produk).
       </p>
 
       {!localOk && (
@@ -83,6 +91,8 @@ export default async function ReportsPage({
               <th className="px-4 py-3 font-medium">Kanal</th>
               <th className="px-4 py-3 font-medium text-right">Pesanan</th>
               <th className="px-4 py-3 font-medium text-right">Omzet</th>
+              <th className="px-4 py-3 font-medium text-right">Potongan</th>
+              <th className="px-4 py-3 font-medium text-right">Bersih</th>
               <th className="px-4 py-3 font-medium text-right">Lunas</th>
               <th className="px-4 py-3 font-medium text-right">Belum lunas</th>
             </tr>
@@ -93,6 +103,8 @@ export default async function ReportsPage({
                 <td className="px-4 py-3 text-gray-900">{CHANNEL_LABELS[c.channel]}</td>
                 <td className="px-4 py-3 text-right">{c.count}</td>
                 <td className="px-4 py-3 text-right font-semibold">{rupiah(c.value)}</td>
+                <td className="px-4 py-3 text-right text-gray-500">{c.fee > 0 ? `(${rupiah(c.fee)})` : "-"}</td>
+                <td className="px-4 py-3 text-right">{rupiah(c.value - c.fee)}</td>
                 <td className="px-4 py-3 text-right text-green-700">{rupiah(c.paid)}</td>
                 <td className="px-4 py-3 text-right">
                   {c.unpaid > 0 ? (
@@ -121,17 +133,45 @@ export default async function ReportsPage({
               <tr>
                 <th className="px-4 py-3 font-medium">Produk</th>
                 <th className="px-4 py-3 font-medium text-right">Terjual</th>
-                <th className="px-4 py-3 font-medium text-right">Nilai</th>
+                <th className="px-4 py-3 font-medium text-right">Nilai jual</th>
+                <th className="px-4 py-3 font-medium text-right">Potongan</th>
+                <th className="px-4 py-3 font-medium text-right">HPP</th>
+                <th className="px-4 py-3 font-medium text-right">Laba kotor</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {productRows.map(([key, p]) => (
-                <tr key={key}>
-                  <td className="px-4 py-3 text-gray-900">{p.name}</td>
-                  <td className="px-4 py-3 text-right">{p.quantity}</td>
-                  <td className="px-4 py-3 text-right font-semibold">{rupiah(p.value)}</td>
-                </tr>
-              ))}
+              {productRows.map(([key, p]) => {
+                const cost = costs.get(p.productId);
+                const hpp = cost === undefined ? null : cost * p.quantity;
+                const profit = hpp === null ? null : Math.round(p.value - p.fee - hpp);
+                return (
+                  <tr key={key}>
+                    <td className="px-4 py-3 text-gray-900">{p.name}</td>
+                    <td className="px-4 py-3 text-right">{p.quantity}</td>
+                    <td className="px-4 py-3 text-right font-semibold">{rupiah(p.value)}</td>
+                    <td className="px-4 py-3 text-right text-gray-500">{p.fee > 0 ? `(${rupiah(Math.round(p.fee))})` : "-"}</td>
+                    <td className="px-4 py-3 text-right text-gray-500">
+                      {hpp === null ? (
+                        p.productId ? (
+                          <Link href={`/admin/products/${p.productId}/edit`} className="text-xs font-semibold text-amber-700 hover:underline">
+                            isi HPP
+                          </Link>
+                        ) : (
+                          "-"
+                        )
+                      ) : (
+                        `(${rupiah(hpp)})`
+                      )}
+                    </td>
+                    <td className={`px-4 py-3 text-right font-semibold ${profit !== null && profit < 0 ? "text-red-600" : "text-green-700"}`}>
+                      {profit === null ? "-" : rupiah(profit)}
+                      {profit !== null && p.value > 0 && (
+                        <span className="block text-xs font-normal text-gray-400">{Math.round((profit / p.value) * 100)}%</span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

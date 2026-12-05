@@ -14,9 +14,11 @@ interface Props {
   product?: Product;
   action: (formData: FormData) => Promise<void>;
   submitLabel?: string;
+  /** Admin only: undefined hides the HPP field (production team does not see cost prices). */
+  costPrice?: number | null;
 }
 
-export default function ProductForm({ product, action, submitLabel = "Simpan" }: Props) {
+export default function ProductForm({ product, action, submitLabel = "Simpan", costPrice }: Props) {
   const [imageUrl, setImageUrl] = useState(product?.imageUrl || "");
 
   return (
@@ -94,6 +96,26 @@ export default function ProductForm({ product, action, submitLabel = "Simpan" }:
           </select>
         </div>
       </div>
+
+      {costPrice !== undefined && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+          <label className="block text-sm font-medium text-gray-800 mb-1">
+            HPP / Harga Modal per pcs (IDR) <span className="text-gray-500 font-normal">— hanya terlihat oleh Admin</span>
+          </label>
+          <input
+            name="costPrice"
+            type="number"
+            min={0}
+            defaultValue={costPrice ?? ""}
+            placeholder="contoh: 18000"
+            className="w-full md:w-1/2 border border-gray-300 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-green-500"
+          />
+          <p className="text-xs text-gray-600 mt-1">
+            Bahan baku + minyak + gas + kemasan untuk 1 pcs. Dipakai untuk menghitung laba kotor di Keuangan. Ubah jika harga
+            bahan naik/turun. Tidak tampil di website.
+          </p>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <Field label="Urutan Tampil" name="sortOrder" type="number" defaultValue={String(product?.sortOrder ?? 0)} />

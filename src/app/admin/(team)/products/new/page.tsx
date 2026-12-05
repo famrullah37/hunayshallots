@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Tambah Produk | Hunay Admin" };
 
 export default async function NewProductPage() {
-  await requirePermission("products");
+  const user = await requirePermission("products");
   return (
     <div>
       <div className="flex items-center gap-3 mb-6">
@@ -15,7 +15,7 @@ export default async function NewProductPage() {
         <h1 className="text-2xl font-bold text-gray-900">Tambah Produk Baru</h1>
       </div>
       <div className="bg-white rounded-xl border border-gray-200 p-6">
-        <ProductForm action={createProduct} submitLabel="Simpan Produk" />
+        <ProductForm action={createProduct} submitLabel="Simpan Produk" costPrice={user.role === "admin" ? null : undefined} />
       </div>
     </div>
   );
