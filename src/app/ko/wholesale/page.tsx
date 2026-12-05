@@ -90,7 +90,7 @@ export const metadata: Metadata = {
     type: "website",
     url: `${BASE_URL}${PATH}`,
     locale: "ko_KR",
-    siteName: "Hunay Fried Onions",
+    siteName: "Hunay",
     title: "튀긴 샬롯 도매·수출 | Hunay (인도네시아)",
     description: "할랄 인증, 방부제 무첨가 튀긴 샬롯. 한국 수출 실적 보유.",
     images: [{ url: `${BASE_URL}/og-image.jpg`, width: 1200, height: 630, alt: "Hunay 튀긴 샬롯" }],

@@ -1,10 +1,10 @@
 ---
 lang: en
-title: "How to Keep Fried Shallots Crispy for Months: 5 Essential Storage Tips"
+title: "How to Store Fried Shallots: Crispy for Months, No Fridge"
 titleId: "Cara Menyimpan Bawang Goreng agar Tetap Renyah Berbulan-bulan"
 date: "2026-04-20"
 category: "Tips"
-excerpt: "Fried shallots go soft quickly if not stored properly. Follow these 5 simple tips to keep your fried shallots crispy and fragrant for months."
+excerpt: "Unopened fried shallots keep 6–12 months; opened, 1–2 months if stored right. 5 storage tips, and why the fridge makes them soft."
 excerptId: "Bawang goreng cepat melempem jika tidak disimpan dengan benar. Ikuti 5 tips sederhana ini agar bawang goreng Anda tetap renyah dan harum berbulan-bulan."
 image: "/hero-hunay2.jpg"
 ---

@@ -78,7 +78,7 @@ export async function generateMetadata({
     openGraph: {
       type: "website",
       url,
-      siteName: "Hunay Fried Onions",
+      siteName: "Hunay",
       title: `${name} | Hunay`,
       description,
       images: [{ url: absImg, width: 1200, height: 630, alt: name || "" }],
@@ -122,7 +122,7 @@ export default async function ProductLayout({
         manufacturer: {
           "@type": "Organization",
           "@id": `${BASE_URL}/#organization`,
-          name: "CV. Dua Putri Sholehah",
+          name: "Hunay",
         },
         offers: {
           "@type": "Offer",

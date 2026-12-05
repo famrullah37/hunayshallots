@@ -1,10 +1,10 @@
 ---
 lang: en
-title: "Nasi Goreng: Easy Indonesian Fried Rice Recipe with Crispy Fried Shallots"
+title: "Nasi Goreng Recipe: Easy Indonesian Fried Rice in 20 Minutes"
 titleId: "Nasi Goreng: Resep Nasi Goreng Khas Indonesia dengan Bawang Goreng Renyah"
 date: "2026-10-10"
 category: "Recipe"
-excerpt: "Make real Indonesian nasi goreng at home — day-old rice, sweet soy sauce, a simple spice paste, a fried egg on top and a generous handful of crispy fried shallots."
+excerpt: "Authentic Indonesian nasi goreng at home in 20 minutes: day-old rice, sweet soy sauce, a simple spice paste, a fried egg and crispy fried shallots on top."
 excerptId: "Buat nasi goreng khas Indonesia di rumah — nasi sisa, kecap manis, bumbu halus sederhana, telur ceplok, dan taburan bawang goreng renyah."
 image: "/products/bawang-merah-goreng-pouch.jpg"
 ---

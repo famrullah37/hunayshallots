@@ -32,7 +32,9 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const hasEnglish = Boolean(post.contentEn?.trim());
 
   return {
-    title,
+    // Google shows about 60 characters; drop the " | Hunay" suffix when it would push the
+    // post's own keywords out of view (the brand still shows as the site name).
+    title: `${title} | Hunay`.length > 60 ? { absolute: title } : title,
     ...(hasEnglish ? {} : { robots: { index: false, follow: true } }),
     description,
     keywords: post.keywords
@@ -98,7 +100,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
     author: {
       "@type": "Organization",
       "@id": `${BASE_URL}/#organization`,
-      name: "Hunay — CV. Dua Putri Sholehah",
+      name: "Hunay",
       url: BASE_URL,
     },
     publisher: {

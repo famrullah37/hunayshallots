@@ -23,7 +23,8 @@ export const dynamic = "force-dynamic";
 
 // Brand first: the root layout's "%s | Hunay" template does not apply to the homepage, and
 // "hunay" searches (the top query) showed a title without the brand name.
-const TITLE = "Hunay Fried Shallots – Manufacturer & Exporter from Indonesia";
+// Kept under ~60 characters so Google shows it in full.
+const TITLE = "Hunay – Fried Shallot Manufacturer & Exporter, Indonesia";
 const DESCRIPTION =
   "Manufacturer & exporter of fried shallots, fried garlic and sambal from Indonesia. Halal, HACCP, ISO 9001. Bulk, OEM & private label. Request a quote.";
 
@@ -35,7 +36,7 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     url: BASE_URL,
-    siteName: "Hunay Fried Onions",
+    siteName: "Hunay",
     title: TITLE,
     description: DESCRIPTION,
     images: [{ url: "/og-image.jpg", width: 1200, height: 630, alt: "Hunay premium fried shallots — export quality from Indonesia" }],

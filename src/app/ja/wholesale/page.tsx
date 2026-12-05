@@ -90,7 +90,7 @@ export const metadata: Metadata = {
     type: "website",
     url: `${BASE_URL}${PATH}`,
     locale: "ja_JP",
-    siteName: "Hunay Fried Onions",
+    siteName: "Hunay",
     title: "フライドエシャロット 卸売・輸出｜Hunay（インドネシア）",
     description: "ハラル認証・保存料不使用のフライドエシャロット。日本への輸出実績あり。",
     images: [{ url: `${BASE_URL}/og-image.jpg`, width: 1200, height: 630, alt: "Hunay フライドエシャロット" }],

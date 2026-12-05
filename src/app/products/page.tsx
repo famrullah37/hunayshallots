@@ -20,7 +20,7 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     url: `${BASE_URL}/products`,
-    siteName: "Hunay Fried Onions",
+    siteName: "Hunay",
     title: "All Products | Hunay",
     description:
       "Premium fried onions, snacks, and sambal from Hunay — halal, no preservatives, crispy.",

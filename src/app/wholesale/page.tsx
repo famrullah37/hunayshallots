@@ -121,7 +121,7 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     url: PAGE_URL,
-    siteName: "Hunay Fried Onions",
+    siteName: "Hunay",
     title: "Wholesale & Export Fried Shallots — Hunay, Indonesia",
     description:
       "Bulk and private label fried shallots for importers. Halal, HACCP, ISO 9001, no preservatives. Exporting to Japan, Korea, Canada, Singapore, USA & Australia.",

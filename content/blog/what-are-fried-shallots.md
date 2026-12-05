@@ -1,10 +1,10 @@
 ---
 lang: en
-title: "What Are Fried Shallots? Taste, Uses, and How They Differ from Fried Onions"
+title: "Fried Shallots (Bawang Goreng): Uses, Shelf Life & vs Onions"
 titleId: "Apa Itu Bawang Goreng? Rasa, Kegunaan, dan Bedanya dengan Bawang Bombay Goreng"
 date: "2026-10-04"
 category: "Product Guide"
-excerpt: "Fried shallots are thin slices of shallot fried until golden and crisp. Learn how they taste, how they differ from fried onions, and the easiest ways to use them."
+excerpt: "Fried shallots, called bawang goreng in Indonesia, are sweeter and lighter than fried onions. How they taste, how to use them, and how long they stay crisp."
 excerptId: "Bawang goreng adalah irisan bawang merah yang digoreng hingga keemasan dan renyah."
 image: "/products/bawang-merah-goreng-pouch.jpg"
 ---
@@ -60,7 +60,15 @@ For example, Hunay fried shallots are made from biru lancor shallots from Probol
 
 ## How Long Do Fried Shallots Last?
 
-Unopened, well-packed fried shallots usually last several months. After opening, keep them in an airtight jar in a cool, dry place. Do not put them in the fridge — moisture makes them soft.
+| Condition | Shelf life |
+|---|---|
+| Unopened, vacuum or nitrogen-sealed pack | 6–12 months |
+| Opened, in an airtight jar, cool and dry | 1–2 months |
+| Opened, left loosely closed | 1–2 weeks |
+
+**Do not refrigerate them.** Fridge humidity makes fried shallots go soft faster. Keep them in an airtight jar away from the stove and sunlight, and always use a dry spoon. If they lose some crunch, warm them in a dry pan over low heat for a minute.
+
+More tips: [How to Store Fried Shallots](/blog/cara-menyimpan-bawang-goreng).
 
 ## Quick Summary
 

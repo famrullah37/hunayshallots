@@ -1,10 +1,10 @@
 ---
 lang: en
-title: "Fried Garlic: How to Use It and What to Look For When Buying in Bulk"
+title: "Fried Garlic: Uses, Storage & Bulk Buying Guide"
 titleId: "Bawang Putih Goreng: Cara Pakai dan Yang Perlu Dicek Saat Membeli Grosir"
 date: "2026-10-22"
 category: "Product Guide"
-excerpt: "Crispy fried garlic adds a nutty, savory crunch to noodles, rice, soups and stir-fries. Learn how to use it, how it differs from garlic powder, and how to judge quality when buying in bulk."
+excerpt: "How to use crispy fried garlic on ramen, rice and noodles, how it compares with garlic powder, how long it keeps, and what to check when buying in bulk."
 excerptId: "Bawang putih goreng menambah rasa gurih dan renyah. Pelajari cara pakai dan cara menilai kualitasnya saat membeli grosir."
 image: "/products/bawang-putih-goreng-pouch.jpg"
 ---

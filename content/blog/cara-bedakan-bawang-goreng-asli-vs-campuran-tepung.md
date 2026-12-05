@@ -1,11 +1,11 @@
 ---
 lang: id
 title: "Cara Membedakan Bawang Goreng Asli dan Campuran Tepung — Jangan Sampai Tertipu"
-titleEn: "How to Tell Real Fried Onions from Flour Mixtures — Don't Get Fooled"
+titleEn: "Real vs Flour-Mixed Fried Shallots: 5 Ways to Tell"
 date: "2026-05-29"
 category: "Tips"
 excerpt: "Banyak bawang goreng di pasaran dicampur tepung agar terlihat lebih banyak dan lebih murah. Pelajari 5 cara mudah membedakan bawang goreng asli vs campuran sebelum membeli."
-excerptEn: "Many fried onions on the market are mixed with flour to appear more and cost less. Learn 5 easy ways to tell real fried onions from flour mixtures before buying."
+excerptEn: "Some fried shallots are bulked up with flour to look like more for less. 5 simple checks for shape, smell, color and crunch before you buy, retail or bulk."
 image: "/hero-hunay.jpg"
 ---
 

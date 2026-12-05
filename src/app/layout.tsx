@@ -25,11 +25,11 @@ const nunito = Nunito({
 export const metadata: Metadata = {
   metadataBase: new URL(BASE_URL),
   title: {
-    default: "Hunay Fried Shallots — Halal Export Supplier from Indonesia",
+    default: "Hunay – Fried Shallot Manufacturer & Exporter, Indonesia",
     template: "%s | Hunay",
   },
   description:
-    "Hunay produces premium export-quality fried onions and fried shallots (bawang goreng) from Probolinggo, Indonesia. Made from biru lancor variety, Halal MUI certified, no preservatives. Exported to Japan, South Korea, Canada, Singapore, USA & Australia. Bulk supply, OEM and private label.",
+    "Manufacturer & exporter of fried shallots, fried garlic and sambal from Indonesia. Halal, HACCP, ISO 9001. Bulk, OEM & private label. Request a quote.",
   keywords: [
     "fried shallots", "fried onions", "crispy fried shallots", "Indonesian fried shallots",
     "fried shallot supplier", "fried shallot manufacturer Indonesia", "wholesale fried shallots",
@@ -45,8 +45,8 @@ export const metadata: Metadata = {
     type: "website",
     locale: "en_US",
     url: BASE_URL,
-    siteName: "Hunay Fried Onions",
-    title: "Hunay — Premium Fried Onions from Probolinggo, Indonesia",
+    siteName: "Hunay",
+    title: "Hunay – Fried Shallot Manufacturer & Exporter, Indonesia",
     description:
       "Export-quality fried onions and fried shallots. Halal MUI certified, no preservatives. Made from biru lancor variety. Exported to Japan, South Korea, Canada, Singapore, USA & Australia. Bulk, OEM and private label.",
     images: [
@@ -66,7 +66,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Hunay — Premium Fried Onions | Export Quality from Indonesia",
+    title: "Hunay – Fried Shallot Manufacturer & Exporter, Indonesia",
     description:
       "Crispy, halal, no preservatives. Made from biru lancor shallots in Probolinggo. Exported to Japan, South Korea, Canada, Singapore, USA & Australia.",
     images: ["/og-image.jpg"],
@@ -97,8 +97,9 @@ const websiteSchema = {
   "@context": "https://schema.org",
   "@type": "WebSite",
   "@id": `${BASE_URL}/#website`,
-  name: "Hunay Fried Onions",
-  alternateName: ["Hunay Bawang Goreng", "hunayshallots.com"],
+  // Short brand name: Google uses it as the site name shown above each result.
+  name: "Hunay",
+  alternateName: ["Hunay Fried Shallots", "hunayshallots.com"],
   url: BASE_URL,
   description: "Official website of Hunay premium fried onions and fried shallots by CV. Dua Putri Sholehah, Probolinggo, East Java, Indonesia. Halal certified, no preservatives, exported globally.",
   inLanguage: "en",
@@ -113,8 +114,10 @@ const organizationSchema = {
   "@context": "https://schema.org",
   "@type": "Organization",
   "@id": `${BASE_URL}/#organization`,
-  name: "CV. Dua Putri Sholehah",
-  alternateName: ["Hunay", "Hunay Fried Onions", "Hunay Bawang Goreng"],
+  // Brand as the name so "hunay" searches connect to this site; the company is the legal name.
+  name: "Hunay",
+  legalName: "CV. Dua Putri Sholehah",
+  alternateName: ["Hunay Fried Shallots", "Hunay Fried Onions", "Hunay Bawang Goreng"],
   url: BASE_URL,
   logo: {
     "@type": "ImageObject",
