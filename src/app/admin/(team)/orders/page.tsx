@@ -127,12 +127,17 @@ export default async function AdminOrdersPage({
           {newCount > 0 && <span className="ml-2 text-base font-semibold text-red-600">· {newCount} baru</span>}
         </h1>
         {canRecord && (
-          <Link
-            href="/admin/orders/new"
-            className="px-4 py-2 bg-green-700 text-white rounded-lg font-medium hover:bg-green-800 transition"
-          >
-            + Catat Pesanan TikTok Shop / Shopee / POS
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href="/admin/orders/new"
+              className="px-4 py-2 bg-green-700 text-white rounded-lg font-medium hover:bg-green-800 transition"
+            >
+              + Catat Pesanan TikTok Shop / Shopee
+            </Link>
+            <Link href="/admin/pos" className="px-4 py-2 bg-amber-400 text-green-950 rounded-lg font-semibold hover:bg-amber-300 transition">
+              🏪 POS
+            </Link>
+          </div>
         )}
       </div>
       <p className="text-sm text-gray-500 mb-4">

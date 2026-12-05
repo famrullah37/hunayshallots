@@ -41,7 +41,7 @@ export const roleLabel = (role: Role) => ROLES.find((r) => r.value === role)?.la
 /** Where each role lands after login, or when it opens a page it may not use. */
 export function homeFor(role: Role): string {
   if (role === "admin") return "/admin";
-  if (role === "kasir") return "/admin/orders/new";
+  if (role === "kasir") return "/admin/pos";
   if (role === "gudang") return "/admin/stock";
   return "/admin/orders";
 }

@@ -82,7 +82,7 @@ export default function AdminNav({
             active === recordHref ? "bg-white text-green-800" : "bg-amber-400 text-green-950 hover:bg-amber-300"
           }`}
         >
-          + Catat Penjualan
+          🏪 POS
         </Link>
       )}
     </div>

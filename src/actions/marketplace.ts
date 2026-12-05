@@ -6,13 +6,14 @@ import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/actions/auth";
 import { MARKETPLACE_STATUSES, PAYMENT_METHODS } from "@/lib/status";
 import { applyStock, type StockChannel } from "@/lib/stock";
+import { formatIDR } from "@/lib/currency";
 
 export type MarketplaceItem = { productId: string; name: string; quantity: number; price: number };
 
 const CHANNELS = ["tiktok", "shopee", "pos"];
 const MAX_ITEMS = 50;
 
-function toInt(value: FormDataEntryValue | null, max = 1_000_000_000) {
+function toInt(value: FormDataEntryValue | number | null | undefined, max = 1_000_000_000) {
   const n = Math.round(Number(value));
   return Number.isFinite(n) ? Math.min(Math.max(n, 0), max) : 0;
 }
@@ -115,6 +116,94 @@ export async function createMarketplaceOrder(formData: FormData) {
   revalidatePath("/admin/reports");
   revalidatePath("/admin/stock");
   redirect("/admin/orders");
+}
+
+export type PosSaleInput = {
+  items: { productId: string; quantity: number; price: number }[];
+  paymentMethod: string;
+  /** Cash handed over, for Tunai; used for the change on the receipt. */
+  cashReceived?: number;
+  customerName?: string;
+  customerPhone?: string;
+};
+export type PosReceipt = {
+  receiptNo: string;
+  date: string; // ISO
+  cashier: string;
+  items: MarketplaceItem[];
+  total: number;
+  paymentMethod: string;
+  cashReceived: number | null;
+  change: number | null;
+  customerName: string | null;
+};
+
+/** Sale from the POS screen: done and paid on the spot. Returns the receipt instead of redirecting. */
+export async function createPosSale(
+  input: PosSaleInput,
+): Promise<{ ok: true; receipt: PosReceipt } | { ok: false; error: string }> {
+  const user = await requirePermission("recordManualOrders");
+  const paymentMethod = PAYMENT_METHODS.some((m) => m.value === input.paymentMethod) ? input.paymentMethod : "tunai";
+
+  const lines = (Array.isArray(input.items) ? input.items : []).slice(0, MAX_ITEMS);
+  const products = await prisma.product.findMany({ where: { id: { in: lines.map((l) => String(l.productId)) } } });
+  const items: MarketplaceItem[] = lines
+    .map((l) => {
+      const product = products.find((p) => p.id === l.productId);
+      return { productId: String(l.productId), name: product?.nameId ?? "", quantity: toInt(l.quantity, 9999), price: toInt(l.price) };
+    })
+    .filter((i) => i.name && i.quantity > 0);
+  if (items.length === 0) return { ok: false, error: "Keranjang masih kosong" };
+  const total = items.reduce((sum, i) => sum + i.price * i.quantity, 0);
+  if (total > 2_000_000_000) return { ok: false, error: "Total terlalu besar" };
+
+  const cashReceived = paymentMethod === "tunai" && input.cashReceived ? toInt(input.cashReceived) : null;
+  if (cashReceived !== null && cashReceived < total) return { ok: false, error: "Uang diterima kurang dari total" };
+  const change = cashReceived !== null ? cashReceived - total : null;
+
+  const receiptNo = `POS-${posStamp()}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
+  const customerName = String(input.customerName ?? "").trim().slice(0, 120) || null;
+  const status = "selesai";
+  const order = await prisma.$transaction(async (tx) => {
+    const order = await tx.marketplaceOrder.create({
+      data: {
+        channel: "pos",
+        externalId: receiptNo,
+        paymentMethod,
+        customerName,
+        customerPhone: String(input.customerPhone ?? "").trim().slice(0, 30) || null,
+        items,
+        total,
+        notes: cashReceived !== null ? `Tunai diterima ${formatIDR(cashReceived)}, kembalian ${formatIDR(change!)}` : null,
+        status,
+        handledBy: user.name,
+      },
+    });
+    await applyStock(tx, "pos", order.id, items, status);
+    await tx.orderPayment.create({ data: { channel: "pos", orderRef: order.id, paidBy: user.name } });
+    return order;
+  });
+  revalidatePath("/admin/orders");
+  revalidatePath("/admin/reports");
+  revalidatePath("/admin/stock");
+  revalidatePath("/admin/cash");
+  revalidatePath("/admin/customers");
+  revalidatePath("/admin/pos");
+
+  return {
+    ok: true,
+    receipt: {
+      receiptNo,
+      date: order.createdAt.toISOString(),
+      cashier: user.name,
+      items,
+      total,
+      paymentMethod,
+      cashReceived,
+      change,
+      customerName,
+    },
+  };
 }
 
 /** Buyer name/phone are often known only after the order is recorded (e.g. TikTok hides the number). */

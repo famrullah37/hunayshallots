@@ -160,6 +160,29 @@ model ProductCost {
   @@map("product_costs")
 }
 
+// End-of-day POS closing (tutup kasir): one per day. A cash difference is booked as a
+// CashEntry ("Selisih kas lebih/kurang") so the cash book matches the money in the drawer.
+model CashClosing {
+  id             String   @id @default(cuid())
+  date           DateTime @unique // start of the day in WIB
+  openingCash    Int      @map("opening_cash") // float in the drawer at opening
+  cashSales      Int      @map("cash_sales") // POS Tunai sales that day
+  transferSales  Int      @map("transfer_sales")
+  qrisSales      Int      @map("qris_sales")
+  transactions   Int
+  drawerExpenses Int      @map("drawer_expenses") // cash taken from the drawer for expenses
+  expectedCash   Int      @map("expected_cash")
+  countedCash    Int      @map("counted_cash")
+  difference     Int // counted - expected
+  note           String?
+  closedBy       String?  @map("closed_by")
+  closedById     String?  @map("closed_by_id")
+  cashEntryId    String?  @map("cash_entry_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@map("cash_closings")
+}
+
 // One row per order whose items were taken out of stock. Deleting the row puts the
 // items back, so changing an order's status back and forth never deducts twice.
 model StockDeduction {

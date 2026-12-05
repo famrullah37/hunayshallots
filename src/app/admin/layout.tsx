@@ -33,7 +33,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <nav className="bg-green-800 text-white px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <nav className="print:hidden bg-green-800 text-white px-6 py-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <Link href={homeFor(user.role)} className="flex items-center gap-2">
             <Image src="/hunay_logo.png" alt="Hunay" width={36} height={36} className="rounded-md" />
@@ -42,7 +42,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           <AdminNav
             main={items.filter((n) => !n.more).map(({ href, label, match }) => ({ href, label, match }))}
             more={items.filter((n) => n.more).map(({ href, label, match }) => ({ href, label, match }))}
-            recordHref={can(user.role, "recordManualOrders") ? "/admin/orders/new" : undefined}
+            recordHref={can(user.role, "recordManualOrders") ? "/admin/pos" : undefined}
           />
         </div>
         <div className="flex items-center gap-4 text-sm">
@@ -56,8 +56,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           </form>
         </div>
       </nav>
-      <main className="container mx-auto px-6 py-8 max-w-6xl">{children}</main>
-      <footer className="container mx-auto px-6 pb-6 max-w-6xl text-xs text-gray-400">
+      <main className="container mx-auto px-6 py-8 max-w-6xl print:p-0 print:max-w-none">{children}</main>
+      <footer className="print:hidden container mx-auto px-6 pb-6 max-w-6xl text-xs text-gray-400">
         Versi {process.env.APP_VERSION} · build {process.env.BUILD_TIME} WIB
       </footer>
     </div>

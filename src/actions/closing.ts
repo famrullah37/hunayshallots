@@ -1,0 +1,138 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { prisma } from "@/lib/prisma";
+import { requireAdmin, requirePermission } from "@/actions/auth";
+import { formatIDR } from "@/lib/currency";
+import { addDays, isDate, startOf, toWibDate } from "@/lib/period";
+import type { MarketplaceItem } from "@/actions/marketplace";
+
+const CASH_OVER = "Selisih kas lebih";
+const CASH_SHORT = "Selisih kas kurang";
+
+/** POS sales of one WIB day (not cancelled), split by payment method, with items sold. */
+export async function getPosDaySummary(date: string) {
+  await requirePermission("recordManualOrders");
+  const orders = await prisma.marketplaceOrder.findMany({
+    where: { channel: "pos", status: { not: "batal" }, createdAt: { gte: startOf(date), lt: startOf(addDays(date, 1)) } },
+    orderBy: { createdAt: "asc" },
+  });
+  const by = (method: string) =>
+    orders.filter((o) => (o.paymentMethod ?? "tunai") === method).reduce((s, o) => s + o.total, 0);
+  const items = new Map<string, { name: string; quantity: number; value: number }>();
+  for (const o of orders) {
+    for (const i of o.items as MarketplaceItem[]) {
+      const row = items.get(i.productId || i.name) ?? { name: i.name, quantity: 0, value: 0 };
+      row.quantity += i.quantity;
+      row.value += i.price * i.quantity;
+      items.set(i.productId || i.name, row);
+    }
+  }
+  return {
+    transactions: orders.length,
+    cash: by("tunai"),
+    transfer: by("transfer"),
+    qris: by("qris"),
+    total: orders.reduce((s, o) => s + o.total, 0),
+    items: [...items.values()].sort((a, b) => b.value - a.value),
+  };
+}
+
+export async function getClosing(date: string) {
+  await requirePermission("recordManualOrders");
+  return prisma.cashClosing.findUnique({ where: { date: startOf(date) } });
+}
+
+export async function getRecentClosings(take = 30) {
+  await requirePermission("recordManualOrders");
+  return prisma.cashClosing.findMany({ orderBy: { date: "desc" }, take });
+}
+
+export type CloseState = { ok: boolean; message: string } | null;
+
+const amountOf = (v: FormDataEntryValue | null) => {
+  const n = Number(String(v ?? "").replace(/\D/g, ""));
+  return Number.isFinite(n) ? Math.min(n, 2_000_000_000) : 0;
+};
+
+/** For useActionState. Staff close today only; the admin may close an earlier day. */
+export async function closeCashDay(_prev: CloseState, formData: FormData): Promise<CloseState> {
+  const user = await requirePermission("recordManualOrders");
+  const today = toWibDate(new Date());
+  const date = String(formData.get("date") ?? today);
+  if (!isDate(date) || date > today) return { ok: false, message: "Tanggal tidak valid." };
+  if (user.role !== "admin" && date !== today) return { ok: false, message: "Hanya hari ini yang bisa ditutup. Hubungi admin." };
+  if (String(formData.get("countedCash") ?? "").trim() === "")
+    return { ok: false, message: "Isi jumlah uang yang dihitung di laci." };
+
+  const existing = await prisma.cashClosing.findUnique({ where: { date: startOf(date) } });
+  if (existing) return { ok: false, message: `Kasir tanggal ini sudah ditutup oleh ${existing.closedBy ?? "-"}.` };
+
+  const summary = await getPosDaySummary(date);
+  const openingCash = amountOf(formData.get("openingCash"));
+  const drawerExpenses = amountOf(formData.get("drawerExpenses"));
+  const countedCash = amountOf(formData.get("countedCash"));
+  const expectedCash = openingCash + summary.cash - drawerExpenses;
+  const difference = countedCash - expectedCash;
+  const note = String(formData.get("note") ?? "").trim().slice(0, 300) || null;
+
+  await prisma.$transaction(async (tx) => {
+    // The cash book already counts each POS sale; only the difference is new money in or out.
+    const entry =
+      difference !== 0
+        ? await tx.cashEntry.create({
+            data: {
+              type: difference > 0 ? "in" : "out",
+              category: difference > 0 ? CASH_OVER : CASH_SHORT,
+              amount: Math.abs(difference),
+              date: startOf(date),
+              note: `Tutup kasir ${date}${note ? ` · ${note}` : ""}`,
+              createdBy: user.name,
+              createdById: user.id,
+            },
+          })
+        : null;
+    await tx.cashClosing.create({
+      data: {
+        date: startOf(date),
+        openingCash,
+        cashSales: summary.cash,
+        transferSales: summary.transfer,
+        qrisSales: summary.qris,
+        transactions: summary.transactions,
+        drawerExpenses,
+        expectedCash,
+        countedCash,
+        difference,
+        note,
+        closedBy: user.name,
+        closedById: user.id,
+        cashEntryId: entry?.id ?? null,
+      },
+    });
+  });
+  revalidatePath("/admin/pos/tutup");
+  revalidatePath("/admin/cash");
+  revalidatePath("/admin/finance");
+  return {
+    ok: true,
+    message:
+      difference === 0
+        ? "Kasir ditutup. Uang di laci cocok ✓"
+        : `Kasir ditutup. Selisih ${difference > 0 ? "lebih" : "kurang"} ${formatIDR(Math.abs(difference))}, sudah dicatat di buku kas.`,
+  };
+}
+
+/** Admin: undo a closing (and its cash difference entry) so the day can be closed again. */
+export async function deleteClosing(id: string) {
+  await requireAdmin();
+  const closing = await prisma.cashClosing.findUnique({ where: { id } });
+  if (!closing) return;
+  await prisma.$transaction([
+    ...(closing.cashEntryId ? [prisma.cashEntry.deleteMany({ where: { id: closing.cashEntryId } })] : []),
+    prisma.cashClosing.delete({ where: { id } }),
+  ]);
+  revalidatePath("/admin/pos/tutup");
+  revalidatePath("/admin/cash");
+  revalidatePath("/admin/finance");
+}

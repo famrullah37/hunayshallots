@@ -21,6 +21,9 @@ export const CATEGORIES: CategoryInfo[] = [
   { type: "out", name: "Prive (ambil pemilik)", group: "pendanaan", hint: "uang usaha diambil untuk pribadi", adminOnly: true },
   { type: "in", name: "Penjualan lain", group: "operasi", hint: "penjualan yang tidak dicatat di menu Pesanan" },
   { type: "in", name: "Lain-lain", group: "operasi", hint: "pemasukan lain" },
+  // Booked automatically by Tutup Kasir (POS end of day); not picked by hand.
+  { type: "out", name: "Selisih kas kurang", group: "operasi", hint: "uang di laci kurang dari catatan (dari Tutup Kasir)", adminOnly: true },
+  { type: "in", name: "Selisih kas lebih", group: "operasi", hint: "uang di laci lebih dari catatan (dari Tutup Kasir)", adminOnly: true },
   { type: "in", name: "Modal / saldo awal", group: "pendanaan", hint: "modal pemilik, atau saldo kas saat mulai mencatat", adminOnly: true },
   { type: "in", name: "Pinjaman diterima", group: "pendanaan", hint: "pinjaman bank / koperasi yang cair", adminOnly: true },
 ];

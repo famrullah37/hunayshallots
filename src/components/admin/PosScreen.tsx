@@ -1,0 +1,344 @@
+"use client";
+
+import { useMemo, useState, useTransition } from "react";
+import Image from "next/image";
+import { createPosSale, type PosReceipt } from "@/actions/marketplace";
+import { PAYMENT_METHODS } from "@/lib/status";
+
+type Product = { id: string; name: string; price: number; stock: number; imageUrl: string | null; category: string };
+type Line = { productId: string; name: string; price: number; quantity: number };
+
+const rupiah = (n: number) => `Rp ${n.toLocaleString("id-ID")}`;
+const CATEGORY_LABEL: Record<string, string> = {
+  "bawang-merah": "Bawang Merah",
+  "bawang-putih": "Bawang Putih",
+  sambal: "Sambal",
+};
+
+/** Next round amounts a buyer is likely to hand over, above the total. */
+function cashSuggestions(total: number) {
+  if (total <= 0) return [];
+  const steps = [5_000, 10_000, 20_000, 50_000, 100_000];
+  const set = new Set<number>();
+  for (const s of steps) {
+    const v = Math.ceil(total / s) * s;
+    if (v > total) set.add(v);
+  }
+  return [...set].sort((a, b) => a - b).slice(0, 4);
+}
+
+export default function PosScreen({ products }: { products: Product[] }) {
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState("all");
+  const [lines, setLines] = useState<Line[]>([]);
+  const [payment, setPayment] = useState("tunai");
+  const [cash, setCash] = useState<number | null>(null);
+  const [showBuyer, setShowBuyer] = useState(false);
+  const [buyerName, setBuyerName] = useState("");
+  const [buyerPhone, setBuyerPhone] = useState("");
+  const [error, setError] = useState("");
+  const [receipt, setReceipt] = useState<PosReceipt | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  const categories = useMemo(() => [...new Set(products.map((p) => p.category))], [products]);
+  const shown = products.filter(
+    (p) => (category === "all" || p.category === category) && p.name.toLowerCase().includes(query.trim().toLowerCase()),
+  );
+  const total = lines.reduce((s, l) => s + l.price * l.quantity, 0);
+  const count = lines.reduce((s, l) => s + l.quantity, 0);
+  const change = payment === "tunai" && cash !== null ? cash - total : null;
+  const cashShort = change !== null && change < 0;
+
+  const add = (p: Product) => {
+    setError("");
+    setLines((ls) => {
+      const found = ls.find((l) => l.productId === p.id);
+      if (found) return ls.map((l) => (l.productId === p.id ? { ...l, quantity: l.quantity + 1 } : l));
+      return [...ls, { productId: p.id, name: p.name, price: p.price, quantity: 1 }];
+    });
+  };
+  const setQty = (id: string, quantity: number) =>
+    setLines((ls) => (quantity <= 0 ? ls.filter((l) => l.productId !== id) : ls.map((l) => (l.productId === id ? { ...l, quantity } : l))));
+  const setPrice = (id: string, price: number) =>
+    setLines((ls) => ls.map((l) => (l.productId === id ? { ...l, price: Math.max(0, price) } : l)));
+
+  const reset = () => {
+    setLines([]);
+    setCash(null);
+    setPayment("tunai");
+    setBuyerName("");
+    setBuyerPhone("");
+    setShowBuyer(false);
+    setError("");
+    setReceipt(null);
+  };
+
+  const pay = () => {
+    if (lines.length === 0 || cashShort || pending) return;
+    setError("");
+    startTransition(async () => {
+      const res = await createPosSale({
+        items: lines.map(({ productId, quantity, price }) => ({ productId, quantity, price })),
+        paymentMethod: payment,
+        cashReceived: payment === "tunai" && cash !== null ? cash : undefined,
+        customerName: buyerName,
+        customerPhone: buyerPhone,
+      });
+      if (res.ok) setReceipt(res.receipt);
+      else setError(res.error);
+    });
+  };
+
+  const stockOf = (id: string) => products.find((p) => p.id === id)?.stock ?? 0;
+
+  return (
+    <>
+      <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-6 print:hidden">
+        {/* Products */}
+        <section>
+          <div className="flex flex-wrap items-center gap-2 mb-4">
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Cari produk…"
+              className="flex-1 min-w-48 border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-500"
+            />
+            {["all", ...categories].map((c) => (
+              <button
+                key={c}
+                type="button"
+                onClick={() => setCategory(c)}
+                className={`px-3 py-1.5 rounded-full text-sm ${category === c ? "bg-green-700 text-white" : "bg-white border border-gray-200 text-gray-700"}`}
+              >
+                {c === "all" ? "Semua" : (CATEGORY_LABEL[c] ?? c)}
+              </button>
+            ))}
+          </div>
+
+          {shown.length === 0 ? (
+            <p className="text-gray-500">Produk tidak ditemukan.</p>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
+              {shown.map((p) => {
+                const inCart = lines.find((l) => l.productId === p.id)?.quantity ?? 0;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => add(p)}
+                    className={`relative text-left bg-white rounded-xl border p-2 transition hover:shadow-md active:scale-[0.98] ${inCart ? "border-green-600 ring-2 ring-green-600/30" : "border-gray-200"}`}
+                  >
+                    <div className="relative aspect-square rounded-lg overflow-hidden bg-gray-100 mb-2">
+                      {p.imageUrl ? (
+                        <Image src={p.imageUrl} alt={p.name} fill sizes="200px" className="object-cover" />
+                      ) : (
+                        <div className="absolute inset-0 flex items-center justify-center text-3xl">📦</div>
+                      )}
+                    </div>
+                    <p className="text-sm font-medium text-gray-900 leading-tight line-clamp-2">{p.name}</p>
+                    <p className="text-sm font-bold text-green-700 mt-1">{rupiah(p.price)}</p>
+                    <p className={`text-xs ${p.stock - inCart <= 0 ? "text-red-600" : "text-gray-400"}`}>Stok {p.stock}</p>
+                    {inCart > 0 && (
+                      <span className="absolute top-3 right-3 min-w-7 h-7 px-2 rounded-full bg-green-700 text-white text-sm font-bold flex items-center justify-center">
+                        {inCart}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* Cart */}
+        <aside className="bg-white rounded-xl border border-gray-200 p-4 lg:sticky lg:top-4 self-start">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="font-bold text-gray-900">Keranjang {count > 0 && <span className="text-gray-400 font-normal">({count})</span>}</h2>
+            {lines.length > 0 && (
+              <button type="button" onClick={() => setLines([])} className="text-xs text-red-600">
+                Kosongkan
+              </button>
+            )}
+          </div>
+
+          {lines.length === 0 ? (
+            <p className="text-sm text-gray-400 py-8 text-center">Klik produk untuk menambahkan.</p>
+          ) : (
+            <ul className="divide-y divide-gray-100 mb-3 max-h-[40vh] overflow-y-auto">
+              {lines.map((l) => (
+                <li key={l.productId} className="py-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-sm font-medium text-gray-900">{l.name}</p>
+                    <p className="text-sm font-semibold whitespace-nowrap">{rupiah(l.price * l.quantity)}</p>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 mt-1">
+                    <label className="flex items-center gap-1 text-xs text-gray-500">
+                      @Rp
+                      <input
+                        type="number"
+                        min={0}
+                        value={l.price}
+                        onChange={(e) => setPrice(l.productId, Number(e.target.value))}
+                        className="w-24 border border-gray-200 rounded px-1.5 py-0.5 text-xs"
+                        aria-label={`Harga ${l.name}`}
+                      />
+                    </label>
+                    <div className="flex items-center gap-1">
+                      <button type="button" onClick={() => setQty(l.productId, l.quantity - 1)} className="w-8 h-8 rounded-lg border border-gray-300 text-lg leading-none" aria-label="Kurangi">
+                        −
+                      </button>
+                      <input
+                        type="number"
+                        min={0}
+                        value={l.quantity}
+                        onChange={(e) => setQty(l.productId, Number(e.target.value))}
+                        className="w-12 h-8 border border-gray-300 rounded-lg text-center text-sm"
+                        aria-label={`Jumlah ${l.name}`}
+                      />
+                      <button type="button" onClick={() => setQty(l.productId, l.quantity + 1)} className="w-8 h-8 rounded-lg border border-gray-300 text-lg leading-none" aria-label="Tambah">
+                        +
+                      </button>
+                    </div>
+                  </div>
+                  {l.quantity > stockOf(l.productId) && (
+                    <p className="text-xs text-amber-700 mt-1">Stok tercatat {stockOf(l.productId)}; tetap bisa dijual, update stok nanti.</p>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <div className="flex items-center justify-between border-t border-gray-200 pt-3 mb-4">
+            <span className="text-gray-600">Total</span>
+            <span className="text-2xl font-bold text-gray-900">{rupiah(total)}</span>
+          </div>
+
+          <p className="text-sm font-medium text-gray-700 mb-1">Cara bayar</p>
+          <div className="grid grid-cols-3 gap-2 mb-3">
+            {PAYMENT_METHODS.map((m) => (
+              <button
+                key={m.value}
+                type="button"
+                onClick={() => setPayment(m.value)}
+                className={`py-2 rounded-lg text-sm font-semibold border ${payment === m.value ? "bg-green-700 text-white border-green-700" : "bg-white text-gray-700 border-gray-300"}`}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+
+          {payment === "tunai" && total > 0 && (
+            <div className="mb-3">
+              <label className="block text-sm font-medium text-gray-700 mb-1">Uang diterima</label>
+              <input
+                type="number"
+                min={0}
+                value={cash ?? ""}
+                onChange={(e) => setCash(e.target.value === "" ? null : Number(e.target.value))}
+                placeholder="kosong = uang pas"
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-500"
+              />
+              <div className="flex flex-wrap gap-1.5 mt-2">
+                <button type="button" onClick={() => setCash(total)} className="px-2.5 py-1 rounded-lg bg-gray-100 text-xs font-semibold text-gray-700">
+                  Uang pas
+                </button>
+                {cashSuggestions(total).map((v) => (
+                  <button key={v} type="button" onClick={() => setCash(v)} className="px-2.5 py-1 rounded-lg bg-gray-100 text-xs font-semibold text-gray-700">
+                    {rupiah(v)}
+                  </button>
+                ))}
+              </div>
+              {change !== null && (
+                <p className={`mt-2 text-sm ${cashShort ? "text-red-600" : "text-gray-700"}`}>
+                  {cashShort ? `Kurang ${rupiah(-change)}` : <>Kembalian: <span className="text-lg font-bold text-green-700">{rupiah(change)}</span></>}
+                </p>
+              )}
+            </div>
+          )}
+
+          <button type="button" onClick={() => setShowBuyer((v) => !v)} className="text-xs text-green-700 font-semibold mb-2">
+            {showBuyer ? "− Sembunyikan data pembeli" : "+ Data pembeli (opsional)"}
+          </button>
+          {showBuyer && (
+            <div className="grid grid-cols-2 gap-2 mb-3">
+              <input value={buyerName} onChange={(e) => setBuyerName(e.target.value)} maxLength={120} placeholder="Nama" autoComplete="off" className="border border-gray-300 rounded-lg px-2 py-1.5 text-sm" />
+              <input value={buyerPhone} onChange={(e) => setBuyerPhone(e.target.value)} maxLength={30} type="tel" inputMode="tel" placeholder="No. HP (08…)" autoComplete="off" className="border border-gray-300 rounded-lg px-2 py-1.5 text-sm" />
+            </div>
+          )}
+
+          {error && <p className="mb-2 text-sm text-red-600">{error}</p>}
+
+          <button
+            type="button"
+            onClick={pay}
+            disabled={lines.length === 0 || cashShort || pending}
+            className="w-full py-3 rounded-xl bg-green-700 text-white text-lg font-bold hover:bg-green-800 transition disabled:opacity-50"
+          >
+            {pending ? "Menyimpan…" : lines.length === 0 ? "Bayar" : `Bayar ${rupiah(total)}`}
+          </button>
+        </aside>
+      </div>
+
+      {receipt && <ReceiptDialog receipt={receipt} onNew={reset} />}
+    </>
+  );
+}
+
+function ReceiptDialog({ receipt: r, onNew }: { receipt: PosReceipt; onNew: () => void }) {
+  const method = PAYMENT_METHODS.find((m) => m.value === r.paymentMethod)?.label ?? r.paymentMethod;
+  return (
+    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4 print:static print:bg-white print:p-0 print:block">
+      <div className="bg-white rounded-xl shadow-xl w-full max-w-sm p-5 print:shadow-none print:rounded-none print:max-w-none print:p-0">
+        <p className="text-center text-green-700 font-semibold mb-3 print:hidden">✓ Transaksi tersimpan</p>
+
+        {/* Receipt: also what gets printed (58/80 mm thermal printers print this narrow block). */}
+        <div className="font-mono text-xs text-gray-900 border border-dashed border-gray-300 rounded-lg p-3 print:border-0 print:p-0 print:w-[72mm]">
+          <p className="text-center font-bold text-sm">HUNAY</p>
+          <p className="text-center">Bawang Goreng</p>
+          <p className="text-center mb-2">{new Date(r.date).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })}</p>
+          <p>No: {r.receiptNo}</p>
+          <p>Kasir: {r.cashier}</p>
+          {r.customerName && <p>Pembeli: {r.customerName}</p>}
+          <div className="border-t border-dashed border-gray-400 my-2" />
+          {r.items.map((i, idx) => (
+            <div key={idx} className="mb-1">
+              <p>{i.name}</p>
+              <div className="flex justify-between">
+                <span>
+                  {i.quantity} x {i.price.toLocaleString("id-ID")}
+                </span>
+                <span>{(i.price * i.quantity).toLocaleString("id-ID")}</span>
+              </div>
+            </div>
+          ))}
+          <div className="border-t border-dashed border-gray-400 my-2" />
+          <div className="flex justify-between font-bold">
+            <span>TOTAL</span>
+            <span>{rupiah(r.total)}</span>
+          </div>
+          <div className="flex justify-between">
+            <span>{method}</span>
+            <span>{rupiah(r.cashReceived ?? r.total)}</span>
+          </div>
+          {r.change !== null && (
+            <div className="flex justify-between">
+              <span>Kembali</span>
+              <span>{rupiah(r.change)}</span>
+            </div>
+          )}
+          <p className="text-center mt-3">Terima kasih 🙏</p>
+          <p className="text-center">bawanghunay.com</p>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2 mt-4 print:hidden">
+          <button type="button" onClick={() => window.print()} className="py-2.5 rounded-lg border border-gray-300 font-semibold text-gray-700">
+            🖨️ Cetak struk
+          </button>
+          <button type="button" onClick={onNew} autoFocus className="py-2.5 rounded-lg bg-green-700 text-white font-semibold">
+            Transaksi baru
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
