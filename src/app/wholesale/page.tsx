@@ -79,7 +79,7 @@ const FAQS: { q: string; a: string }[] = [
   },
   {
     q: "How long do the fried shallots stay crispy?",
-    a: "6–12 months unopened in vacuum packaging. After opening, 1–2 months in an airtight container in a cool, dry place. Do not refrigerate — humidity makes them soggy.",
+    a: "6–12 months unopened in vacuum packaging. After opening, up to 2 months in an airtight container in a cool, dry place. Do not refrigerate — humidity makes them soggy.",
   },
   {
     q: "What makes biru lancor shallots better for frying?",

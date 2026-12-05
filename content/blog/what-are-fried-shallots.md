@@ -63,7 +63,7 @@ For example, Hunay fried shallots are made from biru lancor shallots from Probol
 | Condition | Shelf life |
 |---|---|
 | Unopened, vacuum or nitrogen-sealed pack | 6–12 months |
-| Opened, in an airtight jar, cool and dry | 1–2 months |
+| Opened, in an airtight jar, cool and dry | up to 2 months |
 | Opened, left loosely closed | 1–2 weeks |
 
 **Do not refrigerate them.** Fridge humidity makes fried shallots go soft faster. Keep them in an airtight jar away from the stove and sunlight, and always use a dry spoon. If they lose some crunch, warm them in a dry pan over low heat for a minute.

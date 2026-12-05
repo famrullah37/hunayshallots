@@ -4,7 +4,7 @@ title: "How to Store Fried Shallots: Crispy for Months, No Fridge"
 titleId: "Cara Menyimpan Bawang Goreng agar Tetap Renyah Berbulan-bulan"
 date: "2026-04-20"
 category: "Tips"
-excerpt: "Unopened fried shallots keep 6–12 months; opened, 1–2 months if stored right. 5 storage tips, and why the fridge makes them soft."
+excerpt: "Unopened fried shallots keep 6–12 months; opened, up to 2 months if stored right. 5 storage tips, and why the fridge makes them soft."
 excerptId: "Bawang goreng cepat melempem jika tidak disimpan dengan benar. Ikuti 5 tips sederhana ini agar bawang goreng Anda tetap renyah dan harum berbulan-bulan."
 image: "/hero-hunay2.jpg"
 ---
@@ -46,7 +46,7 @@ A single drop of water or one damp spoon is enough to ruin the crispiness of the
 | Condition | Shelf Life |
 |---|---|
 | Unopened vacuum pack | 6–12 months |
-| After opening (stored correctly) | 1–2 months |
+| After opening (stored correctly) | up to 2 months |
 | Stored carelessly | 1–2 weeks |
 
 ## Why Hunay Fried Shallots Stay Crispy Longer
