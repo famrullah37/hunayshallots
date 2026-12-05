@@ -1,35 +1,53 @@
-// Categories for hand-entered cash book entries (/admin/cash).
+// Categories for hand-entered cash book entries (/admin/cash), with the cash flow group each
+// belongs to and a short example shown in the entry form.
 
 export type CashType = "in" | "out";
+/** Cash flow statement sections: operating, investing, financing. */
+export type FlowGroup = "operasi" | "investasi" | "pendanaan";
 
+type CategoryInfo = { name: string; type: CashType; group: FlowGroup; hint: string; adminOnly?: boolean };
+
+export const CATEGORIES: CategoryInfo[] = [
+  { type: "out", name: "Bahan baku", group: "operasi", hint: "bawang merah, bawang putih, minyak goreng" },
+  { type: "out", name: "Kemasan", group: "operasi", hint: "toples, pouch, stiker, kardus" },
+  { type: "out", name: "Gaji / upah", group: "operasi", hint: "gaji karyawan, upah harian" },
+  { type: "out", name: "Ongkir", group: "operasi", hint: "bayar kurir, kirim paket" },
+  { type: "out", name: "Biaya platform", group: "operasi", hint: "potongan TikTok Shop / Shopee, biaya admin" },
+  { type: "out", name: "Listrik / gas / air", group: "operasi", hint: "token listrik, tabung gas, PDAM" },
+  { type: "out", name: "Operasional", group: "operasi", hint: "bensin, perbaikan kecil, alat tulis" },
+  { type: "out", name: "Lain-lain", group: "operasi", hint: "pengeluaran lain" },
+  { type: "out", name: "Peralatan / mesin", group: "investasi", hint: "wajan besar, spinner, sealer, timbangan", adminOnly: true },
+  { type: "out", name: "Bayar pinjaman", group: "pendanaan", hint: "cicilan atau pelunasan pinjaman", adminOnly: true },
+  { type: "out", name: "Prive (ambil pemilik)", group: "pendanaan", hint: "uang usaha diambil untuk pribadi", adminOnly: true },
+  { type: "in", name: "Penjualan lain", group: "operasi", hint: "penjualan yang tidak dicatat di menu Pesanan" },
+  { type: "in", name: "Lain-lain", group: "operasi", hint: "pemasukan lain" },
+  { type: "in", name: "Modal / saldo awal", group: "pendanaan", hint: "modal pemilik, atau saldo kas saat mulai mencatat", adminOnly: true },
+  { type: "in", name: "Pinjaman diterima", group: "pendanaan", hint: "pinjaman bank / koperasi yang cair", adminOnly: true },
+];
+
+/** Category names per direction, e.g. CASH_CATEGORIES.out. */
 export const CASH_CATEGORIES: Record<CashType, string[]> = {
-  in: ["Modal / saldo awal", "Penjualan lain", "Lain-lain"],
-  out: [
-    "Bahan baku",
-    "Kemasan",
-    "Gaji / upah",
-    "Ongkir",
-    "Biaya platform",
-    "Listrik / gas / air",
-    "Operasional",
-    "Prive (ambil pemilik)",
-    "Lain-lain",
-  ],
+  in: CATEGORIES.filter((c) => c.type === "in").map((c) => c.name),
+  out: CATEGORIES.filter((c) => c.type === "out").map((c) => c.name),
 };
 
-// Owner's capital paid in and money the owner takes out: admin-only, and not income or
-// expense in the financial report.
+// Owner's capital paid in and money the owner takes out: shown separately in the financial report.
 export const CAPITAL = "Modal / saldo awal";
 export const DRAWINGS = "Prive (ambil pemilik)";
-export const ADMIN_ONLY = new Set([CAPITAL, DRAWINGS]);
+export const ADMIN_ONLY = new Set(CATEGORIES.filter((c) => c.adminOnly).map((c) => c.name));
 
-/** Categories a role may record: everything for admin, the rest without owner-only ones. */
-export function categoriesFor(isAdmin: boolean): Record<CashType, string[]> {
-  if (isAdmin) return CASH_CATEGORIES;
-  return {
-    in: CASH_CATEGORIES.in.filter((c) => !ADMIN_ONLY.has(c)),
-    out: CASH_CATEGORIES.out.filter((c) => !ADMIN_ONLY.has(c)),
-  };
+/** Orders marked Lunas are booked as this operating cash-in category. */
+export const SALES_CATEGORY = "Penjualan";
+
+/** Cash flow group of an entry. Unknown categories (renamed later) count as operating. */
+export function flowGroup(type: CashType, category: string): FlowGroup {
+  return CATEGORIES.find((c) => c.type === type && c.name === category)?.group ?? "operasi";
+}
+
+/** Categories a role may record, with hints: everything for admin, the rest without owner-only ones. */
+export function categoriesFor(isAdmin: boolean): Record<CashType, CategoryInfo[]> {
+  const allowed = CATEGORIES.filter((c) => isAdmin || !c.adminOnly);
+  return { in: allowed.filter((c) => c.type === "in"), out: allowed.filter((c) => c.type === "out") };
 }
 
 /** How many days back employees may date an entry (admin: any date). */

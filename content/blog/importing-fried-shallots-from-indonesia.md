@@ -1,10 +1,10 @@
 ---
 lang: en
-title: "Importing Fried Shallots from Indonesia: A Step-by-Step Guide for Buyers"
+title: "Importing Fried Shallots from Indonesia: Buyer's Guide"
 titleId: "Impor Bawang Goreng dari Indonesia: Panduan Langkah demi Langkah untuk Pembeli"
 date: "2026-10-10"
 category: "Buying Guide"
-excerpt: "Planning to import fried shallots from Indonesia? Learn why Indonesian shallots stand out, how the ordering process works, which documents to ask for, and how to keep the product crisp in transit."
+excerpt: "Planning to import fried shallots from Indonesia? Why Indonesian shallots stand out, how ordering works, which documents to request, and shipping tips."
 excerptId: "Panduan bagi importir yang ingin membeli bawang goreng dari Indonesia: proses pemesanan, dokumen, dan pengiriman."
 image: "/hero-hunay2.jpg"
 ---

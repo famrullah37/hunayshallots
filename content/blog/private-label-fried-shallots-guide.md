@@ -4,7 +4,7 @@ title: "Private Label Fried Shallots: How to Launch Your Own Brand"
 titleId: "Bawang Goreng Private Label: Cara Meluncurkan Merek Sendiri"
 date: "2026-10-22"
 category: "Buying Guide"
-excerpt: "Want to sell fried shallots under your own brand? Learn how private label (OEM) production works, what to decide before you order, and how to avoid the most common mistakes."
+excerpt: "Selling fried shallots under your own brand? How private label (OEM) production works, what to decide before ordering, and common mistakes to avoid."
 excerptId: "Panduan private label (OEM) bawang goreng: cara kerja, hal yang harus diputuskan, dan kesalahan yang perlu dihindari."
 image: "/products/bawang-merah-goreng-pouch.jpg"
 ---

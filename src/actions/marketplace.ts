@@ -77,6 +77,8 @@ export async function createMarketplaceOrder(formData: FormData) {
     })
     .filter((i) => i.name && i.quantity > 0);
   if (items.length === 0) throw new Error("Tambahkan minimal satu produk");
+  // total is a 32-bit Int column.
+  if (items.reduce((sum, i) => sum + i.price * i.quantity, 0) > 2_000_000_000) throw new Error("Total pesanan terlalu besar");
 
   // The same marketplace order entered twice (or a double-clicked Save) would deduct stock twice.
   const duplicate = await prisma.marketplaceOrder.findFirst({ where: { channel, externalId } });

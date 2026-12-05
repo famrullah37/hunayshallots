@@ -10,9 +10,9 @@ const NAV: { href: string; label: string; roles: Role[] }[] = [
   { href: "/admin/inquiries", label: "Penawaran", roles: ["admin", "produksi"] },
   { href: "/admin/products", label: "Produk", roles: ["admin", "produksi"] },
   { href: "/admin/stock", label: "Stok", roles: ["admin", "produksi", "kasir", "gudang"] },
-  { href: "/admin/reports", label: "Laporan", roles: ["admin"] },
-  { href: "/admin/cash", label: "Kas", roles: ["admin", "produksi", "kasir", "gudang"] },
-  { href: "/admin/finance", label: "Keuangan", roles: ["admin"] },
+  // Penjualan, Kas & Arus Kas and Laba Rugi are tabs of one menu (FinanceTabs).
+  { href: "/admin/cash", label: "Keuangan", roles: ["admin"] },
+  { href: "/admin/cash", label: "Catat Kas", roles: ["produksi", "kasir", "gudang"] },
   { href: "/admin/blog", label: "Blog", roles: ["admin"] },
   { href: "/admin/videos", label: "Video", roles: ["admin"] },
   { href: "/admin/users", label: "Tim", roles: ["admin"] },

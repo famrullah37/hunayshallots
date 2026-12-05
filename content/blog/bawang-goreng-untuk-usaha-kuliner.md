@@ -1,11 +1,11 @@
 ---
 lang: id
 title: "Bawang Goreng Hunay: Pilihan Terbaik untuk Usaha Kuliner, Katering, dan Restoran"
-titleEn: "Hunay Fried Onions: The Best Choice for Food Businesses, Catering, and Restaurants"
+titleEn: "Fried Onions for Restaurants, Catering & Food Businesses"
 date: "2026-04-26"
 category: "Tips Bisnis"
 excerpt: "Cari supplier bawang goreng grosir terpercaya untuk restoran, katering, dan usaha kuliner? Hunay Probolinggo hadir dengan kualitas ekspor, harga kompetitif, dan suplai konsisten."
-excerptEn: "Looking for a trusted wholesale fried onion supplier for restaurants and catering? Hunay Probolinggo offers export quality, competitive prices, and consistent supply."
+excerptEn: "Wholesale fried onion supplier for restaurants and catering: export quality from Hunay Probolinggo, competitive prices and consistent supply."
 image: "/hero-hunay.jpg"
 ---
 

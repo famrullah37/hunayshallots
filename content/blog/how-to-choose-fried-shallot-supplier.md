@@ -1,6 +1,6 @@
 ---
 lang: en
-title: "How to Choose a Fried Shallot Supplier: A Checklist for Importers"
+title: "How to Choose a Fried Shallot Supplier: Importer Checklist"
 titleId: "Cara Memilih Pemasok Bawang Goreng: Daftar Periksa untuk Importir"
 date: "2026-10-04"
 category: "Buying Guide"

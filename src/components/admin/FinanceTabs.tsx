@@ -1,0 +1,40 @@
+import Link from "next/link";
+
+// One "Keuangan" menu with three tabs instead of three separate menus. Each tab says which
+// question it answers, and the selected period carries over between tabs.
+const TABS = [
+  { key: "sales", href: "/admin/reports", label: "Penjualan", question: "Apa yang terjual, dan berapa yang belum dibayar?" },
+  {
+    key: "cash",
+    href: "/admin/cash",
+    label: "Kas & Arus Kas",
+    question: "Berapa uang yang benar-benar masuk dan keluar, dan berapa saldonya?",
+  },
+  { key: "profit", href: "/admin/finance", label: "Laba Rugi", question: "Usaha ini untung atau rugi?" },
+] as const;
+
+export type FinanceTab = (typeof TABS)[number]["key"];
+
+export default function FinanceTabs({ active, query }: { active: FinanceTab; query: string }) {
+  const current = TABS.find((t) => t.key === active)!;
+  return (
+    <div className="mb-4">
+      <h1 className="text-2xl font-bold text-gray-900 mb-3">Keuangan</h1>
+      <nav className="flex flex-wrap gap-1 border-b border-gray-200" aria-label="Laporan keuangan">
+        {TABS.map((t) => (
+          <Link
+            key={t.key}
+            href={`${t.href}?${query}`}
+            aria-current={t.key === active ? "page" : undefined}
+            className={`-mb-px px-4 py-2 text-sm font-semibold border-b-2 transition ${
+              t.key === active ? "border-green-700 text-green-800" : "border-transparent text-gray-500 hover:text-gray-800"
+            }`}
+          >
+            {t.label}
+          </Link>
+        ))}
+      </nav>
+      <p className="mt-3 text-base font-medium text-gray-800">{current.question}</p>
+    </div>
+  );
+}

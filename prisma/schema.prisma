@@ -182,9 +182,13 @@ model CashEntry {
   amount    Int // IDR, always positive
   date      DateTime // start of the day in WIB
   note      String?
-  createdBy String?  @map("created_by")
+  createdBy String?  @map("created_by") // display name, for the cash book
+  // Account that recorded it (null for the owner account from env). Names are not unique,
+  // so "Catatan saya" matches on this.
+  createdById String? @map("created_by_id")
   createdAt DateTime @default(now()) @map("created_at")
 
   @@index([date])
+  @@index([createdById])
   @@map("cash_entries")
 }

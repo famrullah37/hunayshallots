@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, requirePermission } from "@/actions/auth";
 import { fetchLocalOrders } from "@/lib/bawanghunay";
-import { STAFF_BACKDATE_DAYS, categoriesFor, isCashType } from "@/lib/cash";
+import { SALES_CATEGORY, STAFF_BACKDATE_DAYS, categoriesFor, isCashType } from "@/lib/cash";
+import { formatIDR } from "@/lib/currency";
 import { addDays, isDate, startOf, toWibDate } from "@/lib/period";
 import { paymentKey, toSales } from "@/lib/sales";
 import { PAYMENT_METHODS } from "@/lib/status";
@@ -57,15 +58,22 @@ export async function getCashRows(end: Date): Promise<{ rows: CashRow[]; localOk
     new Set(paidAt.keys()),
   );
 
-  const detail = new Map<string, { label: string; method?: string | null }>();
+  // amount: what the buyer actually paid when it differs from the item value. bawanghunay.com
+  // buyers transfer items + shipping, and shipping paid to the courier is booked as an "Ongkir"
+  // expense, so the cash book must count the full transfer or the balance comes out too low.
+  const detail = new Map<string, { label: string; method?: string | null; amount?: number }>();
   for (const o of exportOrders) detail.set(paymentKey("hunayshallots", o.id), { label: o.customerName });
   for (const o of localOrders ?? [])
-    detail.set(paymentKey("bawanghunay", o.id), { label: o.customer?.name ?? o.id, method: o.paymentMethod });
+    detail.set(paymentKey("bawanghunay", o.id), {
+      label: o.customer?.name ?? o.id,
+      method: o.paymentMethod,
+      amount: typeof o.total === "number" && o.total > 0 ? o.total : undefined,
+    });
   for (const o of manualOrders)
     detail.set(paymentKey(o.channel, o.id), { label: o.customerName || o.externalId, method: o.paymentMethod });
 
   const orderRows: CashRow[] = sales
-    .filter((s) => s.paid && s.status !== "batal" && s.value > 0)
+    .filter((s) => s.paid && s.status !== "batal" && (detail.get(paymentKey(s.channel, s.orderRef))?.amount ?? s.value) > 0)
     .map((s) => {
       const key = paymentKey(s.channel, s.orderRef);
       const d = detail.get(key);
@@ -74,9 +82,9 @@ export async function getCashRows(end: Date): Promise<{ rows: CashRow[]; localOk
         key,
         date: paidAt.get(key)!,
         type: "in" as const,
-        category: "Penjualan",
+        category: SALES_CATEGORY,
         description: `${CHANNEL_SHORT[s.channel] ?? s.channel} · ${d?.label ?? s.orderRef}${method ? ` · ${method}` : ""}`,
-        amount: s.value,
+        amount: d?.amount ?? s.value,
       };
     });
 
@@ -105,27 +113,36 @@ export async function getCashEntriesBetween(start: Date, end: Date) {
 /** Entries the signed-in employee recorded recently (no balances). */
 export async function getMyCashEntries() {
   const user = await requirePermission("recordCash");
+  // Only team accounts land here (the owner account is admin and sees the full book).
+  if (!user.id) return [];
   return prisma.cashEntry.findMany({
-    where: { createdBy: user.name },
+    where: { createdById: user.id },
     orderBy: [{ date: "desc" }, { createdAt: "desc" }],
     take: 30,
   });
 }
 
-export async function addCashEntry(formData: FormData) {
+export type CashEntryState = { ok: boolean; message: string } | null;
+
+/** For useActionState: problems come back as a message on the form instead of an error page. */
+export async function addCashEntry(_prev: CashEntryState, formData: FormData): Promise<CashEntryState> {
   const user = await requirePermission("recordCash");
   const isAdmin = user.role === "admin";
-  // "out:Bahan baku": one grouped select picks both the direction and the category.
-  const [type = "", category = ""] = String(formData.get("kind") ?? "").split(/:(.*)/s);
+  const type = String(formData.get("type") ?? "");
+  const category = String(formData.get("category") ?? "");
   const date = String(formData.get("date") ?? "");
-  const amount = Math.round(Number(formData.get("amount")));
-  if (!isCashType(type) || !categoriesFor(isAdmin)[type].includes(category))
-    throw new Error("Jenis atau kategori tidak valid");
+  // The amount field may hold "1.250.000": keep digits only.
+  const amount = Number(String(formData.get("amount") ?? "").replace(/\D/g, ""));
+  if (!isCashType(type)) return { ok: false, message: "Pilih dulu: uang keluar atau uang masuk." };
+  if (!categoriesFor(isAdmin)[type].some((c) => c.name === category))
+    return { ok: false, message: "Pilih kategorinya." };
   const today = toWibDate(new Date());
-  if (!isDate(date) || date > today) throw new Error("Tanggal tidak valid");
+  if (!isDate(date) || date > today) return { ok: false, message: "Tanggal tidak valid atau di masa depan." };
   if (!isAdmin && date < addDays(today, -STAFF_BACKDATE_DAYS))
-    throw new Error(`Tanggal paling lama ${STAFF_BACKDATE_DAYS} hari yang lalu`);
-  if (!Number.isFinite(amount) || amount <= 0 || amount > 100_000_000_000) throw new Error("Jumlah tidak valid");
+    return { ok: false, message: `Tanggal paling lama ${STAFF_BACKDATE_DAYS} hari yang lalu. Hubungi admin untuk yang lebih lama.` };
+  // amount is a 32-bit Int column: stay well under its 2.1 billion limit.
+  if (!Number.isFinite(amount) || amount <= 0) return { ok: false, message: "Isi jumlah uangnya." };
+  if (amount > 2_000_000_000) return { ok: false, message: "Jumlah terlalu besar (maksimal Rp 2 miliar per catatan)." };
 
   await prisma.cashEntry.create({
     data: {
@@ -135,10 +152,15 @@ export async function addCashEntry(formData: FormData) {
       date: startOf(date),
       note: String(formData.get("note") ?? "").trim().slice(0, 300) || null,
       createdBy: user.name,
+      createdById: user.id,
     },
   });
   revalidatePath("/admin/cash");
   revalidatePath("/admin/finance");
+  return {
+    ok: true,
+    message: `Tersimpan: ${type === "out" ? "Uang keluar" : "Uang masuk"} · ${category} · ${formatIDR(amount)}`,
+  };
 }
 
 export async function deleteCashEntry(id: string) {

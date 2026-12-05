@@ -1,11 +1,11 @@
 ---
 lang: id
 title: "Dipercaya Ekspor ke Jepang & Korea: Standar Apa yang Harus Dipenuhi?"
-titleEn: "Trusted for Export to Japan & Korea: What Standards Must Be Met?"
+titleEn: "Exporting to Japan & Korea: Which Food Standards Apply?"
 date: "2026-06-01"
 category: "Produk"
 excerpt: "Bawang Goreng Hunay sudah diekspor ke Jepang, Korea Selatan, Kanada, dan Singapura. Pelajari standar ketat yang harus dipenuhi produk pangan Indonesia untuk bisa masuk pasar internasional."
-excerptEn: "Hunay Fried Onions have been exported to Japan, South Korea, Canada, and Singapore. Learn the strict standards Indonesian food products must meet to enter international markets."
+excerptEn: "Hunay fried onions are exported to Japan, South Korea, Canada and Singapore. The strict standards Indonesian food must meet to enter these markets."
 image: "/hero-hunay2.jpg"
 ---
 

@@ -1,4 +1,5 @@
-import Link from "next/link";
+import FinanceTabs from "@/components/admin/FinanceTabs";
+import { flowGroup, type CashType, type FlowGroup } from "@/lib/cash";
 import { getCurrentUser } from "@/actions/auth";
 import { deleteCashEntry, getCashRows, getMyCashEntries } from "@/actions/cash";
 import CashEntryForm from "@/components/admin/CashEntryForm";
@@ -8,7 +9,7 @@ import { formatIDR as rupiah } from "@/lib/currency";
 import { formatWibDate as fmt, resolvePeriod, toWibDate } from "@/lib/period";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Laporan Kas | Hunay Admin" };
+export const metadata = { title: "Kas · Keuangan | Hunay Admin" };
 
 export default async function CashPage({
   searchParams,
@@ -45,21 +46,12 @@ export default async function CashPage({
 
   return (
     <div>
-      <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2">
-        <h1 className="text-2xl font-bold text-gray-900">Laporan Kas</h1>
-        <div className="flex gap-4 text-sm">
-          <Link href={`/admin/reports?${qs}`} className="text-green-700 hover:underline">
-            Laporan Penjualan →
-          </Link>
-          <Link href={`/admin/finance?${qs}`} className="text-green-700 hover:underline">
-            Laporan Keuangan →
-          </Link>
-        </div>
-      </div>
+      <FinanceTabs active="cash" query={qs} />
       <p className="text-sm text-gray-500 mb-4">
         {fmt(range.from)} – {fmt(range.to)}. Kas masuk dari pesanan dihitung otomatis saat pesanan ditandai Lunas
-        (menurut tanggal ditandai, harga barang × jumlah, tanpa ongkir); pesanan Batal tidak dihitung. Pengeluaran dan
-        pemasukan lain dicatat di bawah.
+        (menurut tanggal ditandai); pesanan Batal tidak dihitung. Pesanan bawanghunay.com dihitung sebesar total transfer
+        pembeli (termasuk ongkir), jadi ongkir yang dibayar ke kurir dicatat sebagai pengeluaran &quot;Ongkir&quot;. Kanal lain
+        dihitung dari harga barang × jumlah. Pengeluaran dan pemasukan lain dicatat di bawah.
       </p>
 
       {!localOk && (
@@ -77,8 +69,15 @@ export default async function CashPage({
         <Stat label="Saldo akhir" value={rupiah(closing)} className={closing < 0 ? "text-red-600" : ""} />
       </div>
 
-      <h2 className="text-lg font-semibold text-gray-900 mb-3">Catat transaksi</h2>
-      <CashEntryForm isAdmin />
+      <h2 className="text-lg font-semibold text-gray-900 mb-3">Catat uang masuk / keluar</h2>
+      <CashEntryForm isAdmin today={toWibDate(new Date())} />
+
+      <h2 className="text-lg font-semibold text-gray-900 mb-1">Arus Kas</h2>
+      <p className="text-sm text-gray-500 mb-3">
+        Dari mana uang datang dan ke mana perginya, dikelompokkan menjadi operasi (jualan dan biaya sehari-hari), investasi
+        (beli peralatan/mesin), dan pendanaan (modal, pinjaman, prive).
+      </p>
+      <CashFlow rows={rows} opening={opening} closing={closing} />
 
       <div className="grid gap-6 lg:grid-cols-2 mb-8">
         <CategoryTable title="Kas masuk per kategori" rows={byCategory("in")} className="text-green-700" />
@@ -150,7 +149,7 @@ async function StaffCash() {
         Catat uang yang keluar (beli bahan baku, kemasan, ongkir, dll.) atau masuk di luar pesanan. Penjualan dari pesanan
         tidak perlu dicatat di sini. Salah catat? Hubungi admin untuk menghapusnya.
       </p>
-      <CashEntryForm isAdmin={false} />
+      <CashEntryForm isAdmin={false} today={toWibDate(new Date())} />
 
       <h2 className="text-lg font-semibold text-gray-900 mb-3">Catatan saya</h2>
       {entries.length === 0 ? (
@@ -212,6 +211,85 @@ function CategoryTable({ title, rows, className }: { title: string; rows: [strin
           </tbody>
         </table>
       )}
+    </div>
+  );
+}
+
+const FLOW_SECTIONS: { group: FlowGroup; title: string; net: string }[] = [
+  { group: "operasi", title: "Kegiatan operasi", net: "Kas bersih dari operasi" },
+  { group: "investasi", title: "Kegiatan investasi", net: "Kas bersih dari investasi" },
+  { group: "pendanaan", title: "Kegiatan pendanaan", net: "Kas bersih dari pendanaan" },
+];
+
+/** Cash flow statement for the period: per group, cash in and out by category, then the net. */
+function CashFlow({
+  rows,
+  opening,
+  closing,
+}: {
+  rows: { type: "in" | "out"; category: string; amount: number }[];
+  opening: number;
+  closing: number;
+}) {
+  const lines = (group: FlowGroup) => {
+    const map = new Map<string, number>();
+    for (const r of rows) {
+      if (flowGroup(r.type as CashType, r.category) !== group) continue;
+      const key = `${r.type === "in" ? "Masuk" : "Keluar"}: ${r.category}`;
+      map.set(key, (map.get(key) ?? 0) + (r.type === "in" ? r.amount : -r.amount));
+    }
+    // Cash in first, then the biggest amounts
+    return [...map.entries()].sort((a, b) => (b[1] > 0 ? 1 : 0) - (a[1] > 0 ? 1 : 0) || Math.abs(b[1]) - Math.abs(a[1]));
+  };
+  const nets = FLOW_SECTIONS.map((s) => lines(s.group).reduce((sum, [, v]) => sum + v, 0));
+  const change = nets.reduce((a, b) => a + b, 0);
+  const money = (v: number) => (v < 0 ? `(${rupiah(-v)})` : rupiah(v));
+
+  return (
+    <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto mb-8">
+      <table className="w-full text-sm">
+        <tbody className="divide-y divide-gray-100">
+          <tr>
+            <td className="px-4 py-2 font-semibold text-gray-900">Saldo kas awal periode</td>
+            <td className="px-4 py-2 text-right font-semibold">{money(opening)}</td>
+          </tr>
+          {FLOW_SECTIONS.map((s, i) => {
+            const ls = lines(s.group);
+            return [
+              <tr key={`${s.group}-h`} className="bg-gray-50">
+                <td colSpan={2} className="px-4 py-2 text-xs font-semibold uppercase tracking-wide text-gray-500">
+                  {s.title}
+                </td>
+              </tr>,
+              ...(ls.length === 0
+                ? [
+                    <tr key={`${s.group}-empty`}>
+                      <td className="px-4 py-2 pl-8 text-gray-400">—</td>
+                      <td />
+                    </tr>,
+                  ]
+                : ls.map(([label, v]) => (
+                    <tr key={`${s.group}-${label}`}>
+                      <td className="px-4 py-2 pl-8 text-gray-700">{label}</td>
+                      <td className={`px-4 py-2 text-right ${v < 0 ? "text-red-600" : "text-green-700"}`}>{money(v)}</td>
+                    </tr>
+                  ))),
+              <tr key={`${s.group}-net`}>
+                <td className="px-4 py-2 font-semibold text-gray-900">{s.net}</td>
+                <td className={`px-4 py-2 text-right font-semibold ${nets[i] < 0 ? "text-red-600" : ""}`}>{money(nets[i])}</td>
+              </tr>,
+            ];
+          })}
+          <tr className="bg-gray-50">
+            <td className="px-4 py-2 font-semibold text-gray-900">{change < 0 ? "Penurunan kas" : "Kenaikan kas"}</td>
+            <td className={`px-4 py-2 text-right font-semibold ${change < 0 ? "text-red-600" : "text-green-700"}`}>{money(change)}</td>
+          </tr>
+          <tr className="bg-gray-50">
+            <td className="px-4 py-3 font-bold text-gray-900">Saldo kas akhir periode</td>
+            <td className={`px-4 py-3 text-right font-bold ${closing < 0 ? "text-red-600" : ""}`}>{money(closing)}</td>
+          </tr>
+        </tbody>
+      </table>
     </div>
   );
 }

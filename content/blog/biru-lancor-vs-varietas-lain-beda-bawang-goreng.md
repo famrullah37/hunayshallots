@@ -1,7 +1,7 @@
 ---
 lang: id
 title: "Bawang Biru Lancor vs Varietas Lain: Mengapa Hasilnya Berbeda Jauh?"
-titleEn: "Biru Lancor vs Other Varieties: Why the Results Are So Different?"
+titleEn: "Biru Lancor vs Other Shallots: Why Results Differ"
 date: "2026-05-27"
 category: "Produk"
 excerpt: "Tidak semua bawang merah menghasilkan bawang goreng yang renyah. Pelajari mengapa varietas Biru Lancor dari Probolinggo unggul dan apa bedanya dengan varietas lain."

@@ -1,11 +1,11 @@
 ---
 lang: id
 title: "Panduan Memilih Bawang Goreng untuk Katering dan Restoran: 7 Faktor Penting"
-titleEn: "Guide to Choosing Fried Onions for Catering and Restaurants: 7 Key Factors"
+titleEn: "Choosing Fried Onions for Catering & Restaurants: 7 Factors"
 date: "2026-06-02"
 category: "Tips Bisnis"
 excerpt: "Bagi pelaku usaha katering dan restoran, memilih supplier bawang goreng yang tepat sangat mempengaruhi kualitas masakan dan efisiensi biaya. Ini 7 faktor yang harus dipertimbangkan."
-excerptEn: "For catering and restaurant businesses, choosing the right fried onion supplier greatly impacts food quality and cost efficiency. Here are 7 key factors to consider."
+excerptEn: "Choosing the right fried onion supplier shapes food quality and costs for catering and restaurants. Here are 7 key factors to consider."
 image: "/hero-hunay.jpg"
 ---
 

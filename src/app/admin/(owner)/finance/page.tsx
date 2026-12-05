@@ -1,15 +1,15 @@
-import Link from "next/link";
+import FinanceTabs from "@/components/admin/FinanceTabs";
 import { getCashEntriesBetween } from "@/actions/cash";
 import { getSalesBetween } from "@/actions/sales";
 import PeriodPicker, { periodQuery } from "@/components/admin/PeriodPicker";
-import { ADMIN_ONLY, CAPITAL, DRAWINGS } from "@/lib/cash";
+import { CAPITAL, DRAWINGS, flowGroup, type CashType } from "@/lib/cash";
 import { formatIDR as rupiah } from "@/lib/currency";
 import { formatWibDate as fmt, resolvePeriod } from "@/lib/period";
 import { CHANNEL_LABELS } from "@/lib/sales";
 import type { StockChannel } from "@/lib/stock";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Laporan Keuangan | Hunay Admin" };
+export const metadata = { title: "Laba Rugi · Keuangan | Hunay Admin" };
 
 const sumBy = <T,>(list: T[], key: (x: T) => string, value: (x: T) => number) => {
   const map = new Map<string, number>();
@@ -31,13 +31,16 @@ export default async function FinancePage({
   ]);
 
   const revenue = sumBy(sales, (s) => CHANNEL_LABELS[s.channel as StockChannel] ?? s.channel, (s) => s.value);
+  // Only operating entries are income or expense; capital, loans, drawings and equipment
+  // purchases move cash but are not profit or loss (they show in the cash flow statement).
+  const operating = (e: { type: string; category: string }) => flowGroup(e.type as CashType, e.category) === "operasi";
   const otherIncome = sumBy(
-    entries.filter((e) => e.type === "in" && !ADMIN_ONLY.has(e.category)),
+    entries.filter((e) => e.type === "in" && operating(e)),
     (e) => e.category,
     (e) => e.amount,
   );
   const expenses = sumBy(
-    entries.filter((e) => e.type === "out" && !ADMIN_ONLY.has(e.category)),
+    entries.filter((e) => e.type === "out" && operating(e)),
     (e) => e.category,
     (e) => e.amount,
   );
@@ -54,21 +57,12 @@ export default async function FinancePage({
 
   return (
     <div>
-      <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2">
-        <h1 className="text-2xl font-bold text-gray-900">Laporan Keuangan</h1>
-        <div className="flex gap-4 text-sm">
-          <Link href={`/admin/reports?${qs}`} className="text-green-700 hover:underline">
-            Laporan Penjualan →
-          </Link>
-          <Link href={`/admin/cash?${qs}`} className="text-green-700 hover:underline">
-            Laporan Kas →
-          </Link>
-        </div>
-      </div>
+      <FinanceTabs active="profit" query={qs} />
       <p className="text-sm text-gray-500 mb-4">
         Laba rugi {fmt(range.from)} – {fmt(range.to)}. Pendapatan = penjualan menurut tanggal pesanan (sama dengan Laporan
         Penjualan, termasuk yang belum lunas). Beban = kas keluar yang dicatat di Kas menurut tanggalnya, jadi bahan baku
-        dihitung saat dibeli, bukan saat produknya terjual. Modal dan prive tidak dihitung sebagai pendapatan atau beban.
+        dihitung saat dibeli, bukan saat produknya terjual. Modal, pinjaman, prive, dan pembelian peralatan tidak dihitung
+        sebagai pendapatan atau beban (lihat tab Kas &amp; Arus Kas).
       </p>
 
       {!localOk && (

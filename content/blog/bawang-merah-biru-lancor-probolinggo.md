@@ -1,10 +1,10 @@
 ---
 lang: en
-title: "Biru Lancor Shallots: The Secret Behind Hunay's Exceptional Crunch"
+title: "Biru Lancor Shallots: The Secret to Hunay's Crunch"
 titleId: "Bawang Biru Lancor: Rahasia di Balik Kerenyahan Luar Biasa Hunay"
 date: "2026-04-10"
 category: "Product"
-excerpt: "Not all shallots are suitable for frying. Discover the biru lancor variety from Probolinggo — the secret behind the quality and crispiness of Hunay fried shallots."
+excerpt: "Not all shallots fry well. Meet biru lancor from Probolinggo, the variety behind the quality and crispiness of Hunay fried shallots."
 excerptId: "Tidak semua bawang merah cocok untuk digoreng. Temukan varietas biru lancor dari Probolinggo — rahasia di balik kualitas dan kerenyahan bawang goreng Hunay."
 image: "/products/bawang-merah-goreng-toples-150.jpg"
 ---

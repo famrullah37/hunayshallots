@@ -114,9 +114,9 @@ const WA_LINK = `https://api.whatsapp.com/send/?phone=${WA_NUMBER}&text=${waText
 const MAIL_LINK = `mailto:${EMAIL}?subject=${encodeURIComponent("Export inquiry — Hunay fried shallots")}&body=${waText}`;
 
 export const metadata: Metadata = {
-  title: "Wholesale & Export Fried Shallots Supplier — Bulk, Private Label",
+  title: "Wholesale Fried Shallots: Bulk & Private Label",
   description:
-    "Import crispy fried shallots and fried garlic from Hunay, Indonesia. Biru lancor shallots, Halal MUI, HACCP, ISO 9001, no preservatives. Bulk supply and private label for importers and distributors.",
+    "Import crispy fried shallots and fried garlic from Indonesia: Halal MUI, HACCP, ISO 9001, no preservatives. Bulk supply and private label for importers.",
   alternates: { canonical: PAGE_URL, languages: WHOLESALE_LANGUAGES },
   openGraph: {
     type: "website",

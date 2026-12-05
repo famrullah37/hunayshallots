@@ -1,6 +1,6 @@
 ---
 lang: en
-title: "5 Everyday Indonesian Recipes Made Better with Fried Shallots"
+title: "5 Indonesian Recipes Made Better with Fried Shallots"
 titleId: "5 Resep Masakan Sehari-hari yang Lebih Enak dengan Bawang Goreng"
 date: "2026-04-15"
 category: "Recipe"

@@ -1,7 +1,7 @@
 ---
 lang: id
 title: "Resep Soto Ayam Lamongan Asli: Rahasia Kuah Kuning yang Gurih"
-titleEn: "Authentic Lamongan Chicken Soup Recipe: The Secret to a Rich Yellow Broth"
+titleEn: "Lamongan Chicken Soup (Soto Ayam): Authentic Recipe"
 date: "2026-05-28"
 category: "Resep"
 excerpt: "Resep soto ayam Lamongan lengkap dengan tips kuah kuning yang bening dan gurih. Kuncinya ada di bawang goreng renyah yang ditaburkan di atas — jangan sampai salah pilih!"

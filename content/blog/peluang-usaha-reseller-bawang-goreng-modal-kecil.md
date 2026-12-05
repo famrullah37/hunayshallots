@@ -1,7 +1,7 @@
 ---
 lang: id
 title: "Peluang Usaha Reseller Bawang Goreng: Modal Kecil, Permintaan Sepanjang Tahun"
-titleEn: "Fried Onion Reseller Business Opportunity: Small Capital, Year-Round Demand"
+titleEn: "Fried Onion Reseller Business: Small Capital, Steady Demand"
 date: "2026-05-30"
 category: "Tips Bisnis"
 excerpt: "Bawang goreng adalah kebutuhan dapur yang tidak pernah sepi pembeli. Pelajari cara memulai usaha reseller bawang goreng dengan modal kecil dan strategi yang tepat."

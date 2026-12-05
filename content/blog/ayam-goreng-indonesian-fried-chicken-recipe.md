@@ -4,7 +4,7 @@ title: "Ayam Goreng: The Authentic Indonesian Fried Chicken Recipe"
 titleId: "Ayam Goreng: Resep Ayam Goreng Khas Indonesia yang Asli"
 date: "2026-08-16"
 category: "Recipe"
-excerpt: "Learn how to make real Indonesian fried chicken (ayam goreng) — marinated in aromatic spices, boiled until tender, then fried until golden and finished with crispy fried shallots."
+excerpt: "How to make authentic Indonesian fried chicken (ayam goreng): spiced, simmered until tender, fried golden and topped with crispy fried shallots."
 excerptId: "Belajar membuat ayam goreng khas Indonesia yang asli — dibumbui rempah aromatik, direbus hingga empuk, digoreng hingga keemasan, dan disempurnakan dengan bawang goreng renyah."
 image: "/hero-hunay.jpg"
 ---

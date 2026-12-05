@@ -1,4 +1,5 @@
 import Link from "next/link";
+import FinanceTabs from "@/components/admin/FinanceTabs";
 import { getSalesBetween } from "@/actions/sales";
 import PeriodPicker, { periodQuery } from "@/components/admin/PeriodPicker";
 import { CHANNEL_LABELS, type Sale } from "@/lib/sales";
@@ -6,7 +7,7 @@ import type { StockChannel } from "@/lib/stock";
 import { formatWibDate as fmt, resolvePeriod } from "@/lib/period";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Laporan Penjualan | Hunay Admin" };
+export const metadata = { title: "Penjualan · Keuangan | Hunay Admin" };
 
 const rupiah = (n: number) => `Rp ${n.toLocaleString("id-ID")}`;
 
@@ -52,17 +53,7 @@ export default async function ReportsPage({
 
   return (
     <div>
-      <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2">
-        <h1 className="text-2xl font-bold text-gray-900">Laporan Penjualan</h1>
-        <div className="flex gap-4 text-sm">
-          <Link href={`/admin/cash?${periodQuery(period, range.from, range.to)}`} className="text-green-700 hover:underline">
-            Laporan Kas →
-          </Link>
-          <Link href={`/admin/finance?${periodQuery(period, range.from, range.to)}`} className="text-green-700 hover:underline">
-            Laporan Keuangan →
-          </Link>
-        </div>
-      </div>
+      <FinanceTabs active="sales" query={periodQuery(period, range.from, range.to)} />
       <p className="text-sm text-gray-500 mb-4">
         {fmt(range.from)} – {fmt(range.to)}. Dihitung dari pesanan yang sudah diproses, dikirim, atau selesai (menurut
         tanggal pesanan); pesanan Baru dan Batal tidak dihitung. Nilai = harga barang × jumlah, tanpa ongkir. TikTok Shop

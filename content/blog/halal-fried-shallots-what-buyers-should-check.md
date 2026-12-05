@@ -1,10 +1,10 @@
 ---
 lang: en
-title: "Halal Fried Shallots: What Importers and Restaurants Should Check"
+title: "Halal Fried Shallots: What Importers Should Check"
 titleId: "Bawang Goreng Halal: Yang Perlu Dicek Importir dan Restoran"
 date: "2026-10-22"
 category: "Buying Guide"
-excerpt: "Fried shallots look simple, but the oil, additives and production line all affect halal status. Here is what to check before you buy halal fried shallots for import, retail or food service."
+excerpt: "Oil, additives and the production line all affect whether fried shallots are halal. What to check before buying for import, retail or food service."
 excerptId: "Bahan, minyak, dan lini produksi memengaruhi status halal bawang goreng. Ini yang perlu dicek sebelum membeli."
 image: "/halalmui.png"
 ---

@@ -1,10 +1,10 @@
 ---
 lang: en
-title: "Fried Shallots for Food Manufacturers: Uses in Noodles, Snacks and Ready Meals"
+title: "Fried Shallots for Manufacturers: Noodles, Snacks & More"
 titleId: "Bawang Goreng untuk Industri Makanan: Mi, Camilan, dan Makanan Siap Saji"
 date: "2026-10-04"
 category: "Product Guide"
-excerpt: "Fried shallots are used as a topping, seasoning and texture ingredient in instant noodles, snacks, sauces and ready meals. Here is what manufacturers should know."
+excerpt: "Fried shallots add topping, flavor and texture to instant noodles, snacks, sauces and ready meals. What food manufacturers should know."
 excerptId: "Bawang goreng dipakai sebagai topping, bumbu, dan bahan tekstur di industri makanan."
 image: "/products/camilan-bawang-merah-box.jpg"
 ---
