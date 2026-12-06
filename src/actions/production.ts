@@ -7,6 +7,35 @@ import { MAX_QTY, formatQty, moveMaterial, parseQty, reverseMovements } from "@/
 import { isDate, startOf, toWibDate } from "@/lib/period";
 import type { FormResult } from "@/actions/materials";
 
+/**
+ * What a new PO of `pcs` pieces lacks, after the stock already promised to open POs
+ * (baru / dikerjakan: their materials only come out of stock when they are done).
+ */
+async function shortages(productId: string, pcs: number) {
+  const [recipe, openPos] = await Promise.all([
+    prisma.productMaterial.findMany({ where: { productId } }),
+    prisma.productionOrder.findMany({ where: { status: { in: ["baru", "dikerjakan"] } }, select: { productId: true, quantity: true } }),
+  ]);
+  if (recipe.length === 0) return [];
+  const [materials, openRecipes] = await Promise.all([
+    prisma.material.findMany({ where: { id: { in: recipe.map((r) => r.materialId) } } }),
+    prisma.productMaterial.findMany({
+      where: { productId: { in: openPos.map((p) => p.productId) }, materialId: { in: recipe.map((r) => r.materialId) } },
+    }),
+  ]);
+  const reserved = new Map<string, number>();
+  for (const po of openPos)
+    for (const r of openRecipes.filter((x) => x.productId === po.productId))
+      reserved.set(r.materialId, (reserved.get(r.materialId) ?? 0) + r.quantity * po.quantity);
+  return recipe.flatMap((r) => {
+    const m = materials.find((x) => x.id === r.materialId);
+    if (!m) return [];
+    const available = m.stock - (reserved.get(m.id) ?? 0);
+    const need = r.quantity * pcs;
+    return need > available + 1e-9 ? [`${m.name} kurang ${formatQty(need - Math.max(available, 0))} ${m.unit}`] : [];
+  });
+}
+
 function refresh() {
   revalidatePath("/admin/production");
   revalidatePath("/admin/stock");
@@ -81,6 +110,10 @@ export async function createProductionOrder(_prev: FormResult, formData: FormDat
   if (!product) return { ok: false, message: "Pilih produknya." };
   if (!Number.isFinite(quantity) || quantity <= 0 || quantity > 1_000_000) return { ok: false, message: "Isi jumlah pcs yang harus dikemas." };
   if (due && !isDate(due)) return { ok: false, message: "Tanggal target tidak valid." };
+  // Not enough curah / kemasan: hold the PO unless the admin ticked "tetap kirim".
+  const short = await shortages(productId, quantity);
+  if (short.length > 0 && formData.get("force") !== "1")
+    return { ok: false, message: `Stok tidak cukup: ${short.join(", ")}. Kurangi jumlahnya, atau centang "Tetap kirim" kalau produksi akan goreng dulu.` };
 
   // Two admins creating at the same moment could get the same number: retry once.
   for (let attempt = 0; ; attempt++) {
@@ -97,7 +130,10 @@ export async function createProductionOrder(_prev: FormResult, formData: FormDat
         },
       });
       refresh();
-      return { ok: true, message: `${po.number} dibuat: kemas ${quantity} pcs ${product.nameId}.` };
+      return {
+        ok: true,
+        message: `${po.number} dibuat: kemas ${quantity} pcs ${product.nameId}.${short.length ? ` Perhatian: ${short.join(", ")}.` : ""}`,
+      };
     } catch (err) {
       if (attempt >= 2 || (err as { code?: string }).code !== "P2002") throw err;
     }

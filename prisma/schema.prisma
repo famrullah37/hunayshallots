@@ -236,6 +236,9 @@ model CashEntry {
   // Purchase of a Material: its stock went up by `quantity` (a MaterialMovement with
   // refType "cash"). Deleting the entry takes it back out.
   materialId  String? @map("material_id")
+  // What was bought (e.g. "Bawang merah") and from whom (vendor / toko). Both optional.
+  item        String?
+  vendor      String?
   // Account paid from / into. Null on older rows: the default for hand entries.
   accountId   String? @map("account_id")
   createdAt DateTime @default(now()) @map("created_at")

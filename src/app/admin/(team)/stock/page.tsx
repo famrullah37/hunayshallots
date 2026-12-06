@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getProducts } from "@/actions/products";
 import { setStock } from "@/actions/stock";
-import { adjustMaterial, getMaterialMovements, getMaterials, saveMaterial, setMaterialActive } from "@/actions/materials";
+import { adjustMaterial, getFifoBatches, getMaterialMovements, getMaterials, saveMaterial, setMaterialActive } from "@/actions/materials";
 import { LOW_STOCK } from "@/lib/stock";
 import { MATERIAL_KINDS, MOVEMENT_REASONS, formatQty, isMaterialKind, type MaterialKind } from "@/lib/materials";
 import { formatWibDate, toWibDate } from "@/lib/period";
@@ -49,7 +49,12 @@ export default async function AdminStockPage({ searchParams }: { searchParams: P
       {active === "produk" ? (
         <ProductStock canEdit={can(user.role, "editStock")} />
       ) : (
-        <MaterialStock kind={active} canEdit={can(user.role, "editStock")} canManage={can(user.role, "manageMaterials")} />
+        <MaterialStock
+          kind={active}
+          canEdit={can(user.role, "editStock")}
+          canManage={can(user.role, "manageMaterials")}
+          showPrice={user.role === "admin"}
+        />
       )}
     </div>
   );
@@ -126,17 +131,27 @@ async function ProductStock({ canEdit }: { canEdit: boolean }) {
 
 const KIND_INTRO: Record<MaterialKind, string> = {
   bahan_baku:
-    "Bahan sebelum diolah. Bertambah saat pembelian dicatat di Kas (pilih \"Hitung per satuan\" lalu barangnya), berkurang saat dicatat di Produksi Goreng.",
+    "Bahan sebelum diolah. Bertambah otomatis saat pembelian Bahan baku dicatat di Kas (barang baru langsung dibuat), berkurang saat dicatat di Produksi Goreng. FIFO: batch paling lama dipakai dulu.",
   hasil_produksi:
     "Bawang goreng hasil produksi yang belum dikemas. Bertambah dari Produksi Goreng, berkurang saat PO Produksi (pengemasan) selesai.",
   kemasan:
     "Pouch, toples, stiker, kardus, dll. Bertambah saat pembelian dicatat di Kas, berkurang otomatis saat PO Produksi selesai sesuai resep per pcs.",
 };
 
-async function MaterialStock({ kind, canEdit, canManage }: { kind: MaterialKind; canEdit: boolean; canManage: boolean }) {
+async function MaterialStock({
+  kind,
+  canEdit,
+  canManage,
+  showPrice,
+}: {
+  kind: MaterialKind;
+  canEdit: boolean;
+  canManage: boolean;
+  showPrice: boolean;
+}) {
   const info = MATERIAL_KINDS.find((k) => k.value === kind)!;
   const materials = await getMaterials(kind);
-  const movements = await getMaterialMovements(materials.map((m) => m.id));
+  const [movements, batches] = await Promise.all([getMaterialMovements(materials.map((m) => m.id)), getFifoBatches(materials)]);
   const byId = new Map(materials.map((m) => [m.id, m]));
   const low = materials.filter((m) => m.isActive && (m.stock <= 0 || (m.minStock > 0 && m.stock <= m.minStock)));
 
@@ -195,6 +210,19 @@ async function MaterialStock({ kind, canEdit, canManage }: { kind: MaterialKind;
                     </td>
                     <td className="px-4 py-3 align-top text-right font-semibold text-gray-900 whitespace-nowrap">
                       {formatQty(m.stock)} {m.unit}
+                      {(batches.get(m.id)?.length ?? 0) > 1 || batches.get(m.id)?.[0]?.vendor ? (
+                        <ol className="mt-1 space-y-0.5 text-left text-xs font-normal text-gray-500">
+                          {batches.get(m.id)!.map((b, i) => (
+                            <li key={i} className={i === 0 ? "text-amber-700 font-medium" : ""}>
+                              {i === 0 ? "▶ pakai dulu: " : ""}
+                              {formatWibDate(toWibDate(b.date))} · {formatQty(b.remaining)}
+                              {b.remaining < b.quantity ? `/${formatQty(b.quantity)}` : ""} {m.unit}
+                              {b.vendor ? ` · ${b.vendor}` : ""}
+                              {showPrice && b.unitPrice ? ` · Rp ${b.unitPrice.toLocaleString("id-ID")}` : ""}
+                            </li>
+                          ))}
+                        </ol>
+                      ) : null}
                     </td>
                     <td className="px-4 py-3 align-top">
                       {canEdit && m.isActive ? (

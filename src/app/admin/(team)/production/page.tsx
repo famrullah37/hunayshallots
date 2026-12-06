@@ -48,6 +48,11 @@ export default async function ProductionPage() {
     getFryingBatches(),
   ]);
   const matById = new Map(materials.map((m) => [m.id, m]));
+  // Stock promised to open POs: it only leaves the stock when the PO is done.
+  const reserved: Record<string, number> = {};
+  for (const po of open)
+    if (po.status === "baru" || po.status === "dikerjakan")
+      for (const r of recipes.get(po.productId) ?? []) reserved[r.materialId] = (reserved[r.materialId] ?? 0) + r.quantity * po.quantity;
   const rawMaterials = materials.filter((m) => m.kind === "bahan_baku" && m.isActive);
   const outputs = materials.filter((m) => m.kind === "hasil_produksi" && m.isActive);
 
@@ -71,7 +76,7 @@ export default async function ProductionPage() {
           <ProductionOrderForm
             products={products.map((p) => ({ id: p.id, name: p.nameId, stock: p.stock }))}
             recipes={Object.fromEntries(recipes)}
-            materials={materials.map((m) => ({ id: m.id, name: m.name, unit: m.unit, stock: m.stock }))}
+            materials={materials.map((m) => ({ id: m.id, name: m.name, unit: m.unit, stock: m.stock, reserved: reserved[m.id] ?? 0 }))}
             today={today}
           />
         </section>

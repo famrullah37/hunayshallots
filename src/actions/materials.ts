@@ -35,6 +35,43 @@ export async function getMaterialMovements(materialIds: string[], take = 50) {
   });
 }
 
+export type FifoBatch = { date: Date; quantity: number; remaining: number; vendor: string | null; unitPrice: number | null };
+
+/**
+ * What is left of each incoming batch, oldest first (FIFO: the oldest stock is used first).
+ * Every stock-in movement is a batch; whatever went out came from the oldest ones, so the
+ * current stock is covered by the newest batches. Purchases show their vendor and price.
+ */
+export async function getFifoBatches(materials: { id: string; stock: number }[]): Promise<Map<string, FifoBatch[]>> {
+  await requirePermission("viewStock");
+  const withStock = materials.filter((m) => m.stock > 0);
+  const result = new Map<string, FifoBatch[]>();
+  if (withStock.length === 0) return result;
+  const incoming = await prisma.materialMovement.findMany({
+    where: { materialId: { in: withStock.map((m) => m.id) }, quantity: { gt: 0 } },
+    orderBy: [{ date: "desc" }, { createdAt: "desc" }],
+    take: 2000,
+  });
+  const cashIds = incoming.filter((mv) => mv.refType === "cash" && mv.refId).map((mv) => mv.refId!);
+  const purchases = new Map(
+    (await prisma.cashEntry.findMany({ where: { id: { in: cashIds } }, select: { id: true, vendor: true, unitPrice: true } })).map((e) => [e.id, e]),
+  );
+  for (const m of withStock) {
+    let left = m.stock;
+    const batches: FifoBatch[] = [];
+    for (const mv of incoming) {
+      if (left <= 0) break;
+      if (mv.materialId !== m.id) continue;
+      const remaining = roundQty(Math.min(mv.quantity, left));
+      left = roundQty(left - remaining);
+      const p = mv.refType === "cash" && mv.refId ? purchases.get(mv.refId) : undefined;
+      batches.push({ date: mv.date, quantity: mv.quantity, remaining, vendor: p?.vendor ?? null, unitPrice: p?.unitPrice ?? null });
+    }
+    result.set(m.id, batches.reverse());
+  }
+  return result;
+}
+
 /** Create a material, or update it when formData has an id. */
 export async function saveMaterial(_prev: FormResult, formData: FormData): Promise<FormResult> {
   await requirePermission("manageMaterials");

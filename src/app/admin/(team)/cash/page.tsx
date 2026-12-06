@@ -1,5 +1,5 @@
 import FinanceTabs from "@/components/admin/FinanceTabs";
-import { flowGroup, type CashType, type FlowGroup } from "@/lib/cash";
+import { entryText, flowGroup, type CashType, type FlowGroup } from "@/lib/cash";
 import { getCurrentUser } from "@/actions/auth";
 import { deleteCashEntry, getCashRows, getMyCashEntries, getTransfers, type CashRow } from "@/actions/cash";
 import { addTransfer, deleteTransfer, getAccounts, getDefaults } from "@/actions/accounts";
@@ -12,8 +12,19 @@ import DeleteButton from "@/components/admin/DeleteButton";
 import PeriodPicker, { periodQuery } from "@/components/admin/PeriodPicker";
 import { formatIDR as rupiah } from "@/lib/currency";
 import { formatWibDate as fmt, resolvePeriod, toWibDate } from "@/lib/period";
-import { unitLabel } from "@/lib/materials";
 import { prisma } from "@/lib/prisma";
+
+/** Vendors used in recent purchases, suggested in the entry form. */
+const recentVendors = async () =>
+  (
+    await prisma.cashEntry.findMany({
+      where: { vendor: { not: null } },
+      select: { vendor: true },
+      distinct: ["vendor"],
+      orderBy: { createdAt: "desc" },
+      take: 50,
+    })
+  ).map((e) => e.vendor!);
 
 /** Raw materials and packaging a purchase can be added to. */
 const stockOptions = () =>
@@ -37,12 +48,13 @@ export default async function CashPage({
 
   const { period = "month", from, to, akun } = await searchParams;
   const range = resolvePeriod(period, from, to);
-  const [{ rows: bookRows, localOk }, materials, accounts, transfers, defaults] = await Promise.all([
+  const [{ rows: bookRows, localOk }, materials, accounts, transfers, defaults, vendors] = await Promise.all([
     getCashRows(range.end),
     stockOptions(),
     getAccounts(),
     getTransfers(range.end),
     getDefaults(),
+    recentVendors(),
   ]);
   const accountName = new Map(accounts.map((a) => [a.id, `${accountIcon(a.type)} ${a.name}`]));
   const selected = accounts.find((a) => a.id === akun);
@@ -219,6 +231,7 @@ export default async function CashPage({
         materials={materials}
         accounts={activeAccounts.map((a) => ({ id: a.id, name: accountName.get(a.id)! }))}
         defaultAccountId={selected?.id ?? defaults.manual}
+        vendors={vendors}
       />
 
       <h2 className="text-lg font-semibold text-gray-900 mb-1">Arus Kas</h2>
@@ -305,13 +318,19 @@ export default async function CashPage({
 }
 
 async function StaffCash() {
-  const [entries, materials, accounts, defaults] = await Promise.all([getMyCashEntries(), stockOptions(), getAccounts(), getDefaults()]);
+  const [entries, materials, accounts, defaults, vendors] = await Promise.all([
+    getMyCashEntries(),
+    stockOptions(),
+    getAccounts(),
+    getDefaults(),
+    recentVendors(),
+  ]);
   return (
     <div>
       <h1 className="text-2xl font-bold text-gray-900 mb-2">Catat Kas</h1>
       <p className="text-sm text-gray-500 mb-4">
         Catat uang yang keluar (beli bahan baku, kemasan, ongkir, dll.) atau masuk di luar pesanan. Pilih &quot;Hitung per
-        satuan&quot; untuk mengisi jumlah × harga satuan; pembelian bahan baku / kemasan bisa langsung menambah stok. Penjualan
+        satuan&quot; untuk mengisi jumlah × harga satuan; pembelian bahan baku / kemasan langsung menambah stok (barang baru otomatis dibuat). Penjualan
         dari pesanan tidak perlu dicatat di sini. Salah catat? Hubungi admin untuk menghapusnya.
       </p>
       <CashEntryForm
@@ -320,6 +339,7 @@ async function StaffCash() {
         materials={materials}
         accounts={accounts.filter((a) => a.isActive).map((a) => ({ id: a.id, name: `${accountIcon(a.type)} ${a.name}` }))}
         defaultAccountId={defaults.manual}
+        vendors={vendors}
       />
 
       <h2 className="text-lg font-semibold text-gray-900 mb-3">Catatan saya</h2>
@@ -342,7 +362,7 @@ async function StaffCash() {
                 <tr key={e.id}>
                   <td className="px-4 py-3 whitespace-nowrap text-gray-600">{fmt(toWibDate(e.date))}</td>
                   <td className="px-4 py-3 text-gray-900">{e.category}</td>
-                  <td className="px-4 py-3 text-gray-600">{[unitLabel(e), e.note].filter(Boolean).join(" · ")}</td>
+                  <td className="px-4 py-3 text-gray-600">{entryText(e)}</td>
                   <td className="px-4 py-3 text-right text-green-700">{e.type === "in" ? rupiah(e.amount) : ""}</td>
                   <td className="px-4 py-3 text-right text-red-600">{e.type === "out" ? rupiah(e.amount) : ""}</td>
                 </tr>

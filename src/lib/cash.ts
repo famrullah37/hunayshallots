@@ -57,3 +57,16 @@ export function categoriesFor(isAdmin: boolean): Record<CashType, CategoryInfo[]
 export const STAFF_BACKDATE_DAYS = 7;
 
 export const isCashType = (v: string): v is CashType => v === "in" || v === "out";
+
+/** Purchases in these categories go into stock (Material.kind); new item names create the material. */
+export const STOCK_KIND: Record<string, "bahan_baku" | "kemasan"> = { "Bahan baku": "bahan_baku", Kemasan: "kemasan" };
+
+type EntryInfo = { item?: string | null; vendor?: string | null; note?: string | null; quantity: number | null; unit: string | null; unitPrice: number | null };
+
+/** "Bawang merah 10 kg × Rp 20.000 · dari Toko Makmur · catatan" for the cash book. */
+export function entryText(e: EntryInfo): string {
+  const qty = e.quantity != null && e.unit ? `${e.quantity.toLocaleString("id-ID")} ${e.unit}` : "";
+  const price = qty && e.unitPrice != null ? ` × Rp ${e.unitPrice.toLocaleString("id-ID")}` : "";
+  const what = [e.item, qty && qty + price].filter(Boolean).join(" ");
+  return [what, e.vendor && `dari ${e.vendor}`, e.note].filter(Boolean).join(" · ");
+}
