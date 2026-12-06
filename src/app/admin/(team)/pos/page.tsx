@@ -9,8 +9,10 @@ export const metadata = { title: "POS · Kasir | Hunay Admin" };
 export default async function PosPage() {
   await requirePermission("recordManualOrders");
   const products = await getProducts().catch(() => []);
-  // Products shown on the website first; hidden ones can still be sold at the shop.
-  const list = [...products]
+  // Only products marked "Tampilkan di Kasir"; website-only products stay out. Products
+  // hidden from the website can still be sold at the shop.
+  const list = products
+    .filter((p) => p.showInPos)
     .sort((a, b) => Number(b.isActive) - Number(a.isActive))
     .map((p) => ({ id: p.id, name: p.nameId, price: p.price, stock: p.stock, imageUrl: p.imageUrl, category: p.category }));
   return (

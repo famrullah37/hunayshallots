@@ -21,7 +21,10 @@ model Product {
   category      String
   imageUrl      String?  @map("image_url")
   weight        Int      @default(0) @map("weight")
-  isActive      Boolean  @default(true) @map("is_active")
+  isActive      Boolean  @default(true) @map("is_active") // shown on the website
+  // Sold at the shop (POS). Independent of isActive: a product can be website-only,
+  // POS-only, or both.
+  showInPos     Boolean  @default(true) @map("show_in_pos")
   sortOrder     Int      @default(0) @map("sort_order")
   whatsappText  String?  @map("whatsapp_text")
   keywords      String?  @map("keywords")

@@ -47,6 +47,7 @@ export async function createProduct(formData: FormData) {
       whatsappText: (formData.get("whatsappText") as string) || null,
       keywords: (formData.get("keywords") as string) || null,
       isActive: formData.get("isActive") === "true",
+      showInPos: formData.get("showInPos") === "true",
       sortOrder: parseInt((formData.get("sortOrder") as string) || "0", 10),
     },
   });
@@ -75,6 +76,7 @@ export async function updateProduct(id: string, formData: FormData) {
       whatsappText: (formData.get("whatsappText") as string) || null,
       keywords: (formData.get("keywords") as string) || null,
       isActive: formData.get("isActive") === "true",
+      showInPos: formData.get("showInPos") === "true",
       sortOrder: parseInt((formData.get("sortOrder") as string) || "0", 10),
     },
   });

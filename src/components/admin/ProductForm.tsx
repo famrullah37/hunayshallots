@@ -160,6 +160,21 @@ export default function ProductForm({ product, action, submitLabel = "Simpan", c
         </label>
       </div>
 
+      <div className="flex items-center gap-3">
+        <input
+          type="checkbox"
+          id="showInPos"
+          name="showInPos"
+          value="true"
+          defaultChecked={product?.showInPos ?? true}
+          className="w-4 h-4 accent-green-600"
+        />
+        <label htmlFor="showInPos" className="text-sm font-medium text-gray-700">
+          Tampilkan di Kasir (POS){" "}
+          <span className="font-normal text-gray-500">— hilangkan centang untuk produk yang hanya dijual online</span>
+        </label>
+      </div>
+
       <div className="flex items-center gap-3 pt-2 border-t border-gray-100">
         <button
           type="submit"

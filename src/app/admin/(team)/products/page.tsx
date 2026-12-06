@@ -42,7 +42,7 @@ export default async function AdminProductsPage() {
                 {isAdmin && <th className="px-4 py-3 font-medium">HPP</th>}
                 <th className="px-4 py-3 font-medium">Kategori</th>
                 <th className="px-4 py-3 font-medium">Urutan</th>
-                <th className="px-4 py-3 font-medium">Status</th>
+                <th className="px-4 py-3 font-medium">Tampil di</th>
                 <th className="px-4 py-3 font-medium">Aksi</th>
               </tr>
             </thead>
@@ -97,8 +97,11 @@ export default async function AdminProductsPage() {
                   <td className="px-4 py-3 text-gray-600">{product.sortOrder}</td>
                   <td className="px-4 py-3">
                     <span className={`px-2 py-1 rounded-full text-xs font-medium ${product.isActive ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-500"}`}>
-                      {product.isActive ? "Aktif" : "Nonaktif"}
+                      {product.isActive ? "Website" : "Tidak di website"}
                     </span>
+                    {product.showInPos && (
+                      <span className="ml-1 px-2 py-1 rounded-full text-xs font-medium bg-amber-100 text-amber-700">POS</span>
+                    )}
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2">
