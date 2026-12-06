@@ -5,9 +5,14 @@ import Image from "next/image";
 import { createPosSale, type PosReceipt } from "@/actions/marketplace";
 import { PAYMENT_METHODS } from "@/lib/status";
 import { PrinterPanel, usePrinter, type Printer } from "@/components/admin/PosPrinter";
+import QrImage from "@/components/admin/QrImage";
+import { toDynamicQris } from "@/lib/accounts";
 
 type Product = { id: string; name: string; price: number; stock: number; imageUrl: string | null; category: string };
 type Line = { productId: string; name: string; price: number; quantity: number };
+type Customer = { name: string; phone: string; orders: number };
+
+const digits = (s: string) => s.replace(/\D/g, "").replace(/^0/, "62");
 
 const rupiah = (n: number) => `Rp ${n.toLocaleString("id-ID")}`;
 const CATEGORY_LABEL: Record<string, string> = {
@@ -28,13 +33,22 @@ function cashSuggestions(total: number) {
   return [...set].sort((a, b) => a - b).slice(0, 4);
 }
 
-export default function PosScreen({ products }: { products: Product[] }) {
+export default function PosScreen({
+  products,
+  customers = [],
+  qris = null,
+}: {
+  products: Product[];
+  customers?: Customer[];
+  /** Static QRIS of the QRIS account; turned into a dynamic one with the total. */
+  qris?: { payload: string; merchant: string } | null;
+}) {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("all");
   const [lines, setLines] = useState<Line[]>([]);
   const [payment, setPayment] = useState("tunai");
   const [cash, setCash] = useState<number | null>(null);
-  const [showBuyer, setShowBuyer] = useState(false);
+  const [buyerFocus, setBuyerFocus] = useState(false);
   const [buyerName, setBuyerName] = useState("");
   const [buyerPhone, setBuyerPhone] = useState("");
   const [error, setError] = useState("");
@@ -70,7 +84,6 @@ export default function PosScreen({ products }: { products: Product[] }) {
     setPayment("tunai");
     setBuyerName("");
     setBuyerPhone("");
-    setShowBuyer(false);
     setError("");
     setReceipt(null);
   };
@@ -94,6 +107,21 @@ export default function PosScreen({ products }: { products: Product[] }) {
   };
 
   const stockOf = (id: string) => products.find((p) => p.id === id)?.stock ?? 0;
+  const qrisCode = payment === "qris" && qris && total > 0 ? toDynamicQris(qris.payload, total) : null;
+
+  // Earlier buyers matching what is typed in the name or phone box (at least 2 characters).
+  const nameQ = buyerName.trim().toLowerCase();
+  const phoneQ = digits(buyerPhone);
+  const suggestions =
+    buyerFocus && (nameQ.length >= 2 || phoneQ.length >= 3)
+      ? customers
+          .filter(
+            (c) =>
+              (nameQ.length >= 2 && c.name.toLowerCase().includes(nameQ)) || (phoneQ.length >= 3 && digits(c.phone).includes(phoneQ)),
+          )
+          .filter((c) => !(c.name === buyerName && c.phone === buyerPhone))
+          .slice(0, 5)
+      : [];
 
   return (
     <>
@@ -263,15 +291,96 @@ export default function PosScreen({ products }: { products: Product[] }) {
             </div>
           )}
 
-          <button type="button" onClick={() => setShowBuyer((v) => !v)} className="text-xs text-green-700 font-semibold mb-2">
-            {showBuyer ? "− Sembunyikan data pembeli" : "+ Data pembeli (opsional)"}
-          </button>
-          {showBuyer && (
-            <div className="grid grid-cols-2 gap-2 mb-3">
-              <input value={buyerName} onChange={(e) => setBuyerName(e.target.value)} maxLength={120} placeholder="Nama" autoComplete="off" className="border border-gray-300 rounded-lg px-2 py-1.5 text-sm" />
-              <input value={buyerPhone} onChange={(e) => setBuyerPhone(e.target.value)} maxLength={30} type="tel" inputMode="tel" placeholder="No. HP (08…)" autoComplete="off" className="border border-gray-300 rounded-lg px-2 py-1.5 text-sm" />
+          {payment === "qris" && total > 0 && (
+            <div className="mb-3 rounded-xl border border-purple-200 bg-purple-50 p-3 text-center">
+              {qrisCode ? (
+                <>
+                  <p className="text-xs text-purple-800 mb-2">Minta pembeli scan — nominal sudah terisi</p>
+                  <QrImage text={qrisCode} size={220} className="mx-auto rounded-lg bg-white p-1" />
+                  <p className="mt-2 text-sm font-semibold text-gray-900">{qris!.merchant}</p>
+                  <p className="text-2xl font-bold text-purple-800">{rupiah(total)}</p>
+                  <p className="text-xs text-gray-500 mt-1">Tekan Bayar setelah pembayaran masuk di aplikasi bank / merchant.</p>
+                </>
+              ) : (
+                <p className="text-sm text-purple-800">
+                  QRIS belum diatur. Admin bisa menambahkannya di Keuangan → Kas → Kelola akun.
+                </p>
+              )}
             </div>
           )}
+
+          <div
+            className="relative mb-3"
+            onFocus={() => setBuyerFocus(true)}
+            onBlur={(e) => {
+              // Keep the list open while moving between the two boxes or onto a suggestion.
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setBuyerFocus(false);
+            }}
+          >
+            <div className="flex items-center justify-between mb-1">
+              <p className="text-sm font-medium text-gray-700">
+                Pelanggan <span className="font-normal text-gray-400">(opsional)</span>
+              </p>
+              {(buyerName || buyerPhone) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBuyerName("");
+                    setBuyerPhone("");
+                  }}
+                  className="text-xs text-gray-500 hover:text-red-600"
+                >
+                  Hapus
+                </button>
+              )}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                value={buyerName}
+                onChange={(e) => setBuyerName(e.target.value)}
+                maxLength={120}
+                placeholder="Nama pembeli"
+                autoComplete="off"
+                className="border border-gray-300 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
+                aria-label="Nama pembeli"
+              />
+              <input
+                value={buyerPhone}
+                onChange={(e) => setBuyerPhone(e.target.value)}
+                maxLength={30}
+                type="tel"
+                inputMode="tel"
+                placeholder="No. HP (08…)"
+                autoComplete="off"
+                className="border border-gray-300 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
+                aria-label="No. HP pembeli"
+              />
+            </div>
+            {suggestions.length > 0 && (
+              <ul className="absolute left-0 right-0 z-10 mt-1 rounded-lg border border-gray-200 bg-white shadow-lg overflow-hidden">
+                <li className="px-3 py-1 text-[11px] text-gray-400 bg-gray-50">Pelanggan lama — klik untuk memilih</li>
+                {suggestions.map((c) => (
+                  <li key={c.phone}>
+                    <button
+                      type="button"
+                      // Keep focus in the input: on iOS Safari a tap would otherwise close the list first.
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        setBuyerName(c.name);
+                        setBuyerPhone(c.phone);
+                        setBuyerFocus(false);
+                      }}
+                      className="w-full text-left px-3 py-2 text-sm hover:bg-green-50"
+                    >
+                      <span className="font-medium text-gray-900">{c.name || "(tanpa nama)"}</span>
+                      <span className="text-gray-500"> · {c.phone}</span>
+                      <span className="text-xs text-gray-400"> · {c.orders}× belanja</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
 
           {error && <p className="mb-2 text-sm text-red-600">{error}</p>}
 

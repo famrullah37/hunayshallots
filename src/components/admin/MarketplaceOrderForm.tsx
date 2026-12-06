@@ -36,6 +36,9 @@ export default function MarketplaceOrderForm({
 }) {
   const [channel, setChannel] = useState("");
   const isPos = channel === "pos";
+  const isIg = channel === "instagram";
+  // Sold directly: number optional, payment method recorded, no marketplace fee.
+  const isDirect = isPos || isIg;
   // null = follow the percentage; a number = typed by hand (e.g. copied from the seller app).
   const [feeTyped, setFeeTyped] = useState<number | null>(null);
   const [rows, setRows] = useState<Row[]>([{ key: 0, productId: "", quantity: 1, price: 0 }]);
@@ -63,12 +66,13 @@ export default function MarketplaceOrderForm({
             <option value="" disabled>Pilih…</option>
             <option value="tiktok">TikTok Shop</option>
             <option value="shopee">Shopee</option>
+            <option value="instagram">Instagram (DM)</option>
             <option value="pos">Penjualan Langsung (POS)</option>
           </select>
         </div>
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">
-            {isPos ? (
+            {isDirect ? (
               <>
                 No. Nota <span className="text-gray-400 font-normal">(opsional)</span>
               </>
@@ -78,9 +82,9 @@ export default function MarketplaceOrderForm({
           </label>
           <input
             name="externalId"
-            required={!isPos}
+            required={!isDirect}
             maxLength={80}
-            placeholder={isPos ? "kosong = dibuat otomatis" : undefined}
+            placeholder={isDirect ? "kosong = dibuat otomatis" : undefined}
             className={input}
           />
         </div>
@@ -95,12 +99,18 @@ export default function MarketplaceOrderForm({
         </div>
       </div>
 
-      <div className={`grid grid-cols-1 gap-4 ${isPos ? "md:grid-cols-3" : "md:grid-cols-2"}`}>
+      <div className={`grid grid-cols-1 gap-4 ${isDirect ? "md:grid-cols-3" : "md:grid-cols-2"}`}>
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">
             Nama Pembeli <span className="text-gray-400 font-normal">(opsional)</span>
           </label>
-          <input name="customerName" maxLength={120} autoComplete="off" className={input} />
+          <input
+            name="customerName"
+            maxLength={120}
+            autoComplete="off"
+            placeholder={isIg ? "nama / @username IG" : undefined}
+            className={input}
+          />
         </div>
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -116,10 +126,10 @@ export default function MarketplaceOrderForm({
             className={input}
           />
         </div>
-        {isPos && (
+        {isDirect && (
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Metode Bayar</label>
-            <select name="paymentMethod" defaultValue="tunai" className={input}>
+            <select key={channel} name="paymentMethod" defaultValue={isIg ? "transfer" : "tunai"} className={input}>
               {PAYMENT_METHODS.map((m) => (
                 <option key={m.value} value={m.value}>{m.label}</option>
               ))}
@@ -136,7 +146,9 @@ export default function MarketplaceOrderForm({
           name="address"
           rows={2}
           maxLength={1000}
-          placeholder={isPos ? "kosongkan jika barang diambil langsung" : "alamat dari aplikasi marketplace"}
+          placeholder={
+            isPos ? "kosongkan jika barang diambil langsung" : isIg ? "alamat kirim dari chat Instagram" : "alamat dari aplikasi marketplace"
+          }
           className={input}
         />
       </div>
@@ -213,7 +225,7 @@ export default function MarketplaceOrderForm({
         </p>
       </div>
 
-      {channel && !isPos && (
+      {channel && !isDirect && (
         <div className="rounded-xl border border-gray-200 bg-gray-50 p-4">
           <label className="block text-sm font-medium text-gray-700 mb-1">
             Potongan marketplace (Rp){" "}

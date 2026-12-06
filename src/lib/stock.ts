@@ -6,7 +6,7 @@
 import { prisma } from "@/lib/prisma";
 import { STOCK_OUT_STATUSES } from "@/lib/status";
 
-export type StockChannel = "hunayshallots" | "bawanghunay" | "tiktok" | "shopee" | "pos";
+export type StockChannel = "hunayshallots" | "bawanghunay" | "tiktok" | "shopee" | "instagram" | "pos";
 export type StockItem = { productId: string; quantity: number };
 type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 

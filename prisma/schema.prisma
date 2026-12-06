@@ -208,6 +208,9 @@ model OrderPayment {
   orderRef String   @map("order_ref")
   paidBy   String?  @map("paid_by")
   paidAt   DateTime @default(now()) @map("paid_at")
+  // Account the money went into, chosen from the payment route when marked paid
+  // (src/lib/accounts.ts). Null on older rows: resolved from the current defaults.
+  accountId String? @map("account_id")
 
   @@unique([channel, orderRef])
   @@map("order_payments")
@@ -233,6 +236,8 @@ model CashEntry {
   // Purchase of a Material: its stock went up by `quantity` (a MaterialMovement with
   // refType "cash"). Deleting the entry takes it back out.
   materialId  String? @map("material_id")
+  // Account paid from / into. Null on older rows: the default for hand entries.
+  accountId   String? @map("account_id")
   createdAt DateTime @default(now()) @map("created_at")
 
   @@index([date])
@@ -310,4 +315,40 @@ model ProductionOrder {
   @@index([status])
   @@index([createdAt])
   @@map("production_orders")
+}
+
+// Where money is kept: cash drawer / safe, bank accounts, e-wallets. Added by the admin;
+// none are built in. Which account each payment route lands in is a setting
+// (site_settings "account_for_<route>", see src/lib/accounts.ts).
+model Account {
+  id            String   @id @default(cuid())
+  name          String // e.g. "Kas Toko", "BCA Usaha"
+  type          String // "tunai" | "bank" | "ewallet"
+  bankName      String?  @map("bank_name")
+  accountNumber String?  @map("account_number")
+  holderName    String?  @map("holder_name")
+  // Static QRIS payload (the text inside the QR). The POS turns it into a dynamic QRIS
+  // with the sale amount filled in.
+  qrisPayload   String?  @map("qris_payload") @db.Text
+  isActive      Boolean  @default(true) @map("is_active")
+  sortOrder     Int      @default(0) @map("sort_order")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@map("accounts")
+}
+
+// Money moved between accounts (deposit cash at the bank, ATM withdrawal, bank to bank).
+// Not income or expense: it only changes the balances per account.
+model AccountTransfer {
+  id        String   @id @default(cuid())
+  fromId    String   @map("from_id")
+  toId      String   @map("to_id")
+  amount    Int
+  date      DateTime // start of the day in WIB
+  note      String?
+  createdBy String?  @map("created_by")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([date])
+  @@map("account_transfers")
 }

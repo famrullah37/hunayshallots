@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { getProducts } from "@/actions/products";
 import { requirePermission } from "@/actions/auth";
+import { prisma } from "@/lib/prisma";
+import { getAccountDefaults } from "@/lib/accounts-server";
+import { parseQris } from "@/lib/accounts";
 import PosScreen from "@/components/admin/PosScreen";
 
 export const dynamic = "force-dynamic";
@@ -8,7 +11,32 @@ export const metadata = { title: "POS · Kasir | Hunay Admin" };
 
 export default async function PosPage() {
   await requirePermission("recordManualOrders");
-  const products = await getProducts().catch(() => []);
+  const [products, pastOrders, defaults] = await Promise.all([
+    getProducts().catch(() => []),
+    // Buyers from earlier POS / TikTok / Shopee sales (what kasir may see in Pelanggan), for suggestions.
+    prisma.marketplaceOrder.findMany({
+      where: { customerPhone: { not: null } },
+      select: { customerName: true, customerPhone: true },
+      orderBy: { createdAt: "desc" },
+      take: 2000,
+    }),
+    getAccountDefaults(),
+  ]);
+  // Static QRIS of the account set for QRIS payments; the POS fills in the amount.
+  const qrisAccount = defaults.qris
+    ? await prisma.account.findFirst({ where: { id: defaults.qris, isActive: true }, select: { name: true, qrisPayload: true } })
+    : null;
+  const qrisCheck = qrisAccount?.qrisPayload ? parseQris(qrisAccount.qrisPayload) : null;
+  const qris = qrisCheck?.ok ? { payload: qrisAccount!.qrisPayload!, merchant: qrisCheck.info.merchant || qrisAccount!.name } : null;
+  // One per phone number (0812… / +62812… are the same buyer), latest name wins.
+  const customers = new Map<string, { name: string; phone: string; orders: number }>();
+  for (const o of pastOrders) {
+    const key = o.customerPhone!.replace(/\D/g, "").replace(/^0/, "62");
+    if (!key) continue;
+    const c = customers.get(key);
+    if (c) c.orders++;
+    else customers.set(key, { name: o.customerName ?? "", phone: o.customerPhone!, orders: 1 });
+  }
   // Only products marked "Tampilkan di Kasir"; website-only products stay out. Products
   // hidden from the website can still be sold at the shop.
   const list = products
@@ -28,7 +56,7 @@ export default async function PosPage() {
           </Link>
         </div>
       </div>
-      <PosScreen products={list} />
+      <PosScreen products={list} customers={[...customers.values()]} qris={qris} />
     </div>
   );
 }

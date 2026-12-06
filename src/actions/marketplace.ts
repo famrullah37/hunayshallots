@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { accountForPayment } from "@/lib/accounts-server";
 import { requirePermission } from "@/actions/auth";
 import { MARKETPLACE_STATUSES, PAYMENT_METHODS } from "@/lib/status";
 import { applyStock, type StockChannel } from "@/lib/stock";
@@ -10,7 +11,11 @@ import { formatIDR } from "@/lib/currency";
 
 export type MarketplaceItem = { productId: string; name: string; quantity: number; price: number };
 
-const CHANNELS = ["tiktok", "shopee", "pos"];
+const CHANNELS = ["tiktok", "shopee", "instagram", "pos"];
+// Sold directly (shop counter or Instagram DM): no marketplace order number, no platform fee,
+// and the payment method (tunai / transfer / QRIS) is recorded.
+const DIRECT = ["pos", "instagram"];
+const AUTO_PREFIX: Record<string, string> = { pos: "POS", instagram: "IG" };
 const MAX_ITEMS = 50;
 
 function toInt(value: FormDataEntryValue | number | null | undefined, max = 1_000_000_000) {
@@ -55,11 +60,11 @@ export async function createMarketplaceOrder(formData: FormData) {
   const externalId =
     String(formData.get("externalId") ?? "").trim().slice(0, 80) ||
     // Random suffix: two cashiers saving in the same second must not collide with the duplicate check.
-    (channel === "pos" ? `POS-${posStamp()}-${Math.random().toString(36).slice(2, 5).toUpperCase()}` : "");
+    (AUTO_PREFIX[channel] ? `${AUTO_PREFIX[channel]}-${posStamp()}-${Math.random().toString(36).slice(2, 5).toUpperCase()}` : "");
   if (!CHANNELS.includes(channel) || !externalId) throw new Error("Kanal dan nomor pesanan wajib diisi");
   const payment = String(formData.get("paymentMethod") ?? "");
   const paymentMethod =
-    channel === "pos" && PAYMENT_METHODS.some((m) => m.value === payment) ? payment : null;
+    DIRECT.includes(channel) && PAYMENT_METHODS.some((m) => m.value === payment) ? payment : null;
   if (!MARKETPLACE_STATUSES.some((s) => s.value === status)) throw new Error("Status tidak valid");
 
   const productIds = formData.getAll("productId").map(String).slice(0, MAX_ITEMS);
@@ -83,7 +88,7 @@ export async function createMarketplaceOrder(formData: FormData) {
 
   const total = items.reduce((sum, i) => sum + i.price * i.quantity, 0);
   // What TikTok Shop / Shopee keep; never more than the order itself.
-  const platformFee = channel === "pos" ? 0 : Math.min(toInt(formData.get("platformFee")), total);
+  const platformFee = DIRECT.includes(channel) ? 0 : Math.min(toInt(formData.get("platformFee")), total);
 
   // The same marketplace order entered twice (or a double-clicked Save) would deduct stock twice.
   const duplicate = await prisma.marketplaceOrder.findFirst({ where: { channel, externalId } });
@@ -109,7 +114,9 @@ export async function createMarketplaceOrder(formData: FormData) {
     await applyStock(tx, channel as StockChannel, order.id, items, status);
     // POS sales are paid on the spot
     if (channel === "pos" && status !== "batal") {
-      await tx.orderPayment.create({ data: { channel, orderRef: order.id, paidBy: user.name } });
+      await tx.orderPayment.create({
+        data: { channel, orderRef: order.id, paidBy: user.name, accountId: await accountForPayment(tx, channel, paymentMethod) },
+      });
     }
   });
   revalidatePath("/admin/orders");
@@ -180,7 +187,9 @@ export async function createPosSale(
       },
     });
     await applyStock(tx, "pos", order.id, items, status);
-    await tx.orderPayment.create({ data: { channel: "pos", orderRef: order.id, paidBy: user.name } });
+    await tx.orderPayment.create({
+      data: { channel: "pos", orderRef: order.id, paidBy: user.name, accountId: await accountForPayment(tx, "pos", paymentMethod) },
+    });
     return order;
   });
   revalidatePath("/admin/orders");
@@ -217,7 +226,7 @@ export async function updateMarketplaceCustomer(id: string, formData: FormData) 
     data: {
       customerName: String(formData.get("customerName") ?? "").trim().slice(0, 120) || null,
       customerPhone: String(formData.get("customerPhone") ?? "").trim().slice(0, 30) || null,
-      ...(order.channel !== "pos" && formData.has("platformFee")
+      ...(!DIRECT.includes(order.channel) && formData.has("platformFee")
         ? { platformFee: Math.min(toInt(formData.get("platformFee")), order.total) }
         : {}),
     },

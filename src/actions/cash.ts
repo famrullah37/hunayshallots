@@ -9,6 +9,8 @@ import { formatIDR } from "@/lib/currency";
 import { addDays, isDate, startOf, toWibDate } from "@/lib/period";
 import { paymentKey, toSales } from "@/lib/sales";
 import { PAYMENT_METHODS } from "@/lib/status";
+import { routeFor } from "@/lib/accounts";
+import { getAccountDefaults } from "@/lib/accounts-server";
 import { MAX_QTY, moveMaterial, parseQty, reverseMovements, unitLabel } from "@/lib/materials";
 
 export type CashRow = {
@@ -20,6 +22,10 @@ export type CashRow = {
   amount: number;
   /** Hand-entered rows can be deleted; order rows follow the Lunas mark. */
   entryId?: string;
+  /** Account the money is in; null = no account set for it yet. */
+  accountId: string | null;
+  /** Rows from a transfer between accounts (only in a per-account view). */
+  transferId?: string;
 };
 
 const CHANNEL_SHORT: Record<string, string> = {
@@ -27,6 +33,7 @@ const CHANNEL_SHORT: Record<string, string> = {
   bawanghunay: "bawanghunay.com",
   tiktok: "TikTok Shop",
   shopee: "Shopee",
+  instagram: "Instagram",
   pos: "Penjualan langsung",
 };
 const methodLabel = (m?: string | null) => PAYMENT_METHODS.find((p) => p.value === m)?.label ?? m ?? "";
@@ -38,16 +45,18 @@ const methodLabel = (m?: string | null) => PAYMENT_METHODS.find((p) => p.value =
  */
 export async function getCashRows(end: Date): Promise<{ rows: CashRow[]; localOk: boolean }> {
   await requireAdmin();
-  const [entries, payments] = await Promise.all([
+  const [entries, payments, defaults] = await Promise.all([
     prisma.cashEntry.findMany({ where: { date: { lt: end } } }),
     prisma.orderPayment.findMany({ where: { paidAt: { lt: end } } }),
+    getAccountDefaults(),
   ]);
+  const paymentAccount = new Map(payments.map((p) => [paymentKey(p.channel, p.orderRef), p.accountId]));
 
   const refs = (channels: string[]) => payments.filter((p) => channels.includes(p.channel)).map((p) => p.orderRef);
   const localRefs = refs(["bawanghunay"]);
   const [exportOrders, manualOrders, products, localOrders] = await Promise.all([
     prisma.order.findMany({ where: { id: { in: refs(["hunayshallots"]) } } }),
-    prisma.marketplaceOrder.findMany({ where: { id: { in: refs(["tiktok", "shopee", "pos"]) } } }),
+    prisma.marketplaceOrder.findMany({ where: { id: { in: refs(["tiktok", "shopee", "instagram", "pos"]) } } }),
     prisma.product.findMany({ select: { id: true, slug: true, nameId: true } }),
     localRefs.length ? fetchLocalOrders() : Promise.resolve([]),
   ]);
@@ -91,6 +100,8 @@ export async function getCashRows(end: Date): Promise<{ rows: CashRow[]; localOk
         category: SALES_CATEGORY,
         description: `${CHANNEL_SHORT[s.channel] ?? s.channel} · ${d?.label ?? s.orderRef}${method ? ` · ${method}` : ""}`,
         amount: d?.amount ?? s.value,
+        // Older payments have no account stored: use the current default for their route.
+        accountId: paymentAccount.get(key) ?? defaults[routeFor(s.channel, d?.method)] ?? null,
       };
     });
 
@@ -102,12 +113,19 @@ export async function getCashRows(end: Date): Promise<{ rows: CashRow[]; localOk
     description: [unitLabel(e), e.note, e.createdBy && `oleh ${e.createdBy}`].filter(Boolean).join(" · "),
     amount: e.amount,
     entryId: e.id,
+    accountId: e.accountId ?? defaults.manual ?? null,
   }));
 
   return {
     rows: [...orderRows, ...entryRows].sort((a, b) => a.date.getTime() - b.date.getTime()),
     localOk: localOrders !== null,
   };
+}
+
+/** Transfers between accounts dated before `end`. */
+export async function getTransfers(end: Date) {
+  await requireAdmin();
+  return prisma.accountTransfer.findMany({ where: { date: { lt: end } }, orderBy: [{ date: "asc" }, { createdAt: "asc" }] });
 }
 
 /** Hand-entered entries dated in [start, end), for the financial report. */
@@ -178,6 +196,12 @@ export async function addCashEntry(_prev: CashEntryState, formData: FormData): P
   }
 
   const note = String(formData.get("note") ?? "").trim().slice(0, 300) || null;
+  // Paid from / into which account; empty = the default for hand entries.
+  const accountIdRaw = String(formData.get("accountId") ?? "");
+  const accountId = accountIdRaw
+    ? (await prisma.account.findFirst({ where: { id: accountIdRaw, isActive: true }, select: { id: true } }))?.id
+    : ((await getAccountDefaults()).manual ?? null);
+  if (accountId === undefined) return { ok: false, message: "Akun tidak ditemukan." };
   await prisma.$transaction(async (tx) => {
     const entry = await tx.cashEntry.create({
       data: {
@@ -192,6 +216,7 @@ export async function addCashEntry(_prev: CashEntryState, formData: FormData): P
         unit,
         unitPrice,
         materialId: material?.id ?? null,
+        accountId,
       },
     });
     if (material && quantity)

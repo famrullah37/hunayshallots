@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { getAccountDefaults } from "@/lib/accounts-server";
 import { requireAdmin, requirePermission } from "@/actions/auth";
 import { formatIDR } from "@/lib/currency";
 import { addDays, isDate, startOf, toWibDate } from "@/lib/period";
@@ -89,6 +90,8 @@ export async function closeCashDay(_prev: CloseState, formData: FormData): Promi
               note: `Tutup kasir ${date}${note ? ` · ${note}` : ""}`,
               createdBy: user.name,
               createdById: user.id,
+              // The drawer difference belongs to the cash account.
+              accountId: (await getAccountDefaults(tx)).tunai ?? null,
             },
           })
         : null;

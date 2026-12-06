@@ -9,15 +9,17 @@ export const metadata = { title: "Pelanggan | Hunay Admin" };
 // Customer list built from orders: nothing is entered by hand. One row per phone number,
 // so orders without a number (often TikTok/Shopee, which hide it) are not listed.
 
-type Group = "tiktok" | "online" | "offline";
+type Group = "tiktok" | "instagram" | "online" | "offline";
 const GROUPS: { value: Group; label: string; className: string }[] = [
   { value: "tiktok", label: "🎵 TikTok", className: "bg-gray-900 text-white" },
+  { value: "instagram", label: "📸 Instagram", className: "bg-pink-50 text-pink-700" },
   { value: "online", label: "🌐 Online", className: "bg-blue-50 text-blue-700" },
   { value: "offline", label: "🏪 Offline", className: "bg-emerald-50 text-emerald-700" },
 ];
 const GROUP_OF: Record<string, Group> = {
   tiktok: "tiktok",
   shopee: "online",
+  instagram: "instagram",
   hunayshallots: "online",
   bawanghunay: "online",
   pos: "offline",

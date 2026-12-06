@@ -27,10 +27,15 @@ export default function CashEntryForm({
   isAdmin,
   today,
   materials = [],
+  accounts = [],
+  defaultAccountId,
 }: {
   isAdmin: boolean;
   today: string;
   materials?: StockOption[];
+  /** Kas / bank accounts to pick from (none = the book is not split by account yet). */
+  accounts?: { id: string; name: string }[];
+  defaultAccountId?: string;
 }) {
   // `saved` counts successful saves; used as the fields' key so the form clears after each one.
   const [state, action] = useActionState<FormState, FormData>(async (prev, formData) => {
@@ -53,7 +58,15 @@ export default function CashEntryForm({
           {state.message}
         </p>
       )}
-      <EntryFields key={formKey} action={action} isAdmin={isAdmin} today={today} materials={materials} />
+      <EntryFields
+        key={formKey}
+        action={action}
+        isAdmin={isAdmin}
+        today={today}
+        materials={materials}
+        accounts={accounts}
+        defaultAccountId={defaultAccountId}
+      />
     </div>
   );
 }
@@ -63,11 +76,15 @@ function EntryFields({
   isAdmin,
   today,
   materials,
+  accounts,
+  defaultAccountId,
 }: {
   action: (formData: FormData) => void;
   isAdmin: boolean;
   today: string;
   materials: StockOption[];
+  accounts: { id: string; name: string }[];
+  defaultAccountId?: string;
 }) {
   const [type, setType] = useState<CashType | "">("");
   const [category, setCategory] = useState("");
@@ -291,7 +308,28 @@ function EntryFields({
             </div>
           </Step>
 
-          <Step n={5} title="Keterangan (opsional)">
+          {accounts.length > 0 && (
+            <Step n={5} title={type === "out" ? "Dibayar pakai uang dari mana?" : "Uangnya masuk ke mana?"}>
+              <div className="flex flex-wrap gap-2">
+                {accounts.map((a) => (
+                  <label key={a.id} className="cursor-pointer">
+                    <input
+                      type="radio"
+                      name="accountId"
+                      value={a.id}
+                      defaultChecked={a.id === (defaultAccountId && accounts.some((x) => x.id === defaultAccountId) ? defaultAccountId : accounts[0].id)}
+                      className="peer sr-only"
+                    />
+                    <span className="block rounded-full px-3 py-1.5 text-sm border border-gray-300 text-gray-700 peer-checked:bg-green-700 peer-checked:text-white peer-checked:border-green-700 peer-focus-visible:ring-2 peer-focus-visible:ring-green-500">
+                      {a.name}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </Step>
+          )}
+
+          <Step n={accounts.length > 0 ? 6 : 5} title="Keterangan (opsional)">
             <input
               type="text"
               name="note"
