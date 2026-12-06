@@ -1,5 +1,7 @@
 "use server";
 
+import { markPaidWhenDone } from "@/lib/payments-server";
+import { logActivity } from "@/lib/activity";
 import { headers } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import { redis } from "@/lib/redis";
@@ -108,6 +110,9 @@ export async function updateOrderStatus(id: string, status: string) {
     const items = (order.items as OrderItemInput[]).map((i) => ({ productId: i.id, quantity: i.quantity }));
     await applyStock(tx, "hunayshallots", id, items, status);
   });
+  await logActivity("pesanan", "ubah status", `hunayshallots ${id} → ${status}`, id, user);
+  await markPaidWhenDone("hunayshallots", id, status, null, user);
+  revalidatePath("/admin/cash");
   revalidatePath("/admin/orders");
   revalidatePath("/admin/stock");
   revalidatePath("/admin");
@@ -122,6 +127,9 @@ export async function updateLocalOrderStatus(id: string, status: string) {
 
   const order = (await fetchLocalOrders())?.find((o) => o.id === id);
   if (order) await syncStock("bawanghunay", id, await resolveLocalItems(order.items ?? []), status);
+  await logActivity("pesanan", "ubah status", `bawanghunay ${id} → ${status}`, id, user);
+  await markPaidWhenDone("bawanghunay", id, status, order?.paymentMethod ?? null, user);
+  revalidatePath("/admin/cash");
   revalidatePath("/admin/orders");
   revalidatePath("/admin/stock");
   revalidatePath("/admin");

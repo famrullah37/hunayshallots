@@ -33,6 +33,15 @@ export default async function AdminStockPage({ searchParams }: { searchParams: P
     <div>
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <h1 className="text-2xl font-bold text-gray-900">Stok</h1>
+        <span className="flex flex-wrap gap-2">
+        {user.role === "admin" && (
+          <Link
+            href={active === "produk" ? "/admin/stock/awal" : `/admin/stock/awal?jenis=${active}`}
+            className="px-4 py-2 rounded-lg border border-gray-300 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+          >
+            Stok Awal
+          </Link>
+        )}
         {can(user.role, "editStock") && (
           <Link
             href={active === "produk" ? "/admin/stock/opname" : `/admin/stock/opname?jenis=${active}`}
@@ -41,6 +50,7 @@ export default async function AdminStockPage({ searchParams }: { searchParams: P
             📋 Stock Opname
           </Link>
         )}
+        </span>
       </div>
       <nav className="flex flex-wrap gap-1 border-b border-gray-200 mb-4" aria-label="Jenis stok">
         {TABS.map((t) => (

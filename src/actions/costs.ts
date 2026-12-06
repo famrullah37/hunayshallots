@@ -1,5 +1,6 @@
 "use server";
 
+import { logActivity } from "@/lib/activity";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, requirePermission } from "@/actions/auth";
@@ -15,11 +16,19 @@ export async function getProductCosts(): Promise<Map<string, number>> {
 export async function saveProductCost(productId: string, value: FormDataEntryValue | null) {
   await requireAdmin();
   const n = Math.round(Number(String(value ?? "").trim() || NaN));
+  const before = (await prisma.productCost.findUnique({ where: { productId } }))?.costPrice ?? null;
+  let after: number | null = null;
   if (!Number.isFinite(n) || n < 0) {
     await prisma.productCost.deleteMany({ where: { productId } });
   } else {
     const costPrice = Math.min(n, 1_000_000_000);
+    after = costPrice;
     await prisma.productCost.upsert({ where: { productId }, update: { costPrice }, create: { productId, costPrice } });
+  }
+  if (before !== after) {
+    const name = (await prisma.product.findUnique({ where: { id: productId }, select: { nameId: true } }))?.nameId ?? productId;
+    const rp = (v: number | null) => (v === null ? "kosong" : `Rp ${v.toLocaleString("id-ID")}`);
+    await logActivity("produk", "ubah HPP", `${name}: ${rp(before)} → ${rp(after)}`, productId);
   }
   revalidatePath("/admin/finance");
   revalidatePath("/admin/reports");

@@ -1,5 +1,7 @@
 "use server";
 
+import { markPaidWhenDone } from "@/lib/payments-server";
+import { logActivity } from "@/lib/activity";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
@@ -112,8 +114,8 @@ export async function createMarketplaceOrder(formData: FormData) {
       },
     });
     await applyStock(tx, channel as StockChannel, order.id, items, status);
-    // POS sales are paid on the spot
-    if (channel === "pos" && status !== "batal") {
+    // POS sales are paid on the spot; other orders recorded as Selesai are done and paid too.
+    if ((channel === "pos" && status !== "batal") || (channel !== "pos" && status === "selesai")) {
       await tx.orderPayment.create({
         data: { channel, orderRef: order.id, paidBy: user.name, accountId: await accountForPayment(tx, channel, paymentMethod) },
       });
@@ -122,6 +124,7 @@ export async function createMarketplaceOrder(formData: FormData) {
   revalidatePath("/admin/orders");
   revalidatePath("/admin/reports");
   revalidatePath("/admin/stock");
+  await logActivity("pesanan", "catat pesanan", `${channel} ${externalId} · ${formatIDR(total)} · ${items.map((i) => `${i.quantity}× ${i.name}`).join(", ")}`, null, user);
   redirect("/admin/orders");
 }
 
@@ -198,6 +201,7 @@ export async function createPosSale(
   revalidatePath("/admin/cash");
   revalidatePath("/admin/customers");
   revalidatePath("/admin/pos");
+  await logActivity("pos", "penjualan", `${receiptNo} · ${formatIDR(total)} ${paymentMethod} · ${items.map((i) => `${i.quantity}× ${i.name}`).join(", ")}`, order.id, user);
 
   return {
     ok: true,
@@ -236,18 +240,24 @@ export async function updateMarketplaceCustomer(id: string, formData: FormData) 
   revalidatePath("/admin/reports");
   revalidatePath("/admin/finance");
   revalidatePath("/admin/cash");
+  await logActivity("pesanan", "ubah pembeli", `${order.channel} ${id}: ${String(formData.get("customerName") ?? "").trim() || "-"}`, id);
 }
 
 export async function updateMarketplaceOrderStatus(id: string, status: string) {
   const user = await requirePermission("changeOrderStatus");
   if (!MARKETPLACE_STATUSES.some((s) => s.value === status)) return;
-  await prisma.$transaction(async (tx) => {
+  const order = await prisma.$transaction(async (tx) => {
     const order = await tx.marketplaceOrder.update({
       where: { id },
       data: { status, handledBy: status === "baru" ? null : user.name },
     });
     await applyStock(tx, order.channel as StockChannel, id, order.items as MarketplaceItem[], status);
+    return order;
   });
+  await logActivity("pesanan", "ubah status", `${order.channel} ${order.externalId} → ${status}`, id, user);
+  await markPaidWhenDone(order.channel, id, status, order.paymentMethod, user);
+  revalidatePath("/admin/cash");
+  revalidatePath("/admin/finance");
   revalidatePath("/admin/orders");
   revalidatePath("/admin/reports");
   revalidatePath("/admin/stock");

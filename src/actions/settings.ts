@@ -1,5 +1,6 @@
 "use server";
 
+import { logActivity } from "@/lib/activity";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/actions/auth";
@@ -27,5 +28,6 @@ export async function updateUsdRate(formData: FormData) {
     update: { value: String(rate) },
     create: { key: "usd_rate", value: String(rate) },
   });
+  await logActivity("sistem", "ubah", `Kurs USD → Rp ${rate.toLocaleString("id-ID")}`);
   revalidatePath("/admin/settings");
 }

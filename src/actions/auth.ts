@@ -1,5 +1,6 @@
 "use server";
 
+import { logActivity } from "@/lib/activity";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { redis } from "@/lib/redis";
@@ -66,21 +67,25 @@ export async function loginAction(formData: FormData) {
 
   let sessionValue: string | null = null;
   let role: Role = "admin";
+  let who: { id: string | null; name: string; role: string } | null = null;
 
   // Evaluate both so the response time doesn't reveal which one was wrong.
   const ownerUser = safeEqual(username, process.env.ADMIN_USERNAME);
   const ownerPass = safeEqual(password, process.env.ADMIN_PASSWORD);
   if (ownerUser && ownerPass) {
     sessionValue = OWNER_SESSION;
+    who = { id: null, name: process.env.ADMIN_USERNAME || "Admin", role: "admin" };
   } else {
     const user = await prisma.adminUser.findUnique({ where: { username } }).catch(() => null);
     if (user?.isActive && (await verifyPassword(password, user.passwordHash))) {
       sessionValue = `user:${user.id}`;
       role = isRole(user.role) ? user.role : "produksi";
+      who = { id: user.id, name: user.name, role };
     }
   }
 
   if (!sessionValue) {
+    await logActivity("tim", "login gagal", `username "${username.slice(0, 40)}" dari IP ${ip}`, null, { id: null, name: username.slice(0, 40) || "—", role: "—" });
     redirect("/admin/login?error=1");
   }
 
@@ -103,6 +108,7 @@ export async function loginAction(formData: FormData) {
     path: "/",
   });
 
+  await logActivity("tim", "login", `dari IP ${ip}`, null, who);
   redirect(homeFor(role));
 }
 
@@ -111,6 +117,8 @@ export async function logoutAction() {
   const token = cookieStore.get(COOKIE_NAME)?.value;
 
   if (token) {
+    const user = await getCurrentUser();
+    if (user) await logActivity("tim", "logout", "", null, user);
     await redis.del(getSessionKey(token));
   }
 

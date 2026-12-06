@@ -27,7 +27,7 @@ export default async function BalanceSheetPage() {
   const today = toWibDate(new Date());
   const end = startOf(addDays(today, 1));
 
-  const [{ rows, localOk }, transfers, accounts, { sales }, costs, products, materials, priced, frying, sums] = await Promise.all([
+  const [{ rows, localOk }, transfers, accounts, { sales }, costs, products, materials, priced, frying, sums, openings] = await Promise.all([
     getCashRows(end),
     getTransfers(end),
     getAccounts(),
@@ -42,6 +42,7 @@ export default async function BalanceSheetPage() {
     }),
     getFryingBatches(50),
     prisma.cashEntry.groupBy({ by: ["category", "type"], where: { date: { lt: end } }, _sum: { amount: true } }),
+    prisma.stockOpening.aggregate({ _sum: { totalValue: true } }),
   ]);
 
   // --- Cash & bank: every cash row plus transfers between accounts.
@@ -99,10 +100,12 @@ export default async function BalanceSheetPage() {
   const equipment = total(EQUIPMENT, "out");
   const loans = Math.max(total(LOAN_IN, "in") - total(LOAN_OUT, "out"), 0);
   const capital = total(CAPITAL, "in");
+  // Stock that was there before the app (Stok Awal) is capital brought in as goods.
+  const openingStock = openings._sum.totalValue ?? 0;
   const drawings = total(DRAWINGS, "out");
 
   const assets = cash + receivables + stock + equipment;
-  const retained = assets - loans - (capital - drawings);
+  const retained = assets - loans - (capital + openingStock - drawings);
 
   return (
     <div>
@@ -119,7 +122,7 @@ export default async function BalanceSheetPage() {
           </li>
           <li>Peralatan = total pembelian &quot;{EQUIPMENT}&quot; (harga beli, belum disusutkan).</li>
           <li>Utang pinjaman = &quot;{LOAN_IN}&quot; − &quot;{LOAN_OUT}&quot; (cicilan yang termasuk bunga membuat angka ini sedikit lebih kecil).</li>
-          <li>Modal = &quot;{CAPITAL}&quot; − prive. Laba ditahan = sisanya, supaya aset = kewajiban + modal.</li>
+          <li>Modal = &quot;{CAPITAL}&quot; + nilai Stok Awal − prive. Laba ditahan = sisanya, supaya aset = kewajiban + modal.</li>
         </ul>
       </details>
 
@@ -144,9 +147,10 @@ export default async function BalanceSheetPage() {
           <Group label="Persediaan" value={stock} items={stockItems} />
           <Group label="Peralatan & mesin" value={equipment} />
         </Side>
-        <Side title="Kewajiban & modal (asal dananya)" total={loans + capital - drawings + retained} totalLabel="Total kewajiban & modal">
+        <Side title="Kewajiban & modal (asal dananya)" total={loans + capital + openingStock - drawings + retained} totalLabel="Total kewajiban & modal">
           <Group label="Utang pinjaman" value={loans} />
           <Group label="Modal disetor" value={capital} />
+          {openingStock > 0 && <Group label="Modal awal (persediaan)" value={openingStock} href="/admin/stock/awal" hint="nilai stok awal saat mulai memakai aplikasi" />}
           <Group label="Prive (diambil pemilik)" value={-drawings} />
           <Group label={retained < 0 ? "Rugi ditahan" : "Laba ditahan"} value={retained} hint="laba yang terkumpul sejak mulai mencatat" />
         </Side>

@@ -1,5 +1,6 @@
 "use server";
 
+import { logActivity } from "@/lib/activity";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, requirePermission } from "@/actions/auth";
@@ -53,6 +54,7 @@ export async function saveAccount(_prev: FormResult, formData: FormData): Promis
   if (id) await prisma.account.updateMany({ where: { id }, data });
   else await prisma.account.create({ data });
   refresh();
+  await logActivity("akun", id ? "ubah" : "tambah", `Akun ${name} (${type})`, id || null);
   return { ok: true, message: id ? `Tersimpan: ${name}` : `Akun ditambahkan: ${name}` };
 }
 
@@ -60,6 +62,7 @@ export async function setAccountActive(id: string, isActive: boolean) {
   await requireAdmin();
   await prisma.account.updateMany({ where: { id }, data: { isActive } });
   refresh();
+  await logActivity("akun", isActive ? "aktifkan" : "nonaktifkan", `Akun ${(await prisma.account.findUnique({ where: { id }, select: { name: true } }))?.name ?? id}`, id);
 }
 
 /** Which account each payment route lands in. Empty = not set. */
@@ -76,6 +79,7 @@ export async function saveDefaults(_prev: FormResult, formData: FormData): Promi
     }),
   );
   refresh();
+  await logActivity("akun", "ubah", "Akun tujuan per jalur pembayaran");
   return { ok: true, message: "Pengaturan akun tersimpan." };
 }
 
@@ -101,11 +105,14 @@ export async function addTransfer(_prev: FormResult, formData: FormData): Promis
     },
   });
   refresh();
+  await logActivity("kas", "pindah dana", `${formatIDR(amount)} antar akun, tanggal ${date}`, null, user);
   return { ok: true, message: `Pindah dana ${formatIDR(amount)} tersimpan.` };
 }
 
 export async function deleteTransfer(id: string) {
   await requireAdmin();
+  const t = await prisma.accountTransfer.findUnique({ where: { id } });
   await prisma.accountTransfer.deleteMany({ where: { id } });
   refresh();
+  if (t) await logActivity("kas", "hapus pindah dana", `${formatIDR(t.amount)} tanggal ${toWibDate(t.date)}`, id);
 }

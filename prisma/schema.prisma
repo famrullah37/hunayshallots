@@ -275,7 +275,9 @@ model MaterialMovement {
   id         String   @id @default(cuid())
   materialId String   @map("material_id")
   quantity   Float // + in, - out, in the material's unit
-  reason     String // "beli" | "masuk" | "pakai" | "opname" | "goreng" | "kemas"
+  reason     String // "beli" | "masuk" | "pakai" | "opname" | "goreng" | "kemas" | "awal"
+  // Value per unit for stock-in without a purchase (stok awal); FIFO uses it as the batch price.
+  unitCost   Float?   @map("unit_cost")
   refType    String?  @map("ref_type")
   refId      String?  @map("ref_id")
   note       String?
@@ -391,4 +393,39 @@ model StockOpname {
 
   @@index([date])
   @@map("stock_opnames")
+}
+
+// Activity log (audit trail): who did what and when, for every change in the admin.
+// Written by logActivity() in src/lib/activity.ts; read in /admin/log (admin only).
+model ActivityLog {
+  id       String   @id @default(cuid())
+  at       DateTime @default(now())
+  userId   String?  @map("user_id") // null = owner account from env
+  userName String   @map("user_name")
+  role     String
+  module   String // kas | stok | produksi | opname | pesanan | pos | produk | akun | vendor | tim | sistem
+  action   String // short verb, e.g. "catat", "hapus", "selesai"
+  detail   String
+  refId    String?  @map("ref_id")
+
+  @@index([at])
+  @@index([module, at])
+  @@map("activity_logs")
+}
+
+// Opening stock (stok awal): stock that was already there when the business started using the
+// app. Adds stock with a value per unit but no cash out; the value counts as owner's capital
+// ("Modal awal (persediaan)") in the Neraca. Materials: MaterialMovement refType "awal".
+model StockOpening {
+  id         String   @id @default(cuid())
+  scope      String // "produk" | "bahan_baku" | "hasil_produksi" | "kemasan"
+  date       DateTime // start of the day in WIB
+  note       String?
+  // [{ id, name, unit, quantity, unitCost }]
+  items      Json
+  totalValue Int      @default(0) @map("total_value")
+  createdBy  String?  @map("created_by")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@map("stock_openings")
 }

@@ -24,6 +24,7 @@ export const MOVEMENT_REASONS: Record<string, string> = {
   masuk: "Masuk",
   pakai: "Dipakai / keluar",
   opname: "Hitung fisik",
+  awal: "Stok awal",
   goreng: "Produksi goreng",
   kemas: "Dikemas (PO)",
 };
@@ -56,6 +57,8 @@ export type Movement = {
   refId?: string;
   note?: string | null;
   createdBy?: string | null;
+  /** Value per unit when the stock-in has no purchase behind it (stok awal). */
+  unitCost?: number | null;
 };
 
 /** Record the movement and change the stock, inside the caller's transaction. */
@@ -72,6 +75,7 @@ export async function moveMaterial(tx: Tx, m: Movement) {
       refId: m.refId ?? null,
       note: m.note ?? null,
       createdBy: m.createdBy ?? null,
+      unitCost: m.unitCost ?? null,
     },
   });
   await tx.material.updateMany({ where: { id: m.materialId }, data: { stock: { increment: quantity } } });

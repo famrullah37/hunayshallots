@@ -3,6 +3,7 @@ import Image from "next/image";
 import { getCurrentUser, logoutAction } from "@/actions/auth";
 import { can, homeFor, roleLabel, type Role } from "@/lib/roles";
 import AdminNav from "@/components/admin/AdminNav";
+import { prisma } from "@/lib/prisma";
 
 type Nav = { href: string; label: string; roles: Role[]; more?: true; match?: string[] };
 
@@ -21,6 +22,7 @@ const NAV: Nav[] = [
   { href: "/admin/blog", label: "Blog", roles: ["admin"], more: true },
   { href: "/admin/videos", label: "Video", roles: ["admin"], more: true },
   { href: "/admin/users", label: "Tim", roles: ["admin"], more: true },
+  { href: "/admin/log", label: "Log Aktivitas", roles: ["admin"], more: true },
   { href: "/admin/settings", label: "Pengaturan", roles: ["admin"], more: true },
   { href: "/", label: "Lihat Website ↗", roles: ["admin", "produksi", "kasir", "gudang"], more: true },
 ];
@@ -31,6 +33,10 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   // Login page (no session): no admin nav.
   if (!user) return <div className="min-h-screen bg-gray-50">{children}</div>;
   const items = NAV.filter((n) => n.roles.includes(user.role));
+  // POs waiting to be started: badge on Produksi, and a browser notification for the team.
+  const newPos = can(user.role, "viewProduction")
+    ? await prisma.productionOrder.count({ where: { status: "baru" } }).catch(() => 0)
+    : null;
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -44,6 +50,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             main={items.filter((n) => !n.more).map(({ href, label, match }) => ({ href, label, match }))}
             more={items.filter((n) => n.more).map(({ href, label, match }) => ({ href, label, match }))}
             recordHref={can(user.role, "recordManualOrders") ? "/admin/pos" : undefined}
+            newPos={newPos}
+            notifyPos={can(user.role, "workProduction")}
           />
         </div>
         <div className="flex items-center gap-4 text-sm">

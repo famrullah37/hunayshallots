@@ -1,5 +1,6 @@
 "use server";
 
+import { logActivity } from "@/lib/activity";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
@@ -105,6 +106,13 @@ export async function saveOpname(scope: string, _prev: FormResult, formData: For
   refresh();
 
   const off = items.filter((i) => i.diff !== 0);
+  await logActivity(
+    "opname",
+    "simpan opname",
+    `${scopeLabel(scope)}: ${items.length} dihitung, ${off.length} selisih${off.length ? ` (${off.slice(0, 8).map((i) => `${i.name} ${i.diff > 0 ? "+" : ""}${i.diff}`).join(", ")})` : ""}`,
+    id,
+    user,
+  );
   return {
     ok: true,
     message: `Stock opname ${scopeLabel(scope)} tersimpan: ${items.length} barang dihitung, ${
@@ -128,9 +136,9 @@ export async function getOpnames(take = 20) {
 /** Undo a stock take: stock goes back by the differences it made. */
 export async function deleteOpname(id: string) {
   await requireAdmin();
-  await prisma.$transaction(async (tx) => {
+  const undone = await prisma.$transaction(async (tx) => {
     const op = await tx.stockOpname.findUnique({ where: { id } });
-    if (!op) return;
+    if (!op) return null;
     if (op.scope === "produk") {
       for (const i of op.items as OpnameItem[])
         if (i.diff) await tx.product.updateMany({ where: { id: i.id }, data: { stock: { decrement: i.diff } } });
@@ -138,8 +146,10 @@ export async function deleteOpname(id: string) {
       await reverseMovements(tx, "opname", id);
     }
     await tx.stockOpname.delete({ where: { id } });
+    return op;
   });
   refresh();
+  if (undone) await logActivity("opname", "batal opname", `${scopeLabel(undone.scope)} tanggal ${toWibDate(undone.date)} (stok dikembalikan)`, id);
 }
 
 /** Sum of stock take differences dated in [start, end), for Laba Rugi (negative = loss). */

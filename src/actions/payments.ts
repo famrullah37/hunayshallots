@@ -1,5 +1,6 @@
 "use server";
 
+import { logActivity } from "@/lib/activity";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/actions/auth";
@@ -33,6 +34,7 @@ export async function setPaid(channel: string, orderRef: string, paid: boolean) 
   } else {
     await prisma.orderPayment.deleteMany({ where: { channel, orderRef } });
   }
+  await logActivity("pesanan", paid ? "tandai lunas" : "batal lunas", `${channel} ${orderRef}`, orderRef, user);
   revalidatePath("/admin/orders");
   revalidatePath("/admin/reports");
   revalidatePath("/admin/cash");

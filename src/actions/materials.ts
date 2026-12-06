@@ -1,5 +1,6 @@
 "use server";
 
+import { logActivity } from "@/lib/activity";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, requirePermission } from "@/actions/auth";
@@ -67,7 +68,13 @@ export async function getFifoBatches(materials: { id: string; stock: number }[])
       const remaining = roundQty(Math.min(mv.quantity, left));
       left = roundQty(left - remaining);
       const p = mv.refType === "cash" && mv.refId ? purchases.get(mv.refId) : undefined;
-      batches.push({ date: mv.date, quantity: mv.quantity, remaining, vendor: p?.vendor ?? null, unitPrice: p?.unitPrice ?? null });
+      batches.push({
+        date: mv.date,
+        quantity: mv.quantity,
+        remaining,
+        vendor: p?.vendor ?? (mv.refType === "awal" ? "stok awal" : null),
+        unitPrice: p?.unitPrice ?? (mv.unitCost != null ? Math.round(mv.unitCost) : null),
+      });
     }
     result.set(m.id, batches.reverse());
   }
@@ -96,6 +103,7 @@ export async function saveMaterial(_prev: FormResult, formData: FormData): Promi
     await prisma.material.create({ data: { name, kind, unit, minStock } });
   }
   refresh();
+  await logActivity("stok", id ? "ubah bahan" : "tambah bahan", `${name} (${kind}, ${unit})`, id || null);
   return { ok: true, message: id ? `Tersimpan: ${name}` : `Ditambahkan: ${name} (${unit})` };
 }
 
@@ -103,6 +111,7 @@ export async function setMaterialActive(id: string, isActive: boolean) {
   await requirePermission("manageMaterials");
   await prisma.material.updateMany({ where: { id }, data: { isActive } });
   refresh();
+  await logActivity("stok", isActive ? "aktifkan bahan" : "nonaktifkan bahan", (await prisma.material.findUnique({ where: { id }, select: { name: true } }))?.name ?? id, id);
 }
 
 /**
@@ -118,11 +127,11 @@ export async function adjustMaterial(id: string, formData: FormData) {
   if (mode !== "opname" && qty === 0) return;
   const note = String(formData.get("note") ?? "").trim().slice(0, 200) || null;
 
-  await prisma.$transaction(async (tx) => {
+  const done = await prisma.$transaction(async (tx) => {
     const m = await tx.material.findUnique({ where: { id } });
-    if (!m) return;
+    if (!m) return null;
     // Bahan baku / kemasan only come in through a purchase in Kas (price + vendor recorded).
-    if (mode === "masuk" && PURCHASED_KINDS.includes(m.kind)) return;
+    if (mode === "masuk" && PURCHASED_KINDS.includes(m.kind)) return null;
     const change = mode === "masuk" ? qty : mode === "pakai" ? -qty : roundQty(qty - m.stock);
     await moveMaterial(tx, {
       materialId: id,
@@ -132,8 +141,17 @@ export async function adjustMaterial(id: string, formData: FormData) {
       note: mode === "opname" ? [`hitung fisik ${formatQty(qty)} ${m.unit}`, note].filter(Boolean).join(" · ") : note,
       createdBy: user.name,
     });
+    return { m, change };
   });
   refresh();
+  if (done)
+    await logActivity(
+      "stok",
+      mode === "opname" ? "hitung fisik" : mode === "pakai" ? "stok keluar" : "stok masuk",
+      `${done.m.name}: ${done.change > 0 ? "+" : ""}${formatQty(done.change)} ${done.m.unit} (jadi ${formatQty(done.m.stock + done.change)})${note ? ` · ${note}` : ""}`,
+      id,
+      user,
+    );
 }
 
 /**
@@ -179,6 +197,7 @@ export async function recordFryingBatch(_prev: FormResult, formData: FormData): 
   refresh();
 
   const used = materials.map((m) => `${formatQty(inputs.get(m.id)!)} ${m.unit} ${m.name}`).join(", ");
+  await logActivity("produksi", "catat goreng", `${used} → ${formatQty(outputQty)} ${output.unit} ${output.name} · tanggal ${date}`, refId, user);
   return { ok: true, message: `Tersimpan: ${used} → ${formatQty(outputQty)} ${output.unit} ${output.name}` };
 }
 
@@ -197,6 +216,9 @@ export async function getFryingBatches(take = 15) {
 
 export async function deleteFryingBatch(refId: string) {
   await requireAdmin();
+  const rows = await prisma.materialMovement.findMany({ where: { refType: "goreng", refId } });
   await prisma.$transaction((tx) => reverseMovements(tx, "goreng", refId));
   refresh();
+  const out = rows.find((r) => r.quantity > 0);
+  if (out) await logActivity("produksi", "hapus goreng", `Batch ${toWibDate(out.date)}: hasil ${formatQty(out.quantity)} (stok dikembalikan)`, refId);
 }

@@ -1,5 +1,6 @@
 "use server";
 
+import { logActivity } from "@/lib/activity";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/actions/auth";
@@ -89,6 +90,7 @@ export async function saveRecipe(productId: string, _prev: FormResult, formData:
     }),
   ]);
   refresh();
+  await logActivity("produksi", "ubah resep", `${(await prisma.product.findUnique({ where: { id: productId }, select: { nameId: true } }))?.nameId ?? productId}: ${rows.size} bahan per pcs`, productId);
   return { ok: true, message: rows.size ? `Tersimpan (${rows.size} bahan per pcs).` : "Resep dikosongkan." };
 }
 
@@ -130,6 +132,13 @@ export async function createProductionOrder(_prev: FormResult, formData: FormDat
         },
       });
       refresh();
+      await logActivity(
+        "produksi",
+        "buat PO",
+        `${po.number}: ${quantity} pcs ${product.nameId}${short.length ? ` (tetap kirim, ${short.join(", ")})` : ""}`,
+        po.id,
+        user,
+      );
       return {
         ok: true,
         message: `${po.number} dibuat: kemas ${quantity} pcs ${product.nameId}.${short.length ? ` Perhatian: ${short.join(", ")}.` : ""}`,
@@ -142,8 +151,12 @@ export async function createProductionOrder(_prev: FormResult, formData: FormDat
 
 export async function startProductionOrder(id: string) {
   await requirePermission("workProduction");
-  await prisma.productionOrder.updateMany({ where: { id, status: "baru" }, data: { status: "dikerjakan" } });
+  const { count } = await prisma.productionOrder.updateMany({ where: { id, status: "baru" }, data: { status: "dikerjakan" } });
   refresh();
+  if (count) {
+    const po = await prisma.productionOrder.findUnique({ where: { id }, select: { number: true, quantity: true, productName: true } });
+    await logActivity("produksi", "mulai PO", po ? `${po.number}: ${po.quantity} pcs ${po.productName}` : id, id);
+  }
 }
 
 /**
@@ -185,6 +198,13 @@ export async function completeProductionOrder(id: string, _prev: FormResult, for
   });
   if (!result) return { ok: false, message: "PO ini sudah selesai atau dibatalkan." };
   refresh();
+  await logActivity(
+    "produksi",
+    "selesai PO",
+    `${result.po.number}: jadi ${produced} dari ${result.po.quantity} pcs ${result.po.productName}${doneNote ? ` · ${doneNote}` : ""}`,
+    id,
+    user,
+  );
   return {
     ok: true,
     message: `${result.po.number} selesai: stok ${result.po.productName} +${formatQty(produced)} pcs${
@@ -196,14 +216,28 @@ export async function completeProductionOrder(id: string, _prev: FormResult, for
 /** Cancel an open PO, or undo a finished one (product stock and materials go back). */
 export async function cancelProductionOrder(id: string) {
   await requirePermission("createProductionOrder");
-  await prisma.$transaction(async (tx) => {
+  const cancelled = await prisma.$transaction(async (tx) => {
     const po = await tx.productionOrder.findUnique({ where: { id } });
-    if (!po || po.status === "batal") return;
+    if (!po || po.status === "batal") return null;
     if (po.status === "selesai") {
       await reverseMovements(tx, "po", po.id);
       if (po.producedQty) await tx.product.updateMany({ where: { id: po.productId }, data: { stock: { decrement: po.producedQty } } });
     }
     await tx.productionOrder.update({ where: { id }, data: { status: "batal" } });
+    return po;
   });
   refresh();
+  if (cancelled)
+    await logActivity(
+      "produksi",
+      "batal PO",
+      `${cancelled.number}: ${cancelled.quantity} pcs ${cancelled.productName}${cancelled.status === "selesai" ? " (sudah selesai, stok dikembalikan)" : ""}`,
+      id,
+    );
+}
+
+/** POs the production team has not started yet: the badge / notification on the menu. */
+export async function getNewPoCount(): Promise<number> {
+  await requirePermission("viewProduction");
+  return prisma.productionOrder.count({ where: { status: "baru" } });
 }

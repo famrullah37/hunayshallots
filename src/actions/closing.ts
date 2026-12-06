@@ -1,5 +1,6 @@
 "use server";
 
+import { logActivity } from "@/lib/activity";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getAccountDefaults } from "@/lib/accounts-server";
@@ -117,6 +118,7 @@ export async function closeCashDay(_prev: CloseState, formData: FormData): Promi
   revalidatePath("/admin/pos/tutup");
   revalidatePath("/admin/cash");
   revalidatePath("/admin/finance");
+  await logActivity("pos", "tutup kasir", `Tanggal ${date} · uang di laci ${formatIDR(countedCash)} · selisih ${formatIDR(difference)}`, null, user);
   return {
     ok: true,
     message:
@@ -135,6 +137,7 @@ export async function deleteClosing(id: string) {
     ...(closing.cashEntryId ? [prisma.cashEntry.deleteMany({ where: { id: closing.cashEntryId } })] : []),
     prisma.cashClosing.delete({ where: { id } }),
   ]);
+  await logActivity("pos", "batal tutup kasir", `Tanggal ${toWibDate(closing.date)} · selisih ${formatIDR(closing.difference)}`, id);
   revalidatePath("/admin/pos/tutup");
   revalidatePath("/admin/cash");
   revalidatePath("/admin/finance");

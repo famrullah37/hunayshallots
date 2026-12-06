@@ -1,5 +1,6 @@
 "use server";
 
+import { logActivity } from "@/lib/activity";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/actions/auth";
@@ -72,12 +73,14 @@ export async function saveVendor(_prev: FormResult, formData: FormData): Promise
   }
   revalidatePath("/admin/cash/vendor");
   revalidatePath("/admin/cash");
+  await logActivity("vendor", id ? "ubah" : "tambah", `Vendor ${name}`, id || null);
   return { ok: true, message: id ? `Tersimpan: ${name}` : `Vendor ditambahkan: ${name}` };
 }
 
 export async function setVendorActive(id: string, isActive: boolean) {
   await requireAdmin();
   await prisma.vendor.updateMany({ where: { id }, data: { isActive } });
+  await logActivity("vendor", isActive ? "aktifkan" : "nonaktifkan", `Vendor ${(await prisma.vendor.findUnique({ where: { id }, select: { name: true } }))?.name ?? id}`, id);
   revalidatePath("/admin/cash/vendor");
   revalidatePath("/admin/cash");
 }

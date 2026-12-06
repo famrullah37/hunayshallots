@@ -1,5 +1,6 @@
 "use server";
 
+import { logActivity } from "@/lib/activity";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { hashPassword } from "@/lib/password";
@@ -41,12 +42,14 @@ export async function createUser(_prev: UserFormState, formData: FormData): Prom
     data: { name, username, role, passwordHash: await hashPassword(password) },
   });
   revalidatePath("/admin/users");
+  await logActivity("tim", "tambah akun", `${name} (${username}, ${role})`);
   return { ok: true };
 }
 
 export async function setUserActive(id: string, isActive: boolean) {
   await requireAdmin();
-  await prisma.adminUser.update({ where: { id }, data: { isActive } });
+  const u = await prisma.adminUser.update({ where: { id }, data: { isActive } });
+  await logActivity("tim", isActive ? "aktifkan akun" : "nonaktifkan akun", `${u.name} (${u.username})`, id);
   revalidatePath("/admin/users");
 }
 
@@ -54,6 +57,7 @@ export async function resetUserPassword(id: string, _prev: UserFormState, formDa
   await requireAdmin();
   const password = String(formData.get("password") ?? "");
   if (password.length < MIN_PASSWORD) return { ok: false, error: `Password minimal ${MIN_PASSWORD} karakter.` };
-  await prisma.adminUser.update({ where: { id }, data: { passwordHash: await hashPassword(password) } });
+  const u = await prisma.adminUser.update({ where: { id }, data: { passwordHash: await hashPassword(password) } });
+  await logActivity("tim", "reset password", `${u.name} (${u.username})`, id);
   return { ok: true };
 }

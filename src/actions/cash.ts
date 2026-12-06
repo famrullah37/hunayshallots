@@ -1,5 +1,6 @@
 "use server";
 
+import { logActivity } from "@/lib/activity";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, requirePermission } from "@/actions/auth";
@@ -298,6 +299,13 @@ export async function addCashEntry(_prev: CashEntryState, formData: FormData): P
   const saved = material as { name: string } | null;
   if (saved) revalidatePath("/admin/stock");
   const detail = entryText({ item: saved?.name ?? item, vendor, quantity, unit, unitPrice });
+  await logActivity(
+    "kas",
+    type === "out" ? "uang keluar" : "uang masuk",
+    `${category} · ${formatIDR(amount)}${detail ? ` (${detail})` : ""} · tanggal ${date}${saved || product ? " · stok bertambah" : ""}`,
+    null,
+    user,
+  );
   return {
     ok: true,
     message: `Tersimpan: ${type === "out" ? "Uang keluar" : "Uang masuk"} · ${category} · ${formatIDR(amount)}${detail ? ` (${detail})` : ""}${
@@ -308,6 +316,7 @@ export async function addCashEntry(_prev: CashEntryState, formData: FormData): P
 
 export async function deleteCashEntry(id: string) {
   await requireAdmin();
+  const before = await prisma.cashEntry.findUnique({ where: { id } });
   // A purchase that added stock takes it back out.
   await prisma.$transaction(async (tx) => {
     await reverseMovements(tx, "cash", id);
@@ -319,4 +328,11 @@ export async function deleteCashEntry(id: string) {
   revalidatePath("/admin/cash");
   revalidatePath("/admin/finance");
   revalidatePath("/admin/stock");
+  if (before)
+    await logActivity(
+      "kas",
+      "hapus",
+      `${before.type === "out" ? "Uang keluar" : "Uang masuk"} ${before.category} · ${formatIDR(before.amount)} · ${entryText(before) || "-"} · tanggal ${toWibDate(before.date)} (dicatat ${before.createdBy ?? "-"})`,
+      id,
+    );
 }

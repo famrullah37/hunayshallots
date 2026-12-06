@@ -1,8 +1,34 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { getNewPoCount } from "@/actions/production";
+
+const PRODUCTION = "/admin/production";
+const POLL_MS = 30_000;
+
+type Permission = NotificationPermission | "unsupported";
+const noSubscribe = () => () => {};
+const readPermission = (): Permission => (typeof Notification === "undefined" ? "unsupported" : Notification.permission);
+
+/** Short two-tone beep (no audio file needed). Browsers only allow it after a user click on the page. */
+function beep() {
+  try {
+    const ctx = new AudioContext();
+    [880, 1320].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.frequency.value = freq;
+      gain.gain.value = 0.15;
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(ctx.currentTime + i * 0.18);
+      osc.stop(ctx.currentTime + i * 0.18 + 0.15);
+    });
+  } catch {
+    // no audio: the notification and badge are enough
+  }
+}
 
 /** match: other paths that belong to this item (e.g. the Keuangan tabs). */
 export type NavItem = { href: string; label: string; match?: string[] };
@@ -15,13 +41,76 @@ export default function AdminNav({
   main,
   more,
   recordHref,
+  newPos = null,
+  notifyPos = false,
 }: {
   main: NavItem[];
   more: NavItem[];
   /** Shown as a highlighted button for roles that record sales. */
   recordHref?: string;
+  /** POs not started yet (null = role cannot see production). */
+  newPos?: number | null;
+  /** Poll for new POs and notify (roles that work on POs). */
+  notifyPos?: boolean;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
+  // Polled count, tied to the server value it was polled after: a newer server value (after
+  // navigating) wins over an older poll.
+  const [polled, setPolled] = useState<{ base: number | null; n: number } | null>(null);
+  const poCount = polled && polled.base === newPos ? polled.n : (newPos ?? 0);
+  const lastCount = useRef(newPos ?? 0);
+  const serverCount = useRef(newPos);
+  useEffect(() => {
+    serverCount.current = newPos;
+    lastCount.current = newPos ?? 0;
+  }, [newPos]);
+
+  // Server render hides the button ("granted"); the client reads the real permission.
+  const browserPermission = useSyncExternalStore(noSubscribe, readPermission, () => "granted" as Permission);
+  const [asked, setAsked] = useState<Permission | null>(null);
+  const permission = asked ?? browserPermission;
+
+  // Check every 30 s; when the count goes up, notify (browser notification + beep).
+  useEffect(() => {
+    if (!notifyPos) return;
+    const timer = setInterval(async () => {
+      if (document.hidden && typeof Notification !== "undefined" && Notification.permission !== "granted") return;
+      const n = await getNewPoCount().catch(() => null);
+      if (n === null) return;
+      if (n > lastCount.current) {
+        const added = n - lastCount.current;
+        beep();
+        if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+          const note = new Notification("PO Produksi baru", {
+            body: `${added} PO baru dari admin menunggu dikerjakan.`,
+            icon: "/hunay_logo.png",
+            tag: "po-baru",
+          });
+          note.onclick = () => {
+            window.focus();
+            router.push(PRODUCTION);
+          };
+        }
+      }
+      lastCount.current = n;
+      setPolled({ base: serverCount.current, n });
+    }, POLL_MS);
+    return () => clearInterval(timer);
+  }, [notifyPos, router]);
+
+  // "(2) Produksi | Hunay Admin" while POs are waiting.
+  useEffect(() => {
+    if (!notifyPos) return;
+    const base = document.title.replace(/^\(\d+\)\s*/, "");
+    document.title = poCount > 0 ? `(${poCount}) ${base}` : base;
+  }, [poCount, pathname, notifyPos]);
+
+  const askPermission = async () => {
+    if (typeof Notification === "undefined") return;
+    setAsked(await Notification.requestPermission());
+    beep();
+  };
   const moreRef = useRef<HTMLDetailsElement>(null);
 
   // The layout stays mounted between pages: close the dropdown after picking an item.
@@ -46,10 +135,28 @@ export default function AdminNav({
   return (
     <div className="flex flex-wrap items-center gap-1">
       {main.map((n) => (
-        <Link key={n.href + n.label} href={n.href} className={linkClass(n.href)}>
+        <Link key={n.href + n.label} href={n.href} className={`${linkClass(n.href)} relative`}>
           {n.label}
+          {n.href === PRODUCTION && poCount > 0 && (
+            <span
+              className="ml-1.5 inline-flex min-w-5 h-5 items-center justify-center rounded-full bg-red-500 px-1.5 text-xs font-bold text-white"
+              aria-label={`${poCount} PO baru`}
+            >
+              {poCount}
+            </span>
+          )}
         </Link>
       ))}
+      {notifyPos && permission === "default" && (
+        <button
+          type="button"
+          onClick={askPermission}
+          className="px-2 py-1.5 rounded-lg text-sm text-green-100 hover:text-white hover:bg-white/10"
+          title="Aktifkan notifikasi PO baru di perangkat ini"
+        >
+          🔔 Aktifkan notifikasi
+        </button>
+      )}
 
       {more.length > 0 && (
         <details ref={moreRef} className="relative">

@@ -1,5 +1,6 @@
 "use server";
 
+import { logActivity } from "@/lib/activity";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -53,6 +54,7 @@ export async function createProduct(formData: FormData) {
   });
   // HPP field is only rendered for the admin.
   if (user.role === "admin" && formData.has("costPrice")) await saveProductCost(product.id, formData.get("costPrice"));
+  await logActivity("produk", "tambah produk", `${product.nameId} · harga ${product.price.toLocaleString("id-ID")}`, product.id, user);
   revalidatePath("/admin/products");
   revalidatePath("/");
   revalidatePath("/products");
@@ -61,7 +63,8 @@ export async function createProduct(formData: FormData) {
 
 export async function updateProduct(id: string, formData: FormData) {
   const user = await requireTeam();
-  await prisma.product.update({
+  const before = await prisma.product.findUnique({ where: { id }, select: { price: true, isActive: true, showInPos: true } });
+  const after = await prisma.product.update({
     where: { id },
     data: {
       nameId: formData.get("nameId") as string,
@@ -81,6 +84,12 @@ export async function updateProduct(id: string, formData: FormData) {
     },
   });
   if (user.role === "admin" && formData.has("costPrice")) await saveProductCost(id, formData.get("costPrice"));
+  const changes = [
+    before && before.price !== after.price && `harga ${before.price.toLocaleString("id-ID")} → ${after.price.toLocaleString("id-ID")}`,
+    before && before.isActive !== after.isActive && (after.isActive ? "tampil di website" : "disembunyikan dari website"),
+    before && before.showInPos !== after.showInPos && (after.showInPos ? "tampil di POS" : "dihapus dari POS"),
+  ].filter(Boolean);
+  await logActivity("produk", "ubah produk", `${after.nameId}${changes.length ? `: ${changes.join(", ")}` : ""}`, id, user);
   revalidatePath("/admin/products");
   revalidatePath("/");
   revalidatePath("/products");
@@ -89,7 +98,8 @@ export async function updateProduct(id: string, formData: FormData) {
 
 export async function deleteProduct(id: string) {
   await requireTeam();
-  await prisma.product.delete({ where: { id } });
+  const gone = await prisma.product.delete({ where: { id } });
+  await logActivity("produk", "hapus produk", `${gone.nameId} (stok terakhir ${gone.stock})`, id);
   await prisma.productCost.deleteMany({ where: { productId: id } });
   await prisma.productMaterial.deleteMany({ where: { productId: id } });
   revalidatePath("/admin/products");
