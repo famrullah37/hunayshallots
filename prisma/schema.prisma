@@ -238,7 +238,8 @@ model CashEntry {
   materialId  String? @map("material_id")
   // What was bought (e.g. "Bawang merah") and from whom (vendor / toko). Both optional.
   item        String?
-  vendor      String?
+  vendor      String? // vendor name at the time of purchase
+  vendorId    String? @map("vendor_id")
   // Account paid from / into. Null on older rows: the default for hand entries.
   accountId   String? @map("account_id")
   createdAt DateTime @default(now()) @map("created_at")
@@ -354,4 +355,19 @@ model AccountTransfer {
 
   @@index([date])
   @@map("account_transfers")
+}
+
+// Suppliers (bawang merah, minyak, kemasan, ...). Managed in /admin/cash/vendor; a purchase
+// with a vendor name not in the list adds it automatically.
+model Vendor {
+  id        String   @id @default(cuid())
+  name      String
+  phone     String?
+  address   String?
+  supplies  String? // what they usually sell, e.g. "bawang merah, bawang putih"
+  note      String?
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("vendors")
 }

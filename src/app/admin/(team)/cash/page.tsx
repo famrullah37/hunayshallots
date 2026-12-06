@@ -14,17 +14,9 @@ import { formatIDR as rupiah } from "@/lib/currency";
 import { formatWibDate as fmt, resolvePeriod, toWibDate } from "@/lib/period";
 import { prisma } from "@/lib/prisma";
 
-/** Vendors used in recent purchases, suggested in the entry form. */
+/** Vendors from the vendor list, suggested in the entry form. */
 const recentVendors = async () =>
-  (
-    await prisma.cashEntry.findMany({
-      where: { vendor: { not: null } },
-      select: { vendor: true },
-      distinct: ["vendor"],
-      orderBy: { createdAt: "desc" },
-      take: 50,
-    })
-  ).map((e) => e.vendor!);
+  (await prisma.vendor.findMany({ where: { isActive: true }, select: { name: true }, orderBy: { name: "asc" } })).map((v) => v.name);
 
 /** Raw materials and packaging a purchase can be added to. */
 const stockOptions = () =>
@@ -136,9 +128,14 @@ export default async function CashPage({
 
       <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
         <h2 className="text-lg font-semibold text-gray-900">Saldo per akun</h2>
-        <Link href="/admin/cash/akun" className="text-sm text-green-700 hover:underline">
-          Kelola akun kas & bank / QRIS →
-        </Link>
+        <span className="flex gap-4">
+          <Link href="/admin/cash/vendor" className="text-sm text-green-700 hover:underline">
+            Data vendor →
+          </Link>
+          <Link href="/admin/cash/akun" className="text-sm text-green-700 hover:underline">
+            Kelola akun kas & bank / QRIS →
+          </Link>
+        </span>
       </div>
       {accounts.length === 0 ? (
         <div className="mb-8 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">

@@ -179,6 +179,7 @@ export async function addCashEntry(_prev: CashEntryState, formData: FormData): P
   const item = String(formData.get("item") ?? "").trim().replace(/\s+/g, " ").slice(0, 60) || null;
   const vendor = String(formData.get("vendor") ?? "").trim().slice(0, 100) || null;
   const stockKind = type === "out" && byUnit ? STOCK_KIND[category] : undefined;
+  if (type === "out" && category in STOCK_KIND && !vendor) return { ok: false, message: "Isi vendornya (beli dari siapa / toko apa)." };
   let newMaterial: { name: string; kind: string } | null = null;
   if (byUnit) {
     quantity = parseQty(formData.get("quantity"));
@@ -209,6 +210,12 @@ export async function addCashEntry(_prev: CashEntryState, formData: FormData): P
     : ((await getAccountDefaults()).manual ?? null);
   if (accountId === undefined) return { ok: false, message: "Akun tidak ditemukan." };
   await prisma.$transaction(async (tx) => {
+    // Link the vendor (case-insensitive); a new name is added to the vendor list.
+    let vendorId: string | null = null;
+    if (vendor) {
+      const found = await tx.vendor.findFirst({ where: { name: { equals: vendor, mode: "insensitive" } }, select: { id: true } });
+      vendorId = found?.id ?? (await tx.vendor.create({ data: { name: vendor, supplies: item }, select: { id: true } })).id;
+    }
     if (newMaterial && unit)
       material = await tx.material.create({ data: { ...newMaterial, unit }, select: { id: true, name: true, unit: true } });
     const entry = await tx.cashEntry.create({
@@ -226,6 +233,7 @@ export async function addCashEntry(_prev: CashEntryState, formData: FormData): P
         materialId: material?.id ?? null,
         item: material?.name ?? item,
         vendor,
+        vendorId,
         accountId,
       },
     });
@@ -243,6 +251,7 @@ export async function addCashEntry(_prev: CashEntryState, formData: FormData): P
   });
   revalidatePath("/admin/cash");
   revalidatePath("/admin/finance");
+  if (vendor) revalidatePath("/admin/cash/vendor");
   const saved = material as { name: string } | null;
   if (saved) revalidatePath("/admin/stock");
   const detail = entryText({ item: saved?.name ?? item, vendor, quantity, unit, unitPrice });

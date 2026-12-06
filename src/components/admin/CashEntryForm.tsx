@@ -124,7 +124,10 @@ function EntryFields({
   const pickCategory = (name: string) => {
     setCategory(name);
     setItem("");
-    setByUnit(type === "out" && name in STOCK_KIND);
+    const toStock = type === "out" && name in STOCK_KIND;
+    setByUnit(toStock);
+    // Pre-fill the usual unit so a new item does not stop on an empty Satuan field.
+    if (toStock) setUnit(STOCK_KIND[name] === "kemasan" ? "pcs" : "kg");
   };
   const chip = (active: boolean) =>
     `rounded-full px-3 py-1 text-sm border transition ${
@@ -279,7 +282,21 @@ function EntryFields({
             />
           </div>
         </div>
-        {accounts.length > 0 && (
+        {accounts.length === 0 ? (
+          <div>
+            <span className={label}>{out ? "Dibayar dari" : "Masuk ke"}</span>
+            <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              Kas & bank belum dipisah.{" "}
+              {isAdmin ? (
+                <a href="/admin/cash/akun" className="underline">
+                  Tambah akun
+                </a>
+              ) : (
+                "Minta admin menambah akun"
+              )}
+            </p>
+          </div>
+        ) : (
           <label>
             <span className={label}>{out ? "Dibayar dari" : "Masuk ke"}</span>
             <select name="accountId" defaultValue={defaultAccount} className={field}>
@@ -293,8 +310,8 @@ function EntryFields({
         )}
         {out && (
           <label>
-            <span className={label}>Vendor / beli dari</span>
-            <input name="vendor" list="cash-vendors" maxLength={100} autoComplete="off" placeholder="mis. Pak Slamet, Toko Makmur" className={field} />
+            <span className={label}>Vendor / beli dari{category in STOCK_KIND ? "" : " (opsional)"}</span>
+            <input name="vendor" list="cash-vendors" required={category in STOCK_KIND} maxLength={100} autoComplete="off" placeholder="mis. Pak Slamet, Toko Makmur" className={field} />
             <datalist id="cash-vendors">
               {vendors.map((v) => (
                 <option key={v} value={v} />
