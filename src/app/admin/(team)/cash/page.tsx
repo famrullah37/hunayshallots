@@ -18,6 +18,16 @@ import { prisma } from "@/lib/prisma";
 const recentVendors = async () =>
   (await prisma.vendor.findMany({ where: { isActive: true }, select: { name: true }, orderBy: { name: "asc" } })).map((v) => v.name);
 
+/** Products a Barang dagangan purchase can restock: sold on a website or at the POS. */
+const tradeProducts = async () =>
+  (
+    await prisma.product.findMany({
+      where: { OR: [{ isActive: true }, { showInPos: true }] },
+      select: { nameId: true, price: true },
+      orderBy: { nameId: "asc" },
+    })
+  ).map((p) => ({ name: p.nameId, price: p.price }));
+
 /** Raw materials and packaging a purchase can be added to. */
 const stockOptions = () =>
   prisma.material.findMany({
@@ -49,6 +59,7 @@ export default async function CashPage({
     getDefaults(),
     recentVendors(),
   ]);
+  const trade = await tradeProducts();
   const accountName = new Map(accounts.map((a) => [a.id, `${accountIcon(a.type)} ${a.name}`]));
   const selected = accounts.find((a) => a.id === akun);
 
@@ -208,6 +219,7 @@ export default async function CashPage({
         accounts={activeAccounts.map((a) => ({ id: a.id, name: accountName.get(a.id)! }))}
         defaultAccountId={selected?.id ?? defaults.manual}
         vendors={vendors}
+        tradeProducts={trade}
       />
       {activeAccounts.length >= 2 && (
         <details className="mb-6">
@@ -401,6 +413,7 @@ async function StaffCash() {
     getDefaults(),
     recentVendors(),
   ]);
+  const trade = await tradeProducts();
   return (
     <div>
       <h1 className="text-2xl font-bold text-gray-900 mb-2">Catat Kas</h1>
@@ -416,6 +429,7 @@ async function StaffCash() {
         accounts={accounts.filter((a) => a.isActive).map((a) => ({ id: a.id, name: `${accountIcon(a.type)} ${a.name}` }))}
         defaultAccountId={defaults.manual}
         vendors={vendors}
+        tradeProducts={trade}
       />
 
       <h2 className="text-lg font-semibold text-gray-900 mb-3">Catatan saya</h2>

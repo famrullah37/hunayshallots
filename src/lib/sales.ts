@@ -111,7 +111,7 @@ export function toSales(
 }
 
 /** Cash book categories that HPP already stands for: buying them is stock, not an expense. */
-export const COST_OF_GOODS_CATEGORIES = ["Bahan baku", "Kemasan"];
+export const COST_OF_GOODS_CATEGORIES = ["Bahan baku", "Kemasan", "Barang dagangan"];
 
 /**
  * HPP of sold items, using each product's current cost per piece. Items whose product has

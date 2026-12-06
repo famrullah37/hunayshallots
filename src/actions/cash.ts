@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, requirePermission } from "@/actions/auth";
 import { fetchLocalOrders } from "@/lib/bawanghunay";
-import { SALES_CATEGORY, STAFF_BACKDATE_DAYS, STOCK_KIND, categoriesFor, entryText, isCashType } from "@/lib/cash";
+import { SALES_CATEGORY, STAFF_BACKDATE_DAYS, STOCK_KIND, TRADE_CATEGORY, categoriesFor, entryText, isCashType } from "@/lib/cash";
 import { formatIDR } from "@/lib/currency";
 import { addDays, isDate, startOf, toWibDate } from "@/lib/period";
 import { paymentKey, toSales } from "@/lib/sales";
@@ -179,8 +179,14 @@ export async function addCashEntry(_prev: CashEntryState, formData: FormData): P
   const item = String(formData.get("item") ?? "").trim().replace(/\s+/g, " ").slice(0, 60) || null;
   const vendor = String(formData.get("vendor") ?? "").trim().slice(0, 100) || null;
   const stockKind = type === "out" && byUnit ? STOCK_KIND[category] : undefined;
-  if (type === "out" && category in STOCK_KIND && !vendor) return { ok: false, message: "Isi vendornya (beli dari siapa / toko apa)." };
+  const trade = type === "out" && category === TRADE_CATEGORY;
+  if (trade && !byUnit) return { ok: false, message: "Isi jumlah pcs dan harga beli per pcs." };
+  if (type === "out" && (category in STOCK_KIND || trade) && !vendor) return { ok: false, message: "Isi vendornya (beli dari siapa / toko apa)." };
   let newMaterial: { name: string; kind: string } | null = null;
+  // Trading goods: the product (matched by name) gets the stock; a new name becomes a POS-only
+  // product with the given selling price. HPP follows the latest purchase price.
+  let product: { id: string; nameId: string } | null = null;
+  let newProduct: { name: string; price: number } | null = null;
   if (byUnit) {
     quantity = parseQty(formData.get("quantity"));
     unitPrice = Number(String(formData.get("unitPrice") ?? "").replace(/\D/g, ""));
@@ -196,6 +202,17 @@ export async function addCashEntry(_prev: CashEntryState, formData: FormData): P
       });
       if (material) unit = material.unit;
       else newMaterial = { name: item, kind: stockKind };
+    }
+    if (trade) {
+      if (!item) return { ok: false, message: "Isi nama barangnya (mis. Air minum 600 ml)." };
+      if (!Number.isInteger(quantity)) return { ok: false, message: "Jumlah barang dagangan harus bilangan bulat (pcs)." };
+      product = await prisma.product.findFirst({ where: { nameId: { equals: item, mode: "insensitive" } }, select: { id: true, nameId: true } });
+      if (!product) {
+        const price = Number(String(formData.get("sellPrice") ?? "").replace(/\D/g, ""));
+        if (!Number.isFinite(price) || price <= 0 || price > 1_000_000_000) return { ok: false, message: "Barang baru: isi harga jualnya." };
+        newProduct = { name: item, price };
+      }
+      unit = "pcs";
     }
     if (!unit) return { ok: false, message: "Isi satuannya (mis. kg, pcs)." };
     amount = Math.round(quantity * unitPrice);
@@ -216,6 +233,26 @@ export async function addCashEntry(_prev: CashEntryState, formData: FormData): P
       const found = await tx.vendor.findFirst({ where: { name: { equals: vendor, mode: "insensitive" } }, select: { id: true } });
       vendorId = found?.id ?? (await tx.vendor.create({ data: { name: vendor, supplies: item }, select: { id: true } })).id;
     }
+    if (newProduct) {
+      const base = newProduct.name.toLowerCase().replace(/[^a-z0-9\s-]/g, "").trim().replace(/\s+/g, "-") || "barang";
+      const taken = await tx.product.findUnique({ where: { slug: base }, select: { id: true } });
+      product = await tx.product.create({
+        data: {
+          slug: taken ? `${base}-${Date.now().toString(36)}` : base,
+          nameId: newProduct.name,
+          nameEn: newProduct.name,
+          price: newProduct.price,
+          category: "dagangan",
+          isActive: false, // not on the website; sold at the shop
+          showInPos: true,
+        },
+        select: { id: true, nameId: true },
+      });
+    }
+    if (product && quantity && unitPrice) {
+      await tx.product.update({ where: { id: product.id }, data: { stock: { increment: quantity } } });
+      await tx.productCost.upsert({ where: { productId: product.id }, update: { costPrice: unitPrice }, create: { productId: product.id, costPrice: unitPrice } });
+    }
     if (newMaterial && unit)
       material = await tx.material.create({ data: { ...newMaterial, unit }, select: { id: true, name: true, unit: true } });
     const entry = await tx.cashEntry.create({
@@ -231,7 +268,8 @@ export async function addCashEntry(_prev: CashEntryState, formData: FormData): P
         unit,
         unitPrice,
         materialId: material?.id ?? null,
-        item: material?.name ?? item,
+        productId: product?.id ?? null,
+        item: material?.name ?? product?.nameId ?? item,
         vendor,
         vendorId,
         accountId,
@@ -252,6 +290,11 @@ export async function addCashEntry(_prev: CashEntryState, formData: FormData): P
   revalidatePath("/admin/cash");
   revalidatePath("/admin/finance");
   if (vendor) revalidatePath("/admin/cash/vendor");
+  if (product) {
+    revalidatePath("/admin/stock");
+    revalidatePath("/admin/pos");
+    revalidatePath("/admin/products");
+  }
   const saved = material as { name: string } | null;
   if (saved) revalidatePath("/admin/stock");
   const detail = entryText({ item: saved?.name ?? item, vendor, quantity, unit, unitPrice });
@@ -259,7 +302,7 @@ export async function addCashEntry(_prev: CashEntryState, formData: FormData): P
     ok: true,
     message: `Tersimpan: ${type === "out" ? "Uang keluar" : "Uang masuk"} · ${category} · ${formatIDR(amount)}${detail ? ` (${detail})` : ""}${
       saved ? ` · stok ${saved.name} bertambah ${quantity!.toLocaleString("id-ID")} ${unit}${newMaterial ? " (bahan baru)" : ""}` : ""
-    }`,
+    }${product ? ` · stok ${(product as { nameId: string }).nameId} +${quantity} pcs${newProduct ? " (produk baru, tampil di POS)" : ""}, HPP ${formatIDR(unitPrice!)}` : ""}`,
   };
 }
 
@@ -268,6 +311,9 @@ export async function deleteCashEntry(id: string) {
   // A purchase that added stock takes it back out.
   await prisma.$transaction(async (tx) => {
     await reverseMovements(tx, "cash", id);
+    const entry = await tx.cashEntry.findUnique({ where: { id }, select: { productId: true, quantity: true } });
+    if (entry?.productId && entry.quantity)
+      await tx.product.updateMany({ where: { id: entry.productId }, data: { stock: { decrement: Math.round(entry.quantity) } } });
     await tx.cashEntry.deleteMany({ where: { id } });
   });
   revalidatePath("/admin/cash");

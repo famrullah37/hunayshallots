@@ -8,6 +8,7 @@ const CATEGORIES = [
   { value: "bawang-putih", labelId: "Bawang Putih", labelEn: "Fried Garlic" },
   { value: "bawang-merah", labelId: "Bawang Merah", labelEn: "Fried Shallot" },
   { value: "sambal", labelId: "Sambal", labelEn: "Sambal Sauce" },
+  { value: "dagangan", labelId: "Barang dagangan", labelEn: "Other goods" },
 ];
 
 interface Props {

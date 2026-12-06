@@ -236,6 +236,8 @@ model CashEntry {
   // Purchase of a Material: its stock went up by `quantity` (a MaterialMovement with
   // refType "cash"). Deleting the entry takes it back out.
   materialId  String? @map("material_id")
+  // Purchase of trading goods (Barang dagangan): Product.stock went up by `quantity`.
+  productId   String? @map("product_id")
   // What was bought (e.g. "Bawang merah") and from whom (vendor / toko). Both optional.
   item        String?
   vendor      String? // vendor name at the time of purchase

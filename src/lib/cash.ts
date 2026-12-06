@@ -10,6 +10,7 @@ type CategoryInfo = { name: string; type: CashType; group: FlowGroup; hint: stri
 export const CATEGORIES: CategoryInfo[] = [
   { type: "out", name: "Bahan baku", group: "operasi", hint: "bawang merah, bawang putih, minyak goreng" },
   { type: "out", name: "Kemasan", group: "operasi", hint: "toples, pouch, stiker, kardus" },
+  { type: "out", name: "Barang dagangan", group: "operasi", hint: "air minum, kerupuk, barang yang dibeli lalu dijual lagi tanpa diolah" },
   { type: "out", name: "Gaji / upah", group: "operasi", hint: "gaji karyawan, upah harian" },
   { type: "out", name: "Ongkir", group: "operasi", hint: "bayar kurir, kirim paket" },
   { type: "out", name: "Biaya platform", group: "operasi", hint: "iklan, langganan, biaya lain (potongan per pesanan dicatat di pesanannya)" },
@@ -60,6 +61,9 @@ export function categoriesFor(isAdmin: boolean): Record<CashType, CategoryInfo[]
 export const STAFF_BACKDATE_DAYS = 7;
 
 export const isCashType = (v: string): v is CashType => v === "in" || v === "out";
+
+/** Trading goods: bought and sold as they are; the purchase adds to the product's stock. */
+export const TRADE_CATEGORY = "Barang dagangan";
 
 /** Purchases in these categories go into stock (Material.kind); new item names create the material. */
 export const STOCK_KIND: Record<string, "bahan_baku" | "kemasan"> = { "Bahan baku": "bahan_baku", Kemasan: "kemasan" };

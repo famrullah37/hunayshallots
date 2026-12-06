@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { addCashEntry, type CashEntryState } from "@/actions/cash";
-import { STAFF_BACKDATE_DAYS, STOCK_KIND, categoriesFor, type CashType } from "@/lib/cash";
+import { STAFF_BACKDATE_DAYS, STOCK_KIND, TRADE_CATEGORY, categoriesFor, type CashType } from "@/lib/cash";
 import { formatIDR } from "@/lib/currency";
 import { COMMON_UNITS, formatQty } from "@/lib/materials";
 import { addDays } from "@/lib/period";
@@ -17,6 +17,8 @@ const field = "w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:
  */
 type FormState = (NonNullable<CashEntryState> & { saved: number }) | null;
 
+export type TradeProduct = { name: string; price: number };
+
 /** Stock items a purchase can be added to (Bahan baku / Kemasan). */
 export type StockOption = { id: string; name: string; kind: string; unit: string };
 
@@ -28,6 +30,7 @@ export default function CashEntryForm({
   accounts = [],
   defaultAccountId,
   vendors = [],
+  tradeProducts = [],
 }: {
   isAdmin: boolean;
   today: string;
@@ -37,6 +40,8 @@ export default function CashEntryForm({
   defaultAccountId?: string;
   /** Vendors used before, suggested while typing. */
   vendors?: string[];
+  /** Products a Barang dagangan purchase can restock (name + selling price). */
+  tradeProducts?: TradeProduct[];
 }) {
   // `saved` counts successful saves; used as the fields' key so the form clears after each one.
   const [state, action] = useActionState<FormState, FormData>(async (prev, formData) => {
@@ -68,6 +73,7 @@ export default function CashEntryForm({
         accounts={accounts}
         defaultAccountId={defaultAccountId}
         vendors={vendors}
+        tradeProducts={tradeProducts}
       />
     </div>
   );
@@ -81,6 +87,7 @@ function EntryFields({
   accounts,
   defaultAccountId,
   vendors,
+  tradeProducts,
 }: {
   action: (formData: FormData) => void;
   isAdmin: boolean;
@@ -89,6 +96,7 @@ function EntryFields({
   accounts: { id: string; name: string }[];
   defaultAccountId?: string;
   vendors: string[];
+  tradeProducts: TradeProduct[];
 }) {
   // Uang keluar is by far the most common entry, so it is preselected.
   const [type, setType] = useState<CashType>("out");
@@ -111,6 +119,11 @@ function EntryFields({
   const stockOptions = stockKind ? materials.filter((m) => m.kind === stockKind) : [];
   // Typed name of something already in stock: its unit is fixed. A new name becomes a new material.
   const material = stockOptions.find((m) => m.name.toLowerCase() === item.trim().toLowerCase());
+  // Barang dagangan: restocks a product (matched by name); a new name needs a selling price.
+  const trade = type === "out" && category === TRADE_CATEGORY;
+  const tradeProduct = trade ? tradeProducts.find((p) => p.name.toLowerCase() === item.trim().toLowerCase()) : undefined;
+  const [sellPrice, setSellPrice] = useState("");
+  const sellDigits = sellPrice.replace(/\D/g, "");
   const priceDigits = unitPrice.replace(/\D/g, "");
   const qtyNum = Number(qty.replace(",", "."));
   const unitTotal = qtyNum > 0 && priceDigits ? Math.round(qtyNum * Number(priceDigits)) : 0;
@@ -124,10 +137,10 @@ function EntryFields({
   const pickCategory = (name: string) => {
     setCategory(name);
     setItem("");
-    const toStock = type === "out" && name in STOCK_KIND;
+    const toStock = type === "out" && (name in STOCK_KIND || name === TRADE_CATEGORY);
     setByUnit(toStock);
     // Pre-fill the usual unit so a new item does not stop on an empty Satuan field.
-    if (toStock) setUnit(STOCK_KIND[name] === "kemasan" ? "pcs" : "kg");
+    if (toStock) setUnit(STOCK_KIND[name] === "bahan_baku" ? "kg" : "pcs");
   };
   const chip = (active: boolean) =>
     `rounded-full px-3 py-1 text-sm border transition ${
@@ -177,22 +190,22 @@ function EntryFields({
           <input type="hidden" name="byUnit" value="1" />
           <div className="grid grid-cols-2 sm:grid-cols-[minmax(0,14rem)_6rem_6rem_minmax(0,11rem)] gap-2 items-end">
             <label className="col-span-2 sm:col-span-1">
-              <span className={label}>{stockKind ? "Nama barang (masuk stok)" : "Nama barang"}</span>
+              <span className={label}>{trade ? "Nama barang (masuk stok produk)" : stockKind ? "Nama barang (masuk stok)" : "Nama barang"}</span>
               <input
                 name="item"
                 list="cash-items"
-                required={Boolean(stockKind)}
+                required={Boolean(stockKind) || trade}
                 maxLength={60}
                 autoComplete="off"
                 value={item}
                 onChange={(e) => setItem(e.target.value)}
-                placeholder={stockKind === "kemasan" ? "mis. Pouch 250 g" : "mis. Bawang merah"}
+                placeholder={trade ? "mis. Air minum 600 ml" : stockKind === "kemasan" ? "mis. Pouch 250 g" : "mis. Bawang merah"}
                 className={field}
               />
               <datalist id="cash-items">
-                {stockOptions.map((m) => (
-                  <option key={m.id} value={m.name} />
-                ))}
+                {trade
+                  ? tradeProducts.map((p) => <option key={p.name} value={p.name} />)
+                  : stockOptions.map((m) => <option key={m.id} value={m.name} />)}
               </datalist>
             </label>
             <label>
@@ -200,9 +213,9 @@ function EntryFields({
               <input
                 name="quantity"
                 type="number"
-                step="any"
+                step={trade ? 1 : "any"}
                 min="0"
-                inputMode="decimal"
+                inputMode={trade ? "numeric" : "decimal"}
                 required
                 value={qty}
                 onChange={(e) => setQty(e.target.value)}
@@ -217,11 +230,11 @@ function EntryFields({
                 list="cash-units"
                 required
                 maxLength={20}
-                value={material ? material.unit : unit}
-                readOnly={Boolean(material)}
+                value={trade ? "pcs" : material ? material.unit : unit}
+                readOnly={Boolean(material) || trade}
                 onChange={(e) => setUnit(e.target.value)}
                 placeholder="kg"
-                className={`${field} ${material ? "bg-gray-50" : ""}`}
+                className={`${field} ${material || trade ? "bg-gray-50" : ""}`}
               />
               <datalist id="cash-units">
                 {COMMON_UNITS.map((u) => (
@@ -230,7 +243,7 @@ function EntryFields({
               </datalist>
             </label>
             <label className="col-span-2 sm:col-span-1">
-              <span className={label}>Harga per {material?.unit || unit || "satuan"}</span>
+              <span className={label}>{trade ? "Harga beli per pcs" : `Harga per ${material?.unit || unit || "satuan"}`}</span>
               <RupiahInput name="unitPrice" value={priceDigits} onChange={setUnitPrice} />
             </label>
           </div>
@@ -242,10 +255,40 @@ function EntryFields({
                 ({formatQty(qtyNum)} {material?.unit || unit} × {formatIDR(Number(priceDigits))})
               </span>
             )}
-            <button type="button" onClick={() => setByUnit(false)} className="ml-3 text-xs text-green-700 underline">
-              isi total saja
-            </button>
+            {!trade && (
+              <button type="button" onClick={() => setByUnit(false)} className="ml-3 text-xs text-green-700 underline">
+                isi total saja
+              </button>
+            )}
           </p>
+          {trade && item.trim() && (
+            <div className="rounded-lg bg-gray-50 p-3 text-sm text-gray-700">
+              {tradeProduct ? (
+                <p>
+                  Harga jual sekarang <strong>{formatIDR(tradeProduct.price)}</strong>
+                  {priceDigits && (
+                    <span className={tradeProduct.price > Number(priceDigits) ? "text-green-700" : "text-red-600"}>
+                      {" "}
+                      · untung {formatIDR(tradeProduct.price - Number(priceDigits))}/pcs
+                    </span>
+                  )}
+                  . HPP ikut diperbarui ke harga beli ini.
+                </p>
+              ) : (
+                <label className="flex flex-wrap items-center gap-2">
+                  <span>Barang baru, jadi produk di POS. Harga jual per pcs:</span>
+                  <span className="w-40">
+                    <RupiahInput name="sellPrice" value={sellDigits} onChange={setSellPrice} />
+                  </span>
+                  {sellDigits && priceDigits && (
+                    <span className={Number(sellDigits) > Number(priceDigits) ? "text-green-700" : "text-red-600"}>
+                      untung {formatIDR(Number(sellDigits) - Number(priceDigits))}/pcs
+                    </span>
+                  )}
+                </label>
+              )}
+            </div>
+          )}
         </div>
       ) : (
         <div className="flex items-end gap-3">
@@ -310,8 +353,8 @@ function EntryFields({
         )}
         {out && (
           <label>
-            <span className={label}>Vendor / beli dari{category in STOCK_KIND ? "" : " (opsional)"}</span>
-            <input name="vendor" list="cash-vendors" required={category in STOCK_KIND} maxLength={100} autoComplete="off" placeholder="mis. Pak Slamet, Toko Makmur" className={field} />
+            <span className={label}>Vendor / beli dari{category in STOCK_KIND || trade ? "" : " (opsional)"}</span>
+            <input name="vendor" list="cash-vendors" required={category in STOCK_KIND || trade} maxLength={100} autoComplete="off" placeholder="mis. Pak Slamet, Toko Makmur" className={field} />
             <datalist id="cash-vendors">
               {vendors.map((v) => (
                 <option key={v} value={v} />
