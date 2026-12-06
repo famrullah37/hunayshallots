@@ -93,6 +93,8 @@ function Fields({ account }: { account?: AccountValues }) {
         </div>
       )}
 
+      {/* QRIS money lands in a bank account or e-wallet, never in the cash drawer. */}
+      {type !== "tunai" && (
       <div className="rounded-lg border border-gray-200 p-3">
         <p className="text-sm font-medium text-gray-800">
           QRIS statis <span className="font-normal text-gray-400">(opsional)</span>
@@ -135,6 +137,7 @@ function Fields({ account }: { account?: AccountValues }) {
           {check?.ok && <QrImage text={qris.replace(/\s+/g, "")} size={120} className="rounded border border-gray-200" />}
         </div>
       </div>
+      )}
 
       <div className="flex items-end gap-3">
         <label>

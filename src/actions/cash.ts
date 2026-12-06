@@ -206,6 +206,8 @@ export async function addCashEntry(_prev: CashEntryState, formData: FormData): P
         select: { id: true, name: true, unit: true },
       });
       if (material) unit = material.unit;
+      else if (!isAdmin)
+        return { ok: false, message: `"${item}" belum ada di daftar stok. Pilih dari daftar, atau minta admin mencatat pembelian pertamanya.` };
       else newMaterial = { name: item, kind: stockKind };
     }
     if (trade) {

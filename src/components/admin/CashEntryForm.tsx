@@ -261,6 +261,11 @@ function EntryFields({
               </button>
             )}
           </p>
+          {stockKind && !isAdmin && item.trim() && !material && (
+            <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+              &quot;{item.trim()}&quot; belum ada di daftar stok. Pilih dari saran, atau minta admin mencatat pembelian pertamanya.
+            </p>
+          )}
           {trade && item.trim() && (
             <div className="rounded-lg bg-gray-50 p-3 text-sm text-gray-700">
               {tradeProduct ? (

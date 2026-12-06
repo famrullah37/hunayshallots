@@ -35,7 +35,8 @@ export async function saveAccount(_prev: FormResult, formData: FormData): Promis
   const text = (k: string, max: number) => String(formData.get(k) ?? "").trim().slice(0, max) || null;
   const name = text("name", 80);
   const type = String(formData.get("type") ?? "");
-  const qris = String(formData.get("qrisPayload") ?? "").replace(/\s+/g, "");
+  // Cash drawer accounts have no bank details or QRIS (QRIS money goes to a bank / e-wallet).
+  const qris = type === "tunai" ? "" : String(formData.get("qrisPayload") ?? "").replace(/\s+/g, "");
   if (!name) return { ok: false, message: "Isi nama akunnya, mis. Kas Toko atau BCA Usaha." };
   if (!isAccountType(type)) return { ok: false, message: "Pilih jenis akunnya." };
   if (qris) {
@@ -45,9 +46,9 @@ export async function saveAccount(_prev: FormResult, formData: FormData): Promis
   const data = {
     name,
     type,
-    bankName: text("bankName", 60),
-    accountNumber: text("accountNumber", 40),
-    holderName: text("holderName", 80),
+    bankName: type === "tunai" ? null : text("bankName", 60),
+    accountNumber: type === "tunai" ? null : text("accountNumber", 40),
+    holderName: type === "tunai" ? null : text("holderName", 80),
     qrisPayload: qris || null,
     sortOrder: Math.round(Number(formData.get("sortOrder")) || 0),
   };
