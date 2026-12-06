@@ -10,7 +10,6 @@ import { STAFF_BACKDATE_DAYS } from "@/lib/cash";
 
 export type FormResult = { ok: boolean; message: string } | null;
 
-const PURCHASED_KINDS = ["bahan_baku", "kemasan"];
 
 function refresh() {
   revalidatePath("/admin/stock");
@@ -112,46 +111,6 @@ export async function setMaterialActive(id: string, isActive: boolean) {
   await prisma.material.updateMany({ where: { id }, data: { isActive } });
   refresh();
   await logActivity("stok", isActive ? "aktifkan bahan" : "nonaktifkan bahan", (await prisma.material.findUnique({ where: { id }, select: { name: true } }))?.name ?? id, id);
-}
-
-/**
- * Hand change from the stock page. mode: "masuk" adds, "pakai" takes out,
- * "opname" sets the stock to the counted amount (the difference is recorded).
- */
-export async function adjustMaterial(id: string, formData: FormData) {
-  const user = await requirePermission("editStock");
-  const mode = String(formData.get("mode") ?? "");
-  const qty = parseQty(formData.get("quantity"));
-  if (!["masuk", "pakai", "opname"].includes(mode)) return;
-  if (!Number.isFinite(qty) || qty < 0 || qty > MAX_QTY) return;
-  if (mode !== "opname" && qty === 0) return;
-  const note = String(formData.get("note") ?? "").trim().slice(0, 200) || null;
-
-  const done = await prisma.$transaction(async (tx) => {
-    const m = await tx.material.findUnique({ where: { id } });
-    if (!m) return null;
-    // Bahan baku / kemasan only come in through a purchase in Kas (price + vendor recorded).
-    if (mode === "masuk" && PURCHASED_KINDS.includes(m.kind)) return null;
-    const change = mode === "masuk" ? qty : mode === "pakai" ? -qty : roundQty(qty - m.stock);
-    await moveMaterial(tx, {
-      materialId: id,
-      quantity: change,
-      reason: mode,
-      date: startOf(toWibDate(new Date())),
-      note: mode === "opname" ? [`hitung fisik ${formatQty(qty)} ${m.unit}`, note].filter(Boolean).join(" · ") : note,
-      createdBy: user.name,
-    });
-    return { m, change };
-  });
-  refresh();
-  if (done)
-    await logActivity(
-      "stok",
-      mode === "opname" ? "hitung fisik" : mode === "pakai" ? "stok keluar" : "stok masuk",
-      `${done.m.name}: ${done.change > 0 ? "+" : ""}${formatQty(done.change)} ${done.m.unit} (jadi ${formatQty(done.m.stock + done.change)})${note ? ` · ${note}` : ""}`,
-      id,
-      user,
-    );
 }
 
 /**

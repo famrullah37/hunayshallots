@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { getProducts } from "@/actions/products";
-import { adjustMaterial, getFifoBatches, getMaterialMovements, getMaterials, saveMaterial, setMaterialActive } from "@/actions/materials";
+import { getFifoBatches, getMaterialMovements, getMaterials, saveMaterial, setMaterialActive } from "@/actions/materials";
 import { LOW_STOCK } from "@/lib/stock";
 import { MATERIAL_KINDS, MOVEMENT_REASONS, formatQty, isMaterialKind, type MaterialKind } from "@/lib/materials";
 import { formatWibDate, toWibDate } from "@/lib/period";
@@ -187,7 +187,7 @@ async function MaterialStock({
                 <th className="px-4 py-3 font-medium">Nama</th>
                 <th className="px-4 py-3 font-medium">Status</th>
                 <th className="px-4 py-3 font-medium text-right">Stok</th>
-                <th className="px-4 py-3 font-medium">Update stok</th>
+                <th className="px-4 py-3 font-medium">Tambah / koreksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
@@ -236,34 +236,21 @@ async function MaterialStock({
                     </td>
                     <td className="px-4 py-3 align-top">
                       {canEdit && m.isActive ? (
-                        <form action={adjustMaterial.bind(null, m.id)} className="flex flex-wrap items-center gap-2">
+                        <span className="flex flex-wrap items-center gap-2">
                           {purchased && (
                             <Link href="/admin/cash" className="px-3 py-1 rounded-lg border border-green-700 text-xs font-semibold text-green-700 hover:bg-green-50">
                               + Beli → catat di Kas
                             </Link>
                           )}
-                          <select name="mode" defaultValue={purchased ? "pakai" : "masuk"} className={input} aria-label="Jenis perubahan">
-                            {!purchased && <option value="masuk">+ Masuk</option>}
-                            <option value="pakai">− Keluar / dipakai</option>
-                            <option value="opname">= Hitung fisik</option>
-                          </select>
-                          <span className="flex items-center gap-1">
-                            <input
-                              name="quantity"
-                              type="number"
-                              step="any"
-                              min={0}
-                              required
-                              className={`w-24 ${input}`}
-                              aria-label={`Jumlah ${m.name}`}
-                            />
-                            <span className="text-xs text-gray-500">{m.unit}</span>
-                          </span>
-                          <input name="note" maxLength={200} placeholder="keterangan" className={`w-32 ${input}`} aria-label="Keterangan" />
-                          <button type="submit" className="px-3 py-1 bg-green-700 text-white rounded-lg text-xs font-semibold hover:bg-green-800">
-                            Simpan
-                          </button>
-                        </form>
+                          {kind === "hasil_produksi" && (
+                            <Link href="/admin/production" className="px-3 py-1 rounded-lg border border-green-700 text-xs font-semibold text-green-700 hover:bg-green-50">
+                              + Catat Goreng
+                            </Link>
+                          )}
+                          <Link href={`/admin/stock/opname?jenis=${kind}`} className="text-xs text-green-700 hover:underline">
+                            Hitung fisik / rusak → Stock Opname
+                          </Link>
+                        </span>
                       ) : (
                         <span className="text-xs text-gray-400">{m.isActive ? "Hanya lihat" : "—"}</span>
                       )}

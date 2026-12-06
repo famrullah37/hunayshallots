@@ -35,21 +35,17 @@ export async function saveAccount(_prev: FormResult, formData: FormData): Promis
   const text = (k: string, max: number) => String(formData.get(k) ?? "").trim().slice(0, max) || null;
   const name = text("name", 80);
   const type = String(formData.get("type") ?? "");
-  // Cash drawer accounts have no bank details or QRIS (QRIS money goes to a bank / e-wallet).
-  const qris = type === "tunai" ? "" : String(formData.get("qrisPayload") ?? "").replace(/\s+/g, "");
+
   if (!name) return { ok: false, message: "Isi nama akunnya, mis. Kas Toko atau BCA Usaha." };
   if (!isAccountType(type)) return { ok: false, message: "Pilih jenis akunnya." };
-  if (qris) {
-    const check = parseQris(qris);
-    if (!check.ok) return { ok: false, message: `QRIS tidak valid: ${check.error}` };
-  }
   const data = {
     name,
     type,
     bankName: type === "tunai" ? null : text("bankName", 60),
     accountNumber: type === "tunai" ? null : text("accountNumber", 40),
     holderName: type === "tunai" ? null : text("holderName", 80),
-    qrisPayload: qris || null,
+    // QRIS is set in its own section; a cash drawer account never keeps one.
+    ...(type === "tunai" ? { qrisPayload: null } : {}),
     sortOrder: Math.round(Number(formData.get("sortOrder")) || 0),
   };
   if (id) await prisma.account.updateMany({ where: { id }, data });
@@ -57,6 +53,41 @@ export async function saveAccount(_prev: FormResult, formData: FormData): Promis
   refresh();
   await logActivity("akun", id ? "ubah" : "tambah", `Akun ${name} (${type})`, id || null);
   return { ok: true, message: id ? `Tersimpan: ${name}` : `Akun ditambahkan: ${name}` };
+}
+
+/** Set (or remove, when empty) the QRIS of a bank / e-wallet account; the POS shows it. */
+export async function saveAccountQris(_prev: FormResult, formData: FormData): Promise<FormResult> {
+  await requireAdmin();
+  const id = String(formData.get("accountId") ?? "");
+  const qris = String(formData.get("qrisPayload") ?? "").replace(/\s+/g, "");
+  const account = await prisma.account.findUnique({ where: { id } });
+  if (!account) return { ok: false, message: "Pilih rekening / e-wallet penerima QRIS." };
+  if (account.type === "tunai") return { ok: false, message: "QRIS tidak bisa dipasang di kas tunai: uangnya masuk ke rekening / e-wallet." };
+  if (qris) {
+    const check = parseQris(qris);
+    if (!check.ok) return { ok: false, message: `QRIS tidak valid: ${check.error}` };
+  }
+  // QRIS money lands in this account, so POS sales paid by QRIS are booked here too.
+  const key = routeSettingKey("qris");
+  await prisma.$transaction([
+    prisma.account.update({ where: { id }, data: { qrisPayload: qris || null } }),
+    ...(qris ? [prisma.siteSettings.upsert({ where: { key }, update: { value: id }, create: { key, value: id } })] : []),
+  ]);
+  refresh();
+  await logActivity("akun", qris ? "pasang QRIS" : "hapus QRIS", `Akun ${account.name}`, id);
+  return {
+    ok: true,
+    message: qris
+      ? `QRIS dipasang di ${account.name}. Pembayaran QRIS di POS masuk ke ${account.name}.`
+      : `QRIS ${account.name} dihapus.`,
+  };
+}
+
+export async function removeAccountQris(id: string) {
+  await requireAdmin();
+  const account = await prisma.account.update({ where: { id }, data: { qrisPayload: null } });
+  refresh();
+  await logActivity("akun", "hapus QRIS", `Akun ${account.name}`, id);
 }
 
 export async function setAccountActive(id: string, isActive: boolean) {

@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { requireAdmin } from "@/actions/auth";
-import { getAccounts, getDefaults, saveDefaults, setAccountActive } from "@/actions/accounts";
+import { getAccounts, getDefaults, removeAccountQris, saveDefaults, setAccountActive } from "@/actions/accounts";
 import { ROUTES, accountIcon, parseQris } from "@/lib/accounts";
 import AccountForm from "@/components/admin/AccountForm";
+import QrisForm from "@/components/admin/QrisForm";
+import DeleteButton from "@/components/admin/DeleteButton";
 import ActionForm from "@/components/admin/ActionForm";
 import SubmitButton from "@/components/admin/SubmitButton";
 
@@ -66,6 +68,37 @@ export default async function AccountsPage() {
         <h2 className="font-semibold text-gray-900 mb-3">Tambah akun</h2>
         <AccountForm />
       </div>
+
+      <h2 className="text-lg font-semibold text-gray-900 mb-1">QRIS untuk POS</h2>
+      <p className="text-sm text-gray-500 mb-3">
+        QRIS dari bank / aplikasi merchant selalu terhubung ke satu rekening. Pasang di sini: di POS, QRIS ini otomatis diberi
+        nominal belanja, dan uangnya tercatat masuk ke rekening tersebut (&quot;Bayar QRIS&quot; di bawah otomatis ikut diarahkan ke sana).
+      </p>
+      {active.filter((a) => a.qrisPayload).map((a) => {
+        const q = parseQris(a.qrisPayload!);
+        return (
+          <div key={a.id} className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-purple-200 bg-purple-50 px-4 py-2 text-sm">
+            <span>
+              <strong>{accountIcon(a.type)} {a.name}</strong>
+              <span className="text-gray-600"> · {q.ok ? q.info.merchant : "QRIS tidak valid"}</span>
+            </span>
+            <DeleteButton
+              action={removeAccountQris.bind(null, a.id)}
+              confirmMessage={`Hapus QRIS dari ${a.name}? POS tidak bisa menampilkan QRIS sampai dipasang lagi.`}
+              className="text-xs text-red-600 hover:underline"
+            >
+              Hapus QRIS
+            </DeleteButton>
+          </div>
+        );
+      })}
+      {active.some((a) => a.type !== "tunai") ? (
+        <div className="bg-white rounded-xl border border-gray-200 p-5 mb-8">
+          <QrisForm accounts={active.filter((a) => a.type !== "tunai").map((a) => ({ id: a.id, name: `${accountIcon(a.type)} ${a.name}`, hasQris: Boolean(a.qrisPayload) }))} />
+        </div>
+      ) : (
+        <p className="mb-8 text-sm text-gray-400">Tambahkan dulu akun rekening bank / e-wallet penerima QRIS.</p>
+      )}
 
       <h2 className="text-lg font-semibold text-gray-900 mb-1">Uang masuk ke akun mana?</h2>
       <p className="text-sm text-gray-500 mb-3">
