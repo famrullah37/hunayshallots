@@ -18,6 +18,8 @@ export type SaleItem = { productId: string; name: string; quantity: number; pric
 export type Sale = {
   channel: StockChannel;
   orderRef: string;
+  /** Order number people know: marketplace / POS receipt number, otherwise the order id. */
+  number: string;
   date: Date;
   status: string;
   items: SaleItem[];
@@ -33,7 +35,7 @@ export type Sale = {
 
 type ProductRef = { id: string; slug: string; nameId: string };
 type ExportOrderLike = { id: string; createdAt: Date; status: string; items: unknown };
-type ManualOrderLike = { id: string; channel: string; createdAt: Date; status: string; items: unknown; platformFee?: number };
+type ManualOrderLike = { id: string; channel: string; createdAt: Date; status: string; items: unknown; platformFee?: number; externalId?: string };
 
 export const paymentKey = (channel: string, orderRef: string) => `${channel}:${orderRef}`;
 
@@ -57,11 +59,21 @@ export function toSales(
   products: ProductRef[],
   paidKeys: Set<string>,
 ): Sale[] {
-  const sale = (channel: StockChannel, orderRef: string, date: Date, status: string, items: SaleItem[], fee = 0, total?: number): Sale => {
+  const sale = (
+    channel: StockChannel,
+    orderRef: string,
+    date: Date,
+    status: string,
+    items: SaleItem[],
+    fee = 0,
+    total?: number,
+    number?: string,
+  ): Sale => {
     const value = items.reduce((sum, i) => sum + i.price * i.quantity, 0);
     return {
     channel,
     orderRef,
+    number: number || orderRef,
     date,
     status,
     items,
@@ -105,9 +117,30 @@ export function toSales(
       ),
     ),
     ...manualOrders.map((o) =>
-      sale(o.channel as StockChannel, o.id, o.createdAt, o.status, o.items as SaleItem[], o.platformFee ?? 0),
+      sale(o.channel as StockChannel, o.id, o.createdAt, o.status, o.items as SaleItem[], o.platformFee ?? 0, undefined, o.externalId),
     ),
   ];
+}
+
+export type ProductSales = { productId: string; name: string; quantity: number; value: number; fee: number };
+
+/**
+ * Sales per product. Marketplace fees are per order: each order's fee is spread over its items
+ * by value, so the per-product profit of TikTok/Shopee sales is not overstated.
+ */
+export function salesByProduct(sales: Sale[], nameById: Map<string, string>): ProductSales[] {
+  const byProduct = new Map<string, ProductSales>();
+  for (const s of sales) {
+    for (const i of s.items) {
+      const key = i.productId || `name:${i.name}`;
+      const row = byProduct.get(key) ?? { productId: i.productId, name: nameById.get(i.productId) ?? i.name, quantity: 0, value: 0, fee: 0 };
+      row.quantity += i.quantity;
+      row.value += i.price * i.quantity;
+      if (s.fee > 0 && s.value > 0) row.fee += (s.fee * i.price * i.quantity) / s.value;
+      byProduct.set(key, row);
+    }
+  }
+  return [...byProduct.values()].sort((a, b) => b.value - a.value);
 }
 
 /** Cash book categories that HPP already stands for: buying them is stock, not an expense. */

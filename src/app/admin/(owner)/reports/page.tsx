@@ -3,7 +3,7 @@ import FinanceTabs from "@/components/admin/FinanceTabs";
 import { getSalesBetween } from "@/actions/sales";
 import PeriodPicker, { periodQuery } from "@/components/admin/PeriodPicker";
 import { getProductCosts } from "@/actions/costs";
-import { CHANNEL_LABELS, type Sale } from "@/lib/sales";
+import { CHANNEL_LABELS, salesByProduct, type Sale } from "@/lib/sales";
 import type { StockChannel } from "@/lib/stock";
 import { formatWibDate as fmt, resolvePeriod } from "@/lib/period";
 
@@ -43,20 +43,7 @@ export default async function ReportsPage({
   }));
 
   const nameById = new Map(products.map((p) => [p.id, p.nameId]));
-  // Marketplace fees are per order: spread each order's fee over its items by value, so the
-  // per-product profit of TikTok/Shopee sales is not overstated.
-  const byProduct = new Map<string, { productId: string; name: string; quantity: number; value: number; fee: number }>();
-  for (const s of sales) {
-    for (const i of s.items) {
-      const key = i.productId || `name:${i.name}`;
-      const row = byProduct.get(key) ?? { productId: i.productId, name: nameById.get(i.productId) ?? i.name, quantity: 0, value: 0, fee: 0 };
-      row.quantity += i.quantity;
-      row.value += i.price * i.quantity;
-      if (s.fee > 0 && s.value > 0) row.fee += (s.fee * i.price * i.quantity) / s.value;
-      byProduct.set(key, row);
-    }
-  }
-  const productRows = [...byProduct.entries()].sort((a, b) => b[1].value - a[1].value);
+  const productRows = salesByProduct(sales, nameById);
 
 
   return (
@@ -74,7 +61,16 @@ export default async function ReportsPage({
         </div>
       )}
 
-      <PeriodPicker path="/admin/reports" period={period} from={range.from} to={range.to} />
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <PeriodPicker path="/admin/reports" period={period} from={range.from} to={range.to} />
+        {/* Plain link: the route sends a file download. */}
+        <a
+          href={`/admin/reports/export?${periodQuery(period, range.from, range.to)}`}
+          className="px-4 py-2 rounded-lg border border-green-700 text-sm font-semibold text-green-700 hover:bg-green-50"
+        >
+          ⬇ Export Excel
+        </a>
+      </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         <Stat label="Omzet" value={rupiah(total.value)} />
@@ -140,12 +136,12 @@ export default async function ReportsPage({
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {productRows.map(([key, p]) => {
+              {productRows.map((p) => {
                 const cost = costs.get(p.productId);
                 const hpp = cost === undefined ? null : cost * p.quantity;
                 const profit = hpp === null ? null : Math.round(p.value - p.fee - hpp);
                 return (
-                  <tr key={key}>
+                  <tr key={p.productId || p.name}>
                     <td className="px-4 py-3 text-gray-900">{p.name}</td>
                     <td className="px-4 py-3 text-right">{p.quantity}</td>
                     <td className="px-4 py-3 text-right font-semibold">{rupiah(p.value)}</td>
