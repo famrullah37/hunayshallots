@@ -1,5 +1,6 @@
 "use server";
 
+import { clampStart, reportStart } from "@/lib/golive";
 import { logActivity } from "@/lib/activity";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
@@ -46,9 +47,11 @@ const methodLabel = (m?: string | null) => PAYMENT_METHODS.find((p) => p.value =
  */
 export async function getCashRows(end: Date): Promise<{ rows: CashRow[]; localOk: boolean }> {
   await requireAdmin();
+  // After go-live only real transactions count (trial data before that day is left out).
+  const from = await reportStart();
   const [entries, payments, defaults] = await Promise.all([
-    prisma.cashEntry.findMany({ where: { date: { lt: end } } }),
-    prisma.orderPayment.findMany({ where: { paidAt: { lt: end } } }),
+    prisma.cashEntry.findMany({ where: { date: { lt: end, ...(from ? { gte: from } : {}) } } }),
+    prisma.orderPayment.findMany({ where: { paidAt: { lt: end, ...(from ? { gte: from } : {}) } } }),
     getAccountDefaults(),
   ]);
   const paymentAccount = new Map(payments.map((p) => [paymentKey(p.channel, p.orderRef), p.accountId]));
@@ -126,13 +129,14 @@ export async function getCashRows(end: Date): Promise<{ rows: CashRow[]; localOk
 /** Transfers between accounts dated before `end`. */
 export async function getTransfers(end: Date) {
   await requireAdmin();
-  return prisma.accountTransfer.findMany({ where: { date: { lt: end } }, orderBy: [{ date: "asc" }, { createdAt: "asc" }] });
+  const from = await reportStart();
+  return prisma.accountTransfer.findMany({ where: { date: { lt: end, ...(from ? { gte: from } : {}) } }, orderBy: [{ date: "asc" }, { createdAt: "asc" }] });
 }
 
 /** Hand-entered entries dated in [start, end), for the financial report. */
 export async function getCashEntriesBetween(start: Date, end: Date) {
   await requireAdmin();
-  return prisma.cashEntry.findMany({ where: { date: { gte: start, lt: end } } });
+  return prisma.cashEntry.findMany({ where: { date: { gte: clampStart(start, await reportStart()), lt: end } } });
 }
 
 /** Entries the signed-in employee recorded recently (no balances). */
@@ -209,6 +213,7 @@ export async function addCashEntry(_prev: CashEntryState, formData: FormData): P
       if (!Number.isInteger(quantity)) return { ok: false, message: "Jumlah barang dagangan harus bilangan bulat (pcs)." };
       product = await prisma.product.findFirst({ where: { nameId: { equals: item, mode: "insensitive" } }, select: { id: true, nameId: true } });
       if (!product) {
+        if (!isAdmin) return { ok: false, message: `"${item}" belum ada di daftar produk. Pilih dari daftar, atau minta admin mencatat pembelian pertamanya.` };
         const price = Number(String(formData.get("sellPrice") ?? "").replace(/\D/g, ""));
         if (!Number.isFinite(price) || price <= 0 || price > 1_000_000_000) return { ok: false, message: "Barang baru: isi harga jualnya." };
         newProduct = { name: item, price };

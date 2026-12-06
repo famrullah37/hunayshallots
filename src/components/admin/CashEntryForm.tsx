@@ -274,6 +274,8 @@ function EntryFields({
                   )}
                   . HPP ikut diperbarui ke harga beli ini.
                 </p>
+              ) : !isAdmin ? (
+                <p className="text-amber-700">Barang ini belum ada di daftar produk. Pilih dari saran, atau minta admin mencatat pembelian pertamanya.</p>
               ) : (
                 <label className="flex flex-wrap items-center gap-2">
                   <span>Barang baru, jadi produk di POS. Harga jual per pcs:</span>

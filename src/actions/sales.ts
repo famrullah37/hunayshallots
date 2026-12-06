@@ -1,5 +1,6 @@
 "use server";
 
+import { clampStart, reportStart } from "@/lib/golive";
 import { requireAdmin } from "@/actions/auth";
 import { getOrdersBetween } from "@/actions/order";
 import { getMarketplaceOrdersBetween } from "@/actions/marketplace";
@@ -12,8 +13,9 @@ import { toSales } from "@/lib/sales";
  * Sold orders (processed or later, not cancelled) from every channel created in [start, end).
  * localOk = false when bawanghunay.com could not be reached, so its orders are missing.
  */
-export async function getSalesBetween(start: Date, end: Date) {
+export async function getSalesBetween(requestedStart: Date, end: Date) {
   await requireAdmin();
+  const start = clampStart(requestedStart, await reportStart());
   const [exportOrders, localOrders, manualOrders, products, payments] = await Promise.all([
     getOrdersBetween(start, end).catch(() => []),
     fetchLocalOrders(),

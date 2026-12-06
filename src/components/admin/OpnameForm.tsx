@@ -35,6 +35,7 @@ function Sheet({ rows, decimals }: { rows: Row[]; decimals: boolean }) {
               <th className="px-4 py-3 font-medium text-right">Stok sistem</th>
               <th className="px-4 py-3 font-medium">Hitung fisik</th>
               <th className="px-4 py-3 font-medium text-right">Selisih</th>
+              <th className="px-4 py-3 font-medium">Catatan barang</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
@@ -80,6 +81,17 @@ function Sheet({ rows, decimals }: { rows: Row[]; decimals: boolean }) {
                   >
                     {diff === null ? "—" : diff === 0 ? "✓ cocok" : `${diff > 0 ? "+" : ""}${formatQty(diff)} ${r.unit}`}
                   </td>
+                  <td className="px-4 py-2">
+                    <input
+                      name="itemNote"
+                      maxLength={200}
+                      placeholder={diff ? "mis. 2 pecah, hilang" : "opsional"}
+                      className={`w-full min-w-40 border rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-green-500 ${
+                        diff ? "border-amber-400" : "border-gray-300"
+                      }`}
+                      aria-label={`Catatan ${r.name}`}
+                    />
+                  </td>
                 </tr>
               );
             })}
@@ -88,11 +100,11 @@ function Sheet({ rows, decimals }: { rows: Row[]; decimals: boolean }) {
       </div>
       <div className="flex flex-wrap items-end gap-3">
         <label className="flex-1 min-w-60">
-          <span className="block text-xs text-gray-500 mb-1">Catatan (opsional)</span>
+          <span className="block text-xs text-gray-500 mb-1">Catatan umum opname (opsional)</span>
           <input
             name="note"
             maxLength={300}
-            placeholder="mis. opname akhir bulan, 2 toples pecah"
+            placeholder="mis. opname akhir bulan"
             className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
           />
         </label>

@@ -1,3 +1,4 @@
+import { reportStart } from "@/lib/golive";
 import Link from "next/link";
 import FinanceTabs from "@/components/admin/FinanceTabs";
 import { getCashRows, getTransfers } from "@/actions/cash";
@@ -26,6 +27,8 @@ type Item = { label: string; value: number; sub?: string };
 export default async function BalanceSheetPage() {
   const today = toWibDate(new Date());
   const end = startOf(addDays(today, 1));
+  const from = await reportStart();
+  const since = from ? { gte: from } : {};
 
   const [{ rows, localOk }, transfers, accounts, { sales }, costs, products, materials, priced, frying, sums, openings] = await Promise.all([
     getCashRows(end),
@@ -41,8 +44,8 @@ export default async function BalanceSheetPage() {
       orderBy: [{ date: "desc" }, { createdAt: "desc" }],
     }),
     getFryingBatches(50),
-    prisma.cashEntry.groupBy({ by: ["category", "type"], where: { date: { lt: end } }, _sum: { amount: true } }),
-    prisma.stockOpening.aggregate({ _sum: { totalValue: true } }),
+    prisma.cashEntry.groupBy({ by: ["category", "type"], where: { date: { lt: end, ...since } }, _sum: { amount: true } }),
+    prisma.stockOpening.aggregate({ where: { date: since }, _sum: { totalValue: true } }),
   ]);
 
   // --- Cash & bank: every cash row plus transfers between accounts.

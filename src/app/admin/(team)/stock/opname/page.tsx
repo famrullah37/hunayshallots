@@ -100,7 +100,10 @@ export default async function OpnamePage({ searchParams }: { searchParams: Promi
                     <tbody>
                       {items.map((i) => (
                         <tr key={i.id} className={i.diff < 0 ? "text-red-700" : i.diff > 0 ? "text-blue-700" : "text-gray-600"}>
-                          <td className="py-0.5">{i.name}</td>
+                          <td className="py-0.5">
+                            {i.name}
+                            {i.note && <span className="block text-gray-500">📝 {i.note}</span>}
+                          </td>
                           <td className="py-0.5 text-right">{formatQty(i.system)}</td>
                           <td className="py-0.5 text-right">{formatQty(i.counted)}</td>
                           <td className="py-0.5 text-right">

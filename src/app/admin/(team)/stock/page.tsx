@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { getProducts } from "@/actions/products";
-import { setStock } from "@/actions/stock";
 import { adjustMaterial, getFifoBatches, getMaterialMovements, getMaterials, saveMaterial, setMaterialActive } from "@/actions/materials";
 import { LOW_STOCK } from "@/lib/stock";
 import { MATERIAL_KINDS, MOVEMENT_REASONS, formatQty, isMaterialKind, type MaterialKind } from "@/lib/materials";
@@ -87,7 +86,7 @@ async function ProductStock({ canEdit }: { canEdit: boolean }) {
       <p className="text-sm text-gray-500 mb-6">
         Produk yang sudah dikemas dan siap dijual. Satu stok untuk semua kanal: hunayshallots.com, bawanghunay.com, TikTok Shop,
         Shopee, dan penjualan langsung (POS). Stok berkurang otomatis saat pesanan diproses, kembali jika pesanan dibatalkan, dan
-        bertambah saat PO Produksi ditandai selesai. Isi jumlah hasil hitung fisik lalu klik Simpan.
+        bertambah saat PO Produksi ditandai selesai atau barang dagangan dibeli di Kas. Koreksi jumlah lewat Stock Opname supaya selisihnya tercatat.
       </p>
 
       <StockAlert products={products} />
@@ -102,7 +101,7 @@ async function ProductStock({ canEdit }: { canEdit: boolean }) {
                 <th className="px-4 py-3 font-medium">Produk</th>
                 <th className="px-4 py-3 font-medium">Status</th>
                 <th className="px-4 py-3 font-medium text-right">Stok</th>
-                <th className="px-4 py-3 font-medium">Update stok</th>
+                <th className="px-4 py-3 font-medium">Koreksi stok</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
@@ -120,20 +119,9 @@ async function ProductStock({ canEdit }: { canEdit: boolean }) {
                     <td className="px-4 py-3 text-right font-semibold text-gray-900">{p.stock}</td>
                     <td className="px-4 py-3">
                       {canEdit ? (
-                        <form action={setStock.bind(null, p.id)} className="flex items-center gap-2">
-                          <input
-                            name="stock"
-                            type="number"
-                            min={0}
-                            defaultValue={Math.max(p.stock, 0)}
-                            required
-                            className={`w-24 ${input}`}
-                            aria-label={`Stok ${p.nameId}`}
-                          />
-                          <button type="submit" className="px-3 py-1 bg-green-700 text-white rounded-lg text-xs font-semibold hover:bg-green-800">
-                            Simpan
-                          </button>
-                        </form>
+                        <Link href="/admin/stock/opname" className="text-xs text-green-700 hover:underline">
+                          Hitung fisik → Stock Opname
+                        </Link>
                       ) : (
                         <span className="text-xs text-gray-400">Hanya lihat</span>
                       )}

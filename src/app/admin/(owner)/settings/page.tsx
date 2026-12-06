@@ -1,15 +1,71 @@
 import { getUsdRate, updateUsdRate } from "@/actions/settings";
 import { getPlatformFeeRates, updatePlatformFeeRates } from "@/actions/costs";
+import { getGoLiveSettings, getResetPreview, resetTrialData, saveGoLiveDate } from "@/actions/golive";
+import ActionForm from "@/components/admin/ActionForm";
+import SubmitButton from "@/components/admin/SubmitButton";
+import { formatWibDate, toWibDate } from "@/lib/period";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Pengaturan | Hunay Admin" };
 
 export default async function SettingsPage() {
-  const [{ rate: usdRate, updatedAt }, feeRates] = await Promise.all([getUsdRate(), getPlatformFeeRates()]);
+  const [{ rate: usdRate, updatedAt }, feeRates, goLive] = await Promise.all([getUsdRate(), getPlatformFeeRates(), getGoLiveSettings()]);
+  const preview = goLive.live ? [] : await getResetPreview();
 
   return (
     <div className="space-y-8">
       <h1 className="text-2xl font-bold text-gray-900">Pengaturan</h1>
+
+      {/* Go-live date and trial reset */}
+      <div className="bg-white rounded-xl border border-gray-200 p-6 max-w-2xl">
+        <h2 className="text-lg font-semibold text-gray-800 mb-1">Tanggal go-live</h2>
+        <p className="text-sm text-gray-500 mb-4">
+          {goLive.live
+            ? `Sudah live sejak ${formatWibDate(goLive.date)}. Laporan Kas, Laba Rugi, Neraca dan Penjualan hanya menghitung transaksi mulai tanggal ini.`
+            : `Sekarang mode uji coba. Mulai ${formatWibDate(goLive.date)}, laporan keuangan hanya menghitung transaksi sejak tanggal itu; data uji coba sebelumnya tidak ikut dihitung.`}
+        </p>
+        <ActionForm action={saveGoLiveDate} className="flex flex-wrap items-end gap-3">
+          <label>
+            <span className="block text-xs text-gray-500 mb-1">Mulai pembukuan resmi</span>
+            <input name="date" type="date" required defaultValue={goLive.date} className="border border-gray-300 rounded-lg px-3 py-2 text-sm" />
+          </label>
+          <SubmitButton className="px-5 py-2 bg-green-700 text-white rounded-lg text-sm font-semibold hover:bg-green-800 disabled:opacity-60">Simpan</SubmitButton>
+        </ActionForm>
+
+        {!goLive.live && (
+          <details className="mt-6 rounded-lg border border-red-200 bg-red-50/50 p-4">
+            <summary className="cursor-pointer text-sm font-semibold text-red-700">Reset data uji coba…</summary>
+            <p className="mt-3 text-sm text-gray-700">
+              Menghapus semua transaksi uji coba dan mengosongkan stok. <strong>Tetap disimpan:</strong> produk, harga, HPP, bahan,
+              kemasan, resep, vendor, akun kas/bank, tim, pengaturan, konten website, dan pesanan website (hunayshallots.com,
+              bawanghunay.com). Hanya bisa dipakai sebelum tanggal go-live.
+              {goLive.resetAt && ` Terakhir direset ${formatWibDate(toWibDate(new Date(goLive.resetAt)))}.`}
+            </p>
+            <ul className="mt-3 grid gap-1 text-sm sm:grid-cols-2">
+              {preview.map((p) => (
+                <li key={p.label} className="flex justify-between gap-2 rounded bg-white px-3 py-1.5">
+                  <span className="text-gray-600">{p.label}</span>
+                  <strong className={p.n ? "text-red-700" : "text-gray-400"}>{p.n}</strong>
+                </li>
+              ))}
+            </ul>
+            <ActionForm action={resetTrialData} className="mt-4 flex flex-wrap items-end gap-3">
+              <label>
+                <span className="block text-xs text-gray-500 mb-1">Ketik RESET</span>
+                <input name="confirm" required autoComplete="off" className="w-32 border border-gray-300 rounded-lg px-3 py-2 text-sm" />
+              </label>
+              <label>
+                <span className="block text-xs text-gray-500 mb-1">Password akun Anda</span>
+                <input name="password" type="password" required autoComplete="current-password" className="w-48 border border-gray-300 rounded-lg px-3 py-2 text-sm" />
+              </label>
+              <SubmitButton className="px-5 py-2 bg-red-600 text-white rounded-lg text-sm font-semibold hover:bg-red-700 disabled:opacity-60">
+                Hapus data uji coba
+              </SubmitButton>
+            </ActionForm>
+            <p className="mt-3 text-xs text-gray-500">Setelah reset: isi Stok Awal (menu Stok) dan catat Modal / saldo awal di Kas.</p>
+          </details>
+        )}
+      </div>
 
       {/* USD exchange rate */}
       <div className="bg-white rounded-xl border border-gray-200 p-6 max-w-lg">

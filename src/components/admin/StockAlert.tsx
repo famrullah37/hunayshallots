@@ -19,7 +19,7 @@ export default function StockAlert({ products }: { products: { nameId: string; s
         {[...empty, ...low].map((p) => `${p.nameId} (${p.stock})`).join(", ")}
       </p>
       <Link href="/admin/stock" className="mt-2 inline-block font-semibold underline">
-        Update stok sekarang →
+        Lihat stok →
       </Link>
     </div>
   );

@@ -78,23 +78,24 @@ export default function AdminNav({
       if (document.hidden && typeof Notification !== "undefined" && Notification.permission !== "granted") return;
       const n = await getNewPoCount().catch(() => null);
       if (n === null) return;
-      if (n > lastCount.current) {
-        const added = n - lastCount.current;
-        beep();
-        if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-          const note = new Notification("PO Produksi baru", {
-            body: `${added} PO baru dari admin menunggu dikerjakan.`,
-            icon: "/hunay_logo.png",
-            tag: "po-baru",
-          });
-          note.onclick = () => {
-            window.focus();
-            router.push(PRODUCTION);
-          };
-        }
-      }
+      const added = n - lastCount.current;
       lastCount.current = n;
       setPolled({ base: serverCount.current, n });
+      if (added <= 0) return;
+      beep();
+      if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+      const title = "PO Produksi baru";
+      const options = { body: `${added} PO baru dari admin menunggu dikerjakan.`, icon: "/hunay_logo.png", tag: "po-baru" };
+      try {
+        const note = new Notification(title, options);
+        note.onclick = () => {
+          window.focus();
+          router.push(PRODUCTION);
+        };
+      } catch {
+        // Android Chrome only shows notifications through a service worker registration.
+        navigator.serviceWorker?.getRegistration().then((reg) => reg?.showNotification(title, options)).catch(() => {});
+      }
     }, POLL_MS);
     return () => clearInterval(timer);
   }, [notifyPos, router]);

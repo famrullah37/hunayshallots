@@ -1,5 +1,6 @@
 "use server";
 
+import { clampStart, reportStart } from "@/lib/golive";
 import { logActivity } from "@/lib/activity";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
@@ -10,7 +11,17 @@ import { startOf, toWibDate } from "@/lib/period";
 import type { FormResult } from "@/actions/materials";
 
 export type OpnameScope = "produk" | "bahan_baku" | "hasil_produksi" | "kemasan";
-export type OpnameItem = { id: string; name: string; unit: string; system: number; counted: number; diff: number; unitValue: number | null };
+export type OpnameItem = {
+  id: string;
+  name: string;
+  unit: string;
+  system: number;
+  counted: number;
+  diff: number;
+  unitValue: number | null;
+  /** Why this item differs, e.g. "2 pecah". */
+  note?: string | null;
+};
 
 const isScope = (v: string): v is OpnameScope => v === "produk" || isMaterialKind(v);
 const scopeLabel = (scope: string) => (scope === "produk" ? "Produk Jadi" : kindLabel(scope));
@@ -66,14 +77,17 @@ export async function saveOpname(scope: string, _prev: FormResult, formData: For
   if (!isScope(scope)) return { ok: false, message: "Jenis stok tidak dikenal." };
   const ids = formData.getAll("itemId").map(String);
   const counts = formData.getAll("counted").map((v) => String(v).trim());
+  const itemNotes = formData.getAll("itemNote").map((v) => String(v).trim().slice(0, 200));
   const note = String(formData.get("note") ?? "").trim().slice(0, 300) || null;
 
   const counted = new Map<string, number>();
+  const notes = new Map<string, string>();
   for (let i = 0; i < ids.length; i++) {
     if (!ids[i] || counts[i] === "") continue;
     const q = scope === "produk" ? Math.round(Number(counts[i])) : parseQty(counts[i]);
     if (!Number.isFinite(q) || q < 0 || q > 10_000_000) return { ok: false, message: "Ada jumlah hitung fisik yang tidak valid." };
     counted.set(ids[i], q);
+    if (itemNotes[i]) notes.set(ids[i], itemNotes[i]);
   }
   if (counted.size === 0) return { ok: false, message: "Isi minimal satu hasil hitung fisik." };
 
@@ -87,7 +101,7 @@ export async function saveOpname(scope: string, _prev: FormResult, formData: For
       const products = await tx.product.findMany({ where: { id: { in: [...counted.keys()] } }, select: { id: true, nameId: true, stock: true } });
       for (const p of products) {
         const c = counted.get(p.id)!;
-        items.push({ id: p.id, name: p.nameId, unit: "pcs", system: p.stock, counted: c, diff: c - p.stock, unitValue: values.get(p.id) ?? null });
+        items.push({ id: p.id, name: p.nameId, unit: "pcs", system: p.stock, counted: c, diff: c - p.stock, unitValue: values.get(p.id) ?? null, note: notes.get(p.id) ?? null });
         if (c !== p.stock) await tx.product.update({ where: { id: p.id }, data: { stock: c } });
       }
     } else {
@@ -95,8 +109,18 @@ export async function saveOpname(scope: string, _prev: FormResult, formData: For
       for (const m of materials) {
         const c = counted.get(m.id)!;
         const diff = roundQty(c - m.stock);
-        items.push({ id: m.id, name: m.name, unit: m.unit, system: m.stock, counted: c, diff, unitValue: values.get(m.id) ?? null });
-        await moveMaterial(tx, { materialId: m.id, quantity: diff, reason: "opname", refType: "opname", refId: id, date, note, createdBy: user.name });
+        const itemNote = notes.get(m.id) ?? null;
+        items.push({ id: m.id, name: m.name, unit: m.unit, system: m.stock, counted: c, diff, unitValue: values.get(m.id) ?? null, note: itemNote });
+        await moveMaterial(tx, {
+          materialId: m.id,
+          quantity: diff,
+          reason: "opname",
+          refType: "opname",
+          refId: id,
+          date,
+          note: [itemNote, note].filter(Boolean).join(" · ") || null,
+          createdBy: user.name,
+        });
       }
     }
     items.sort((a, b) => a.name.localeCompare(b.name));
@@ -109,7 +133,7 @@ export async function saveOpname(scope: string, _prev: FormResult, formData: For
   await logActivity(
     "opname",
     "simpan opname",
-    `${scopeLabel(scope)}: ${items.length} dihitung, ${off.length} selisih${off.length ? ` (${off.slice(0, 8).map((i) => `${i.name} ${i.diff > 0 ? "+" : ""}${i.diff}`).join(", ")})` : ""}`,
+    `${scopeLabel(scope)}: ${items.length} dihitung, ${off.length} selisih${off.length ? ` (${off.slice(0, 8).map((i) => `${i.name} ${i.diff > 0 ? "+" : ""}${i.diff}${i.note ? ` (${i.note})` : ""}`).join(", ")})` : ""}`,
     id,
     user,
   );
@@ -155,6 +179,6 @@ export async function deleteOpname(id: string) {
 /** Sum of stock take differences dated in [start, end), for Laba Rugi (negative = loss). */
 export async function getOpnameValueBetween(start: Date, end: Date) {
   await requireAdmin();
-  const rows = await prisma.stockOpname.findMany({ where: { date: { gte: start, lt: end } }, select: { totalValue: true } });
+  const rows = await prisma.stockOpname.findMany({ where: { date: { gte: clampStart(start, await reportStart()), lt: end } }, select: { totalValue: true } });
   return rows.reduce((s, r) => s + r.totalValue, 0);
 }

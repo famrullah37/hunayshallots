@@ -4,6 +4,8 @@ import { getCurrentUser, logoutAction } from "@/actions/auth";
 import { can, homeFor, roleLabel, type Role } from "@/lib/roles";
 import AdminNav from "@/components/admin/AdminNav";
 import { prisma } from "@/lib/prisma";
+import { getGoLive } from "@/lib/golive";
+import { formatWibDate } from "@/lib/period";
 
 type Nav = { href: string; label: string; roles: Role[]; more?: true; match?: string[] };
 
@@ -37,6 +39,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const newPos = can(user.role, "viewProduction")
     ? await prisma.productionOrder.count({ where: { status: "baru" } }).catch(() => 0)
     : null;
+  const goLive = await getGoLive();
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -65,6 +68,16 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           </form>
         </div>
       </nav>
+      {!goLive.live && (
+        <div className="print:hidden bg-amber-100 text-amber-900 text-sm px-6 py-1.5 text-center">
+          🧪 Mode uji coba · pembukuan resmi mulai {formatWibDate(goLive.date)}
+          {user.role === "admin" && (
+            <Link href="/admin/settings" className="ml-2 underline">
+              atur
+            </Link>
+          )}
+        </div>
+      )}
       <main className="container mx-auto px-6 py-8 max-w-6xl print:p-0 print:max-w-none">{children}</main>
       <footer className="print:hidden container mx-auto px-6 pb-6 max-w-6xl text-xs text-gray-400">
         Versi {process.env.APP_VERSION} · build {process.env.BUILD_TIME} WIB
