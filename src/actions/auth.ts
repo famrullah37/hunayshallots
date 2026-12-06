@@ -10,7 +10,10 @@ import crypto from "crypto";
 import { can, homeFor, isRole, type Permission, type Role } from "@/lib/roles";
 
 const COOKIE_NAME = "admin_token";
-const SESSION_TTL = 60 * 60 * 24 * 7; // 7 days in seconds
+const SESSION_TTL = 60 * 60 * 24 * 7; // cookie lifetime: 7 days in seconds
+// The Redis session dies after this much inactivity; page views and keepAlive() extend it.
+// Keep in step with IDLE_MINUTES in src/lib/idle.ts.
+const IDLE_TTL = 30 * 60;
 const RATE_LIMIT_TTL = 60 * 15; // 15 minutes
 const MAX_ATTEMPTS = 5;
 
@@ -93,7 +96,7 @@ export async function loginAction(formData: FormData) {
   try {
     await redis.del(rateLimitKey).catch(() => {});
     token = generateToken();
-    await redis.setex(getSessionKey(token), SESSION_TTL, sessionValue);
+    await redis.setex(getSessionKey(token), IDLE_TTL, sessionValue);
   } catch (err) {
     console.error("[auth] failed to create session in Redis:", err);
     redirect("/admin/login?error=redis");
@@ -124,6 +127,33 @@ export async function logoutAction() {
 
   cookieStore.delete(COOKIE_NAME);
   redirect("/admin/login");
+}
+
+/**
+ * Extend the session by IDLE_TTL. Called on every admin page view and by the browser while
+ * the user is active, so only real inactivity (or a closed tab) ends the session.
+ */
+export async function keepAlive(): Promise<boolean> {
+  try {
+    const token = (await cookies()).get(COOKIE_NAME)?.value;
+    if (!token) return false;
+    return (await redis.expire(getSessionKey(token), IDLE_TTL)) === 1;
+  } catch {
+    return false;
+  }
+}
+
+/** Logout after inactivity (from the browser's idle timer); logged as such. */
+export async function idleLogoutAction() {
+  const cookieStore = await cookies();
+  const token = cookieStore.get(COOKIE_NAME)?.value;
+  if (token) {
+    const user = await getCurrentUser();
+    if (user) await logActivity("tim", "logout otomatis", "tidak ada kegiatan 30 menit", null, user);
+    await redis.del(getSessionKey(token)).catch(() => {});
+  }
+  cookieStore.delete(COOKIE_NAME);
+  redirect("/admin/login?idle=1");
 }
 
 // Role and active flag are read from the database on every call, so

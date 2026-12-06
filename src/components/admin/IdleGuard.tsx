@@ -1,0 +1,97 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { idleLogoutAction, keepAlive } from "@/actions/auth";
+import { IDLE_MINUTES, IDLE_WARNING_SECONDS } from "@/lib/idle";
+
+const EVENTS = ["mousemove", "mousedown", "keydown", "touchstart", "scroll", "wheel"] as const;
+const PING_MS = 5 * 60_000;
+// The cashier screen waits for customers: it keeps the session alive while it is open.
+const ALWAYS_ON = ["/admin/pos"];
+
+/**
+ * Logs out after IDLE_MINUTES without mouse / keyboard / touch / scroll. A countdown shows a
+ * minute before, with "Tetap masuk". While the user is active the server session is extended
+ * every few minutes, so a long form never expires in the middle of typing.
+ */
+export default function IdleGuard() {
+  const pathname = usePathname();
+  const router = useRouter();
+  const lastActive = useRef(0);
+  const lastPing = useRef(0);
+  const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
+  const alwaysOn = ALWAYS_ON.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+
+  useEffect(() => {
+    const now = Date.now();
+    lastActive.current = now;
+    lastPing.current = now; // the page view itself extended the session
+    const onActivity = () => {
+      lastActive.current = Date.now();
+    };
+    EVENTS.forEach((e) => window.addEventListener(e, onActivity, { passive: true }));
+
+    const timer = setInterval(() => {
+      const t = Date.now();
+      if (alwaysOn) lastActive.current = t;
+      const idleMs = t - lastActive.current;
+      const limitMs = IDLE_MINUTES * 60_000;
+
+      if (idleMs >= limitMs) {
+        clearInterval(timer);
+        void idleLogoutAction();
+        return;
+      }
+      const left = Math.ceil((limitMs - idleMs) / 1000);
+      setSecondsLeft(left <= IDLE_WARNING_SECONDS ? left : null);
+
+      // Active since the last ping: extend the server session.
+      if (lastActive.current > lastPing.current && t - lastPing.current >= PING_MS) {
+        lastPing.current = t;
+        keepAlive().then((alive) => {
+          if (!alive) router.replace("/admin/login?idle=1");
+        });
+      }
+    }, 1000);
+
+    return () => {
+      clearInterval(timer);
+      EVENTS.forEach((e) => window.removeEventListener(e, onActivity));
+    };
+  }, [alwaysOn, pathname, router]);
+
+  if (secondsLeft === null) return null;
+  return (
+    <div className="print:hidden fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="alertdialog" aria-live="assertive">
+      <div className="w-full max-w-sm rounded-xl bg-white p-6 text-center shadow-xl">
+        <p className="text-lg font-semibold text-gray-900">Masih di sana?</p>
+        <p className="mt-2 text-sm text-gray-600">
+          Tidak ada kegiatan selama {IDLE_MINUTES - 1} menit. Anda akan keluar otomatis dalam{" "}
+          <strong className="text-red-600">{secondsLeft} detik</strong>.
+        </p>
+        <div className="mt-5 flex justify-center gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              lastActive.current = Date.now();
+              lastPing.current = Date.now();
+              setSecondsLeft(null);
+              void keepAlive();
+            }}
+            className="rounded-lg bg-green-700 px-5 py-2 text-sm font-semibold text-white hover:bg-green-800"
+          >
+            Tetap masuk
+          </button>
+          <button
+            type="button"
+            onClick={() => void idleLogoutAction()}
+            className="rounded-lg border border-gray-300 px-5 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+          >
+            Keluar
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

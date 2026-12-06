@@ -1,6 +1,7 @@
 import Link from "next/link";
 import Image from "next/image";
-import { getCurrentUser, logoutAction } from "@/actions/auth";
+import { getCurrentUser, keepAlive, logoutAction } from "@/actions/auth";
+import IdleGuard from "@/components/admin/IdleGuard";
 import { can, homeFor, roleLabel, type Role } from "@/lib/roles";
 import AdminNav from "@/components/admin/AdminNav";
 import { prisma } from "@/lib/prisma";
@@ -34,6 +35,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
   // Login page (no session): no admin nav.
   if (!user) return <div className="min-h-screen bg-gray-50">{children}</div>;
+  // Each page view counts as activity: extend the session (it ends after 30 min idle).
+  await keepAlive();
   const items = NAV.filter((n) => n.roles.includes(user.role));
   // POs waiting to be started: badge on Produksi, and a browser notification for the team.
   const newPos = can(user.role, "viewProduction")
@@ -78,6 +81,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           )}
         </div>
       )}
+      <IdleGuard />
       <main className="container mx-auto px-6 py-8 max-w-6xl print:p-0 print:max-w-none">{children}</main>
       <footer className="print:hidden container mx-auto px-6 pb-6 max-w-6xl text-xs text-gray-400">
         Versi {process.env.APP_VERSION} · build {process.env.BUILD_TIME} WIB

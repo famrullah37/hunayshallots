@@ -5,9 +5,9 @@ export const metadata = { title: "Admin Login | Hunay" };
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; ttl?: string }>;
+  searchParams: Promise<{ error?: string; ttl?: string; idle?: string }>;
 }) {
-  const { error, ttl } = await searchParams;
+  const { error, ttl, idle } = await searchParams;
 
   const errorMessage =
     error === "rate"
@@ -25,6 +25,11 @@ export default async function LoginPage({
           <h1 className="text-2xl font-bold text-gray-900">Hunay Admin</h1>
           <p className="text-gray-500 text-sm mt-1">Masukkan password untuk masuk</p>
         </div>
+        {idle && !error && (
+          <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-center text-sm text-amber-800">
+            Anda keluar otomatis karena tidak ada kegiatan. Silakan masuk lagi.
+          </p>
+        )}
         <LoginForm errorMessage={errorMessage} isRateLimited={error === "rate"} />
       </div>
     </div>
