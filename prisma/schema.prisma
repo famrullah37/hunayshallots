@@ -223,9 +223,88 @@ model CashEntry {
   // Account that recorded it (null for the owner account from env). Names are not unique,
   // so "Catatan saya" matches on this.
   createdById String? @map("created_by_id")
+  // Optional unit breakdown: amount = quantity x unitPrice (rounded), e.g. 50 kg x Rp 30.000.
+  quantity    Float?
+  unit        String?
+  unitPrice   Int?    @map("unit_price")
+  // Purchase of a Material: its stock went up by `quantity` (a MaterialMovement with
+  // refType "cash"). Deleting the entry takes it back out.
+  materialId  String? @map("material_id")
   createdAt DateTime @default(now()) @map("created_at")
 
   @@index([date])
   @@index([createdById])
   @@map("cash_entries")
+}
+
+// Stock other than packed products (those keep Product.stock): raw materials (bawang merah,
+// minyak), production output (bawang goreng curah, not packed yet) and packaging (pouch,
+// toples, stiker). See src/lib/materials.ts.
+model Material {
+  id        String   @id @default(cuid())
+  name      String
+  kind      String // "bahan_baku" | "hasil_produksi" | "kemasan"
+  unit      String // kg, liter, pcs, ...
+  stock     Float    @default(0) // may go negative, like Product.stock
+  minStock  Float    @default(0) @map("min_stock") // warn at or below this; 0 = no warning
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("materials")
+}
+
+// Every change to a Material's stock. refType/refId point at what caused it, so it can be
+// undone together: "cash" (CashEntry purchase), "goreng" (a frying batch; refId groups its
+// rows), "po" (ProductionOrder packed). Hand adjustments have no ref.
+model MaterialMovement {
+  id         String   @id @default(cuid())
+  materialId String   @map("material_id")
+  quantity   Float // + in, - out, in the material's unit
+  reason     String // "beli" | "masuk" | "pakai" | "opname" | "goreng" | "kemas"
+  refType    String?  @map("ref_type")
+  refId      String?  @map("ref_id")
+  note       String?
+  date       DateTime // start of the day in WIB
+  createdBy  String?  @map("created_by")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([materialId, date])
+  @@index([refType, refId])
+  @@map("material_movements")
+}
+
+// Packing recipe: what one piece of a product uses, e.g. 0.25 kg bawang goreng curah,
+// 1 pouch, 1 stiker. A finished production order takes quantity x pieces out of stock.
+model ProductMaterial {
+  productId  String @map("product_id")
+  materialId String @map("material_id")
+  quantity   Float
+
+  @@id([productId, materialId])
+  @@map("product_materials")
+}
+
+// Production order (PO) from admin to the production team: pack N pieces of a product.
+// Done = product stock up by producedQty and the recipe's materials down (refType "po").
+model ProductionOrder {
+  id          String    @id @default(cuid())
+  number      String    @unique // PO-261206-01
+  productId   String    @map("product_id")
+  productName String    @map("product_name")
+  quantity    Int // pieces ordered
+  producedQty Int?      @map("produced_qty") // pieces actually packed, set when done
+  status      String    @default("baru") // baru | dikerjakan | selesai | batal
+  dueDate     DateTime? @map("due_date") // start of the day in WIB
+  note        String?
+  doneNote    String?   @map("done_note")
+  createdBy   String?   @map("created_by")
+  doneBy      String?   @map("done_by")
+  doneAt      DateTime? @map("done_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  @@index([status])
+  @@index([createdAt])
+  @@map("production_orders")
 }

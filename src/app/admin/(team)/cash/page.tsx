@@ -7,6 +7,16 @@ import DeleteButton from "@/components/admin/DeleteButton";
 import PeriodPicker, { periodQuery } from "@/components/admin/PeriodPicker";
 import { formatIDR as rupiah } from "@/lib/currency";
 import { formatWibDate as fmt, resolvePeriod, toWibDate } from "@/lib/period";
+import { unitLabel } from "@/lib/materials";
+import { prisma } from "@/lib/prisma";
+
+/** Raw materials and packaging a purchase can be added to. */
+const stockOptions = () =>
+  prisma.material.findMany({
+    where: { isActive: true, kind: { in: ["bahan_baku", "kemasan"] } },
+    select: { id: true, name: true, kind: true, unit: true },
+    orderBy: { name: "asc" },
+  });
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Kas · Keuangan | Hunay Admin" };
@@ -22,7 +32,7 @@ export default async function CashPage({
 
   const { period = "month", from, to } = await searchParams;
   const range = resolvePeriod(period, from, to);
-  const { rows: all, localOk } = await getCashRows(range.end);
+  const [{ rows: all, localOk }, materials] = await Promise.all([getCashRows(range.end), stockOptions()]);
 
   const signed = (r: { type: string; amount: number }) => (r.type === "in" ? r.amount : -r.amount);
   const opening = all.filter((r) => r.date < range.start).reduce((s, r) => s + signed(r), 0);
@@ -70,7 +80,7 @@ export default async function CashPage({
       </div>
 
       <h2 className="text-lg font-semibold text-gray-900 mb-3">Catat uang masuk / keluar</h2>
-      <CashEntryForm isAdmin today={toWibDate(new Date())} />
+      <CashEntryForm isAdmin today={toWibDate(new Date())} materials={materials} />
 
       <h2 className="text-lg font-semibold text-gray-900 mb-1">Arus Kas</h2>
       <p className="text-sm text-gray-500 mb-3">
@@ -141,15 +151,16 @@ export default async function CashPage({
 }
 
 async function StaffCash() {
-  const entries = await getMyCashEntries();
+  const [entries, materials] = await Promise.all([getMyCashEntries(), stockOptions()]);
   return (
     <div>
       <h1 className="text-2xl font-bold text-gray-900 mb-2">Catat Kas</h1>
       <p className="text-sm text-gray-500 mb-4">
-        Catat uang yang keluar (beli bahan baku, kemasan, ongkir, dll.) atau masuk di luar pesanan. Penjualan dari pesanan
-        tidak perlu dicatat di sini. Salah catat? Hubungi admin untuk menghapusnya.
+        Catat uang yang keluar (beli bahan baku, kemasan, ongkir, dll.) atau masuk di luar pesanan. Pilih &quot;Hitung per
+        satuan&quot; untuk mengisi jumlah × harga satuan; pembelian bahan baku / kemasan bisa langsung menambah stok. Penjualan
+        dari pesanan tidak perlu dicatat di sini. Salah catat? Hubungi admin untuk menghapusnya.
       </p>
-      <CashEntryForm isAdmin={false} today={toWibDate(new Date())} />
+      <CashEntryForm isAdmin={false} today={toWibDate(new Date())} materials={materials} />
 
       <h2 className="text-lg font-semibold text-gray-900 mb-3">Catatan saya</h2>
       {entries.length === 0 ? (
@@ -171,7 +182,7 @@ async function StaffCash() {
                 <tr key={e.id}>
                   <td className="px-4 py-3 whitespace-nowrap text-gray-600">{fmt(toWibDate(e.date))}</td>
                   <td className="px-4 py-3 text-gray-900">{e.category}</td>
-                  <td className="px-4 py-3 text-gray-600">{e.note}</td>
+                  <td className="px-4 py-3 text-gray-600">{[unitLabel(e), e.note].filter(Boolean).join(" · ")}</td>
                   <td className="px-4 py-3 text-right text-green-700">{e.type === "in" ? rupiah(e.amount) : ""}</td>
                   <td className="px-4 py-3 text-right text-red-600">{e.type === "out" ? rupiah(e.amount) : ""}</td>
                 </tr>

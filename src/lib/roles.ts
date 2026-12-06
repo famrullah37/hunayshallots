@@ -5,10 +5,10 @@
 export type Role = "admin" | "produksi" | "kasir" | "gudang";
 
 export const ROLES: { value: Role; label: string; desc: string }[] = [
-  { value: "admin", label: "Admin", desc: "semua menu termasuk Dashboard, Laporan Penjualan, saldo dan Laporan Kas, Laporan Keuangan, dan tanda Lunas" },
-  { value: "produksi", label: "Produksi", desc: "Pesanan, Pelanggan, Penawaran, Produk, Stok, dan mencatat Kas" },
+  { value: "admin", label: "Admin", desc: "semua menu termasuk Dashboard, membuat PO Produksi, Laporan Penjualan, saldo dan Laporan Kas, Laporan Keuangan, dan tanda Lunas" },
+  { value: "produksi", label: "Produksi", desc: "Pesanan, Pelanggan, Penawaran, Produk, Stok (produk, bahan baku, hasil produksi, kemasan), mengerjakan PO Produksi dan mencatat goreng, mencatat Kas" },
   { value: "kasir", label: "Kasir", desc: "mencatat penjualan langsung (POS) dan pesanan TikTok Shop/Shopee, mengisi no. HP pembeli dan melihat Pelanggan, melihat Stok, mencatat Kas" },
-  { value: "gudang", label: "Gudang", desc: "update Stok, melihat Pesanan untuk menyiapkan barang, mencatat Kas" },
+  { value: "gudang", label: "Gudang", desc: "update Stok (produk, bahan baku, hasil produksi, kemasan), melihat Pesanan dan PO Produksi, mencatat Kas" },
 ];
 
 const PERMISSIONS = {
@@ -24,6 +24,12 @@ const PERMISSIONS = {
   editStock: ["admin", "produksi", "gudang"],
   // Record cash in/out; balances, the full cash book, deleting and the financial report stay admin-only.
   recordCash: ["admin", "produksi", "kasir", "gudang"],
+  // Production orders (PO): admin issues them, production packs them and marks them done.
+  viewProduction: ["admin", "produksi", "gudang"],
+  createProductionOrder: ["admin"],
+  workProduction: ["admin", "produksi"],
+  // Add / rename materials and set packing recipes; stock changes use editStock.
+  manageMaterials: ["admin"],
 } satisfies Record<string, Role[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

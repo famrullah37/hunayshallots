@@ -1,0 +1,91 @@
+// Stock other than packed products: raw materials, production output (bawang goreng curah,
+// not packed yet) and packaging. Packed products keep using Product.stock (see stock.ts).
+// Every change goes through moveMaterial so the stock and its history stay in step.
+
+import { prisma } from "@/lib/prisma";
+
+export type MaterialKind = "bahan_baku" | "hasil_produksi" | "kemasan";
+
+export const MATERIAL_KINDS: { value: MaterialKind; label: string; hint: string; units: string[] }[] = [
+  { value: "bahan_baku", label: "Bahan Baku", hint: "bawang merah, minyak goreng, tepung, garam", units: ["kg", "liter", "gram", "pcs"] },
+  { value: "hasil_produksi", label: "Hasil Produksi", hint: "bawang goreng curah yang belum dikemas", units: ["kg", "gram"] },
+  { value: "kemasan", label: "Kemasan", hint: "pouch, toples, stiker, kardus, lakban", units: ["pcs", "lembar", "roll", "pak", "dus"] },
+];
+
+export const isMaterialKind = (v: string): v is MaterialKind => MATERIAL_KINDS.some((k) => k.value === v);
+export const kindLabel = (k: string) => MATERIAL_KINDS.find((x) => x.value === k)?.label ?? k;
+
+/** Units offered in the cash book form (free text is allowed too). */
+export const COMMON_UNITS = ["kg", "gram", "liter", "pcs", "pak", "dus", "lembar", "roll", "karung", "ikat", "tabung", "hari", "orang", "kali"];
+
+/** Why a material's stock changed. */
+export const MOVEMENT_REASONS: Record<string, string> = {
+  beli: "Beli (dari Kas)",
+  masuk: "Masuk",
+  pakai: "Dipakai / keluar",
+  opname: "Hitung fisik",
+  goreng: "Produksi goreng",
+  kemas: "Dikemas (PO)",
+};
+
+/** Quantities are kept to 3 decimals (grams in kg, ml in liters). */
+export const roundQty = (n: number) => Math.round(n * 1000) / 1000;
+
+export const formatQty = (n: number) => roundQty(n).toLocaleString("id-ID", { maximumFractionDigits: 3 });
+
+/** Accepts "2.5" and "2,5". Returns NaN for anything else. */
+export function parseQty(value: FormDataEntryValue | null): number {
+  const s = String(value ?? "").trim().replace(",", ".");
+  if (!/^-?\d+(\.\d+)?$/.test(s)) return NaN;
+  return roundQty(Number(s));
+}
+
+export const MAX_QTY = 10_000_000;
+
+type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
+
+export type Movement = {
+  materialId: string;
+  quantity: number; // + in, - out
+  reason: string;
+  date: Date;
+  refType?: string;
+  refId?: string;
+  note?: string | null;
+  createdBy?: string | null;
+};
+
+/** Record the movement and change the stock, inside the caller's transaction. */
+export async function moveMaterial(tx: Tx, m: Movement) {
+  const quantity = roundQty(m.quantity);
+  if (!quantity) return;
+  await tx.materialMovement.create({
+    data: {
+      materialId: m.materialId,
+      quantity,
+      reason: m.reason,
+      date: m.date,
+      refType: m.refType ?? null,
+      refId: m.refId ?? null,
+      note: m.note ?? null,
+      createdBy: m.createdBy ?? null,
+    },
+  });
+  await tx.material.updateMany({ where: { id: m.materialId }, data: { stock: { increment: quantity } } });
+}
+
+/** Undo every movement caused by one thing (a purchase, a frying batch, a PO). */
+export async function reverseMovements(tx: Tx, refType: string, refId: string) {
+  const rows = await tx.materialMovement.findMany({ where: { refType, refId } });
+  for (const r of rows) {
+    await tx.material.updateMany({ where: { id: r.materialId }, data: { stock: { decrement: r.quantity } } });
+  }
+  await tx.materialMovement.deleteMany({ where: { refType, refId } });
+}
+
+/** "50 kg × Rp 30.000" for the cash book, or "" when the entry has no unit breakdown. */
+export function unitLabel(e: { quantity: number | null; unit: string | null; unitPrice: number | null }) {
+  if (e.quantity == null || !e.unit) return "";
+  const price = e.unitPrice != null ? ` × Rp ${e.unitPrice.toLocaleString("id-ID")}` : "";
+  return `${formatQty(e.quantity)} ${e.unit}${price}`;
+}

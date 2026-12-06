@@ -9,6 +9,7 @@ import { formatIDR } from "@/lib/currency";
 import { addDays, isDate, startOf, toWibDate } from "@/lib/period";
 import { paymentKey, toSales } from "@/lib/sales";
 import { PAYMENT_METHODS } from "@/lib/status";
+import { MAX_QTY, moveMaterial, parseQty, reverseMovements, unitLabel } from "@/lib/materials";
 
 export type CashRow = {
   key: string;
@@ -98,7 +99,7 @@ export async function getCashRows(end: Date): Promise<{ rows: CashRow[]; localOk
     date: e.date,
     type: e.type === "out" ? "out" : "in",
     category: e.category,
-    description: [e.note, e.createdBy && `oleh ${e.createdBy}`].filter(Boolean).join(" · "),
+    description: [unitLabel(e), e.note, e.createdBy && `oleh ${e.createdBy}`].filter(Boolean).join(" · "),
     amount: e.amount,
     entryId: e.id,
   }));
@@ -137,7 +138,7 @@ export async function addCashEntry(_prev: CashEntryState, formData: FormData): P
   const category = String(formData.get("category") ?? "");
   const date = String(formData.get("date") ?? "");
   // The amount field may hold "1.250.000": keep digits only.
-  const amount = Number(String(formData.get("amount") ?? "").replace(/\D/g, ""));
+  let amount = Number(String(formData.get("amount") ?? "").replace(/\D/g, ""));
   if (!isCashType(type)) return { ok: false, message: "Pilih dulu: uang keluar atau uang masuk." };
   if (!categoriesFor(isAdmin)[type].some((c) => c.name === category))
     return { ok: false, message: "Pilih kategorinya." };
@@ -146,31 +147,85 @@ export async function addCashEntry(_prev: CashEntryState, formData: FormData): P
   if (!isAdmin && date < addDays(today, -STAFF_BACKDATE_DAYS))
     return { ok: false, message: `Tanggal paling lama ${STAFF_BACKDATE_DAYS} hari yang lalu. Hubungi admin untuk yang lebih lama.` };
   // amount is a 32-bit Int column: stay well under its 2.1 billion limit.
-  if (!Number.isFinite(amount) || amount <= 0) return { ok: false, message: "Isi jumlah uangnya." };
-  if (amount > 2_000_000_000) return { ok: false, message: "Jumlah terlalu besar (maksimal Rp 2 miliar per catatan)." };
+  const byUnit = formData.get("byUnit") === "1";
+  if (!byUnit && (!Number.isFinite(amount) || amount <= 0)) return { ok: false, message: "Isi jumlah uangnya." };
+  if (!byUnit && amount > 2_000_000_000) return { ok: false, message: "Jumlah terlalu besar (maksimal Rp 2 miliar per catatan)." };
 
-  await prisma.cashEntry.create({
-    data: {
-      type,
-      category,
-      amount,
-      date: startOf(date),
-      note: String(formData.get("note") ?? "").trim().slice(0, 300) || null,
-      createdBy: user.name,
-      createdById: user.id,
-    },
+  // Optional unit breakdown (e.g. 50 kg × Rp 30.000). The form already shows the total;
+  // the server recomputes it so the two can never disagree.
+  let quantity: number | null = null;
+  let unit: string | null = null;
+  let unitPrice: number | null = null;
+  let material: { id: string; name: string; unit: string } | null = null;
+  if (byUnit) {
+    quantity = parseQty(formData.get("quantity"));
+    unitPrice = Number(String(formData.get("unitPrice") ?? "").replace(/\D/g, ""));
+    unit = String(formData.get("unit") ?? "").trim().slice(0, 20) || null;
+    if (!Number.isFinite(quantity) || quantity <= 0 || quantity > MAX_QTY) return { ok: false, message: "Isi jumlah barangnya." };
+    if (!Number.isFinite(unitPrice) || unitPrice <= 0 || unitPrice > 2_000_000_000)
+      return { ok: false, message: "Isi harga per satuan." };
+    const materialId = String(formData.get("materialId") ?? "");
+    if (materialId) {
+      // Only purchases of raw materials / packaging add to stock.
+      if (type !== "out") return { ok: false, message: "Tambah stok hanya untuk uang keluar (pembelian)." };
+      material = await prisma.material.findFirst({ where: { id: materialId, isActive: true }, select: { id: true, name: true, unit: true } });
+      if (!material) return { ok: false, message: "Barang untuk stok tidak ditemukan." };
+      unit = material.unit;
+    }
+    if (!unit) return { ok: false, message: "Isi satuannya (mis. kg, pcs)." };
+    amount = Math.round(quantity * unitPrice);
+    if (amount > 2_000_000_000) return { ok: false, message: "Total terlalu besar (maksimal Rp 2 miliar per catatan)." };
+  }
+
+  const note = String(formData.get("note") ?? "").trim().slice(0, 300) || null;
+  await prisma.$transaction(async (tx) => {
+    const entry = await tx.cashEntry.create({
+      data: {
+        type,
+        category,
+        amount,
+        date: startOf(date),
+        note,
+        createdBy: user.name,
+        createdById: user.id,
+        quantity,
+        unit,
+        unitPrice,
+        materialId: material?.id ?? null,
+      },
+    });
+    if (material && quantity)
+      await moveMaterial(tx, {
+        materialId: material.id,
+        quantity,
+        reason: "beli",
+        refType: "cash",
+        refId: entry.id,
+        date: startOf(date),
+        note,
+        createdBy: user.name,
+      });
   });
   revalidatePath("/admin/cash");
   revalidatePath("/admin/finance");
+  if (material) revalidatePath("/admin/stock");
+  const detail = quantity != null ? ` (${unitLabel({ quantity, unit, unitPrice })})` : "";
   return {
     ok: true,
-    message: `Tersimpan: ${type === "out" ? "Uang keluar" : "Uang masuk"} · ${category} · ${formatIDR(amount)}`,
+    message: `Tersimpan: ${type === "out" ? "Uang keluar" : "Uang masuk"} · ${category} · ${formatIDR(amount)}${detail}${
+      material ? ` · stok ${material.name} bertambah` : ""
+    }`,
   };
 }
 
 export async function deleteCashEntry(id: string) {
   await requireAdmin();
-  await prisma.cashEntry.deleteMany({ where: { id } });
+  // A purchase that added stock takes it back out.
+  await prisma.$transaction(async (tx) => {
+    await reverseMovements(tx, "cash", id);
+    await tx.cashEntry.deleteMany({ where: { id } });
+  });
   revalidatePath("/admin/cash");
   revalidatePath("/admin/finance");
+  revalidatePath("/admin/stock");
 }

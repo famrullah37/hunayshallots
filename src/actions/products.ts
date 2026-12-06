@@ -89,6 +89,7 @@ export async function deleteProduct(id: string) {
   await requireTeam();
   await prisma.product.delete({ where: { id } });
   await prisma.productCost.deleteMany({ where: { productId: id } });
+  await prisma.productMaterial.deleteMany({ where: { productId: id } });
   revalidatePath("/admin/products");
   revalidatePath("/");
   revalidatePath("/products");

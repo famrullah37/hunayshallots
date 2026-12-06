@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import { addCashEntry, type CashEntryState } from "@/actions/cash";
 import { STAFF_BACKDATE_DAYS, categoriesFor, type CashType } from "@/lib/cash";
 import { formatIDR } from "@/lib/currency";
+import { COMMON_UNITS, formatQty } from "@/lib/materials";
 import { addDays } from "@/lib/period";
 import SubmitButton from "@/components/admin/SubmitButton";
 
@@ -16,7 +17,21 @@ const field = "w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:
  */
 type FormState = (NonNullable<CashEntryState> & { saved: number }) | null;
 
-export default function CashEntryForm({ isAdmin, today }: { isAdmin: boolean; today: string }) {
+/** Stock items a purchase can be added to (Bahan baku / Kemasan). */
+export type StockOption = { id: string; name: string; kind: string; unit: string };
+
+// Purchases in these categories can add to the matching stock, and default to "per satuan".
+const STOCK_KIND: Record<string, string> = { "Bahan baku": "bahan_baku", Kemasan: "kemasan" };
+
+export default function CashEntryForm({
+  isAdmin,
+  today,
+  materials = [],
+}: {
+  isAdmin: boolean;
+  today: string;
+  materials?: StockOption[];
+}) {
   // `saved` counts successful saves; used as the fields' key so the form clears after each one.
   const [state, action] = useActionState<FormState, FormData>(async (prev, formData) => {
     const result = await addCashEntry(prev, formData);
@@ -38,7 +53,7 @@ export default function CashEntryForm({ isAdmin, today }: { isAdmin: boolean; to
           {state.message}
         </p>
       )}
-      <EntryFields key={formKey} action={action} isAdmin={isAdmin} today={today} />
+      <EntryFields key={formKey} action={action} isAdmin={isAdmin} today={today} materials={materials} />
     </div>
   );
 }
@@ -47,23 +62,42 @@ function EntryFields({
   action,
   isAdmin,
   today,
+  materials,
 }: {
   action: (formData: FormData) => void;
   isAdmin: boolean;
   today: string;
+  materials: StockOption[];
 }) {
   const [type, setType] = useState<CashType | "">("");
   const [category, setCategory] = useState("");
   const [amount, setAmount] = useState("");
+  const [byUnit, setByUnit] = useState(false);
+  const [qty, setQty] = useState("");
+  const [unit, setUnit] = useState("");
+  const [unitPrice, setUnitPrice] = useState("");
+  const [materialId, setMaterialId] = useState("");
   const [date, setDate] = useState(today);
   const categories = type ? categoriesFor(isAdmin)[type] : [];
   const hint = categories.find((c) => c.name === category)?.hint;
   const digits = amount.replace(/\D/g, "");
   const yesterday = addDays(today, -1);
 
+  const stockKind = type === "out" ? STOCK_KIND[category] : undefined;
+  const stockOptions = stockKind ? materials.filter((m) => m.kind === stockKind) : [];
+  const material = stockOptions.find((m) => m.id === materialId);
+  const priceDigits = unitPrice.replace(/\D/g, "");
+  const qtyNum = Number(qty.replace(",", "."));
+  const unitTotal = qtyNum > 0 && priceDigits ? Math.round(qtyNum * Number(priceDigits)) : 0;
+
   const pickType = (t: CashType) => {
     setType(t);
     setCategory("");
+  };
+  const pickCategory = (name: string) => {
+    setCategory(name);
+    setMaterialId("");
+    setByUnit(type === "out" && name in STOCK_KIND);
   };
   const quick = (active: boolean) =>
     `px-3 py-1.5 rounded-lg text-xs font-semibold border ${active ? "bg-green-700 text-white border-green-700" : "border-gray-300 text-gray-600 hover:border-green-700"}`;
@@ -103,7 +137,7 @@ function EntryFields({
               <button
                 key={c.name}
                 type="button"
-                onClick={() => setCategory(c.name)}
+                onClick={() => pickCategory(c.name)}
                 aria-pressed={category === c.name}
                 className={`rounded-full px-3 py-1.5 text-sm border transition ${
                   category === c.name ? "bg-green-700 text-white border-green-700" : "border-gray-300 text-gray-700 hover:border-green-700"
@@ -120,6 +154,103 @@ function EntryFields({
       {category && (
         <>
           <Step n={3} title="Berapa jumlahnya?">
+            <div className="mb-3 flex flex-wrap gap-2">
+              <button type="button" onClick={() => setByUnit(false)} className={quick(!byUnit)}>
+                Total langsung
+              </button>
+              <button type="button" onClick={() => setByUnit(true)} className={quick(byUnit)}>
+                Hitung per satuan (kg, pcs, …)
+              </button>
+            </div>
+            {byUnit ? (
+              <div className="space-y-3">
+                <input type="hidden" name="byUnit" value="1" />
+                <input type="hidden" name="materialId" value={material?.id ?? ""} />
+                {stockOptions.length > 0 && (
+                  <label className="block max-w-md">
+                    <span className="block text-xs text-gray-500 mb-1">Barang apa? (stok otomatis bertambah)</span>
+                    <select
+                      value={materialId}
+                      onChange={(e) => {
+                        setMaterialId(e.target.value);
+                        const m = stockOptions.find((o) => o.id === e.target.value);
+                        if (m) setUnit(m.unit);
+                      }}
+                      className={field}
+                    >
+                      <option value="">— tidak menambah stok —</option>
+                      {stockOptions.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name} ({m.unit})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <div className="grid grid-cols-2 sm:grid-cols-[8rem_8rem_1fr] gap-3 max-w-xl">
+                  <label>
+                    <span className="block text-xs text-gray-500 mb-1">Jumlah</span>
+                    <input
+                      name="quantity"
+                      type="number"
+                      step="any"
+                      min="0"
+                      inputMode="decimal"
+                      required
+                      value={qty}
+                      onChange={(e) => setQty(e.target.value)}
+                      placeholder="mis. 50"
+                      className={field}
+                    />
+                  </label>
+                  <label>
+                    <span className="block text-xs text-gray-500 mb-1">Satuan</span>
+                    <input
+                      name="unit"
+                      list="cash-units"
+                      required
+                      maxLength={20}
+                      value={material ? material.unit : unit}
+                      readOnly={Boolean(material)}
+                      onChange={(e) => setUnit(e.target.value)}
+                      placeholder="kg"
+                      className={`${field} ${material ? "bg-gray-50" : ""}`}
+                    />
+                    <datalist id="cash-units">
+                      {COMMON_UNITS.map((u) => (
+                        <option key={u} value={u} />
+                      ))}
+                    </datalist>
+                  </label>
+                  <label className="col-span-2 sm:col-span-1">
+                    <span className="block text-xs text-gray-500 mb-1">Harga per {material?.unit || unit || "satuan"}</span>
+                    <div className="flex items-center border border-gray-300 rounded-lg overflow-hidden focus-within:ring-2 focus-within:ring-green-500">
+                      <span className="bg-gray-50 px-3 py-2 text-sm text-gray-500 border-r border-gray-300 select-none">Rp</span>
+                      <input
+                        name="unitPrice"
+                        inputMode="numeric"
+                        autoComplete="off"
+                        required
+                        value={priceDigits ? Number(priceDigits).toLocaleString("id-ID") : ""}
+                        onChange={(e) => setUnitPrice(e.target.value)}
+                        placeholder="0"
+                        className="flex-1 min-w-0 px-3 py-2 text-sm focus:outline-none"
+                      />
+                    </div>
+                  </label>
+                </div>
+                <p className="text-sm text-gray-700">
+                  Total:{" "}
+                  <strong className={type === "out" ? "text-red-700" : "text-green-700"}>{formatIDR(unitTotal)}</strong>
+                  {unitTotal > 0 && (
+                    <span className="text-gray-500">
+                      {" "}
+                      = {formatQty(qtyNum)} {material?.unit || unit} × {formatIDR(Number(priceDigits))}
+                    </span>
+                  )}
+                </p>
+              </div>
+            ) : (
             <div className="flex items-center border border-gray-300 rounded-lg overflow-hidden focus-within:ring-2 focus-within:ring-green-500 max-w-xs">
               <span className="bg-gray-50 px-3 py-2 text-sm text-gray-500 border-r border-gray-300 select-none">Rp</span>
               <input
@@ -134,7 +265,8 @@ function EntryFields({
                 aria-label="Jumlah dalam Rupiah"
               />
             </div>
-            {digits && <p className="mt-1 text-xs text-gray-500">{formatIDR(Number(digits))}</p>}
+            )}
+            {!byUnit && digits && <p className="mt-1 text-xs text-gray-500">{formatIDR(Number(digits))}</p>}
           </Step>
 
           <Step n={4} title="Kapan?">

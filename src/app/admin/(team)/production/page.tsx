@@ -1,0 +1,345 @@
+import Link from "next/link";
+import { requirePermission } from "@/actions/auth";
+import {
+  cancelProductionOrder,
+  completeProductionOrder,
+  getProductionOrders,
+  getRecipes,
+  startProductionOrder,
+} from "@/actions/production";
+import { deleteFryingBatch, getFryingBatches, recordFryingBatch } from "@/actions/materials";
+import { prisma } from "@/lib/prisma";
+import { can } from "@/lib/roles";
+import { formatQty } from "@/lib/materials";
+import { formatWibDate, toWibDate } from "@/lib/period";
+import ActionForm from "@/components/admin/ActionForm";
+import DeleteButton from "@/components/admin/DeleteButton";
+import SubmitButton from "@/components/admin/SubmitButton";
+import ProductionOrderForm from "@/components/admin/ProductionOrderForm";
+
+export const dynamic = "force-dynamic";
+export const metadata = { title: "Produksi | Hunay Admin" };
+
+const STATUS: Record<string, { label: string; className: string }> = {
+  baru: { label: "Baru", className: "bg-blue-100 text-blue-700" },
+  dikerjakan: { label: "Dikerjakan", className: "bg-amber-100 text-amber-700" },
+  selesai: { label: "Selesai", className: "bg-green-100 text-green-700" },
+  batal: { label: "Batal", className: "bg-gray-100 text-gray-500" },
+};
+
+const input = "border border-gray-300 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-green-500";
+const btn = "px-3 py-1.5 rounded-lg text-xs font-semibold transition disabled:opacity-60";
+
+export default async function ProductionPage() {
+  const user = await requirePermission("viewProduction");
+  const canCreate = can(user.role, "createProductionOrder");
+  const canWork = can(user.role, "workProduction");
+  const today = toWibDate(new Date());
+
+  const [{ open, closed }, recipes, materials, products, batches] = await Promise.all([
+    getProductionOrders(),
+    getRecipes(),
+    prisma.material.findMany({ orderBy: { name: "asc" } }),
+    prisma.product.findMany({
+      where: { isActive: true },
+      select: { id: true, nameId: true, stock: true },
+      orderBy: [{ sortOrder: "asc" }, { nameId: "asc" }],
+    }),
+    getFryingBatches(),
+  ]);
+  const matById = new Map(materials.map((m) => [m.id, m]));
+  const rawMaterials = materials.filter((m) => m.kind === "bahan_baku" && m.isActive);
+  const outputs = materials.filter((m) => m.kind === "hasil_produksi" && m.isActive);
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2">
+        <h1 className="text-2xl font-bold text-gray-900">Produksi</h1>
+        <Link href="/admin/production/resep" className="text-sm text-green-700 hover:underline">
+          Resep kemasan per pcs →
+        </Link>
+      </div>
+      <p className="text-sm text-gray-500 mb-6">
+        Alur: <strong>bahan baku</strong> digoreng menjadi <strong>hasil produksi</strong> (bawang goreng curah) → admin membuat{" "}
+        <strong>PO</strong> untuk dikemas → produksi menandai selesai, stok produk jadi bertambah dan hasil produksi + kemasan
+        berkurang sesuai resep.
+      </p>
+
+      {canCreate && (
+        <section className="mb-8">
+          <h2 className="text-lg font-semibold text-gray-900 mb-3">Buat PO pengemasan</h2>
+          <ProductionOrderForm
+            products={products.map((p) => ({ id: p.id, name: p.nameId, stock: p.stock }))}
+            recipes={Object.fromEntries(recipes)}
+            materials={materials.map((m) => ({ id: m.id, name: m.name, unit: m.unit, stock: m.stock }))}
+            today={today}
+          />
+        </section>
+      )}
+
+      <section className="mb-8">
+        <h2 className="text-lg font-semibold text-gray-900 mb-3">PO berjalan ({open.length})</h2>
+        {open.length === 0 ? (
+          <div className="bg-white rounded-xl border border-gray-200 p-8 text-center text-gray-500">Tidak ada PO yang perlu dikerjakan.</div>
+        ) : (
+          <div className="grid gap-4 md:grid-cols-2">
+            {open.map((po) => {
+              const late = po.dueDate && toWibDate(po.dueDate) < today;
+              const recipe = recipes.get(po.productId) ?? [];
+              return (
+                <div key={po.id} className="bg-white rounded-xl border border-gray-200 p-5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-xs text-gray-400">{po.number}</p>
+                      <p className="text-lg font-bold text-gray-900">
+                        {po.quantity} pcs · {po.productName}
+                      </p>
+                    </div>
+                    <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${STATUS[po.status].className}`}>
+                      {STATUS[po.status].label}
+                    </span>
+                  </div>
+                  <p className={`mt-1 text-sm ${late ? "text-red-600 font-semibold" : "text-gray-600"}`}>
+                    {po.dueDate ? `Target: ${formatWibDate(toWibDate(po.dueDate))}${late ? " (lewat)" : ""}` : "Tanpa target tanggal"}
+                  </p>
+                  {po.note && <p className="mt-1 text-sm text-gray-700">📝 {po.note}</p>}
+                  <p className="mt-1 text-xs text-gray-400">
+                    Dibuat {formatWibDate(toWibDate(po.createdAt))}
+                    {po.createdBy && ` oleh ${po.createdBy}`}
+                  </p>
+
+                  {recipe.length > 0 && (
+                    <ul className="mt-3 rounded-lg bg-gray-50 p-3 text-xs space-y-0.5">
+                      {recipe.map((r) => {
+                        const m = matById.get(r.materialId);
+                        if (!m) return null;
+                        const need = r.quantity * po.quantity;
+                        return (
+                          <li key={r.materialId} className={need > m.stock ? "text-red-600" : "text-gray-600"}>
+                            {m.name}: butuh {formatQty(need)} {m.unit}, stok {formatQty(m.stock)} {m.unit}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+
+                  {canWork && (
+                    <div className="mt-4 space-y-3">
+                      {po.status === "baru" && (
+                        <form action={startProductionOrder.bind(null, po.id)}>
+                          <button type="submit" className={`${btn} bg-amber-500 text-white hover:bg-amber-600`}>
+                            ▶ Mulai kerjakan
+                          </button>
+                        </form>
+                      )}
+                      <ActionForm action={completeProductionOrder.bind(null, po.id)} className="flex flex-wrap items-end gap-2">
+                        <label>
+                          <span className="block text-xs text-gray-500 mb-1">Jadi (pcs)</span>
+                          <input name="producedQty" type="number" min={1} required defaultValue={po.quantity} className={`w-24 ${input}`} />
+                        </label>
+                        <label className="flex-1 min-w-32">
+                          <span className="block text-xs text-gray-500 mb-1">Catatan</span>
+                          <input name="doneNote" maxLength={300} placeholder="opsional" className={`w-full ${input}`} />
+                        </label>
+                        <SubmitButton className={`${btn} bg-green-700 text-white hover:bg-green-800 py-2`}>✓ Selesai</SubmitButton>
+                      </ActionForm>
+                    </div>
+                  )}
+                  {canCreate && (
+                    <div className="mt-3 text-right">
+                      <DeleteButton
+                        action={cancelProductionOrder.bind(null, po.id)}
+                        confirmMessage={`Batalkan ${po.number}?`}
+                        className="text-xs text-red-600 hover:underline"
+                      >
+                        Batalkan PO
+                      </DeleteButton>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      <section className="mb-8">
+        <h2 className="text-lg font-semibold text-gray-900 mb-1">Produksi goreng</h2>
+        <p className="text-sm text-gray-500 mb-3">
+          Catat bahan baku yang dipakai dan berat hasilnya. Stok bahan baku berkurang, stok hasil produksi bertambah.
+        </p>
+        {canWork &&
+          (rawMaterials.length === 0 || outputs.length === 0 ? (
+            <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+              Tambahkan dulu{rawMaterials.length === 0 && " bahan baku"}
+              {rawMaterials.length === 0 && outputs.length === 0 && " dan"}
+              {outputs.length === 0 && " hasil produksi (mis. Bawang goreng curah)"} di menu{" "}
+              <Link href={`/admin/stock?tab=${rawMaterials.length === 0 ? "bahan_baku" : "hasil_produksi"}`} className="underline">
+                Stok
+              </Link>
+              .
+            </div>
+          ) : (
+            <div className="mb-4">
+              <ActionForm action={recordFryingBatch} className="bg-white rounded-xl border border-gray-200 p-5 space-y-4">
+                <div>
+                  <p className="text-sm font-semibold text-gray-800 mb-2">Bahan baku yang dipakai (kosongkan yang tidak dipakai)</p>
+                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                    {rawMaterials.map((m) => (
+                      <label key={m.id} className="flex items-center gap-2 text-sm">
+                        <input type="hidden" name="inputId" value={m.id} />
+                        <input name="inputQty" type="number" step="any" min={0} className={`w-24 ${input}`} aria-label={m.name} />
+                        <span className="text-gray-500 w-10">{m.unit}</span>
+                        <span className="text-gray-900">
+                          {m.name} <span className="text-xs text-gray-400">(stok {formatQty(m.stock)})</span>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-end gap-3">
+                  <label>
+                    <span className="block text-xs text-gray-500 mb-1">Hasilnya</span>
+                    <select name="outputId" required defaultValue={outputs[0]?.id} className={input}>
+                      {outputs.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name} ({m.unit})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    <span className="block text-xs text-gray-500 mb-1">Berat hasil</span>
+                    <input name="outputQty" type="number" step="any" min={0} required className={`w-28 ${input}`} />
+                  </label>
+                  <label>
+                    <span className="block text-xs text-gray-500 mb-1">Tanggal</span>
+                    <input name="date" type="date" required defaultValue={today} max={today} className={input} />
+                  </label>
+                  <label className="flex-1 min-w-40">
+                    <span className="block text-xs text-gray-500 mb-1">Catatan</span>
+                    <input name="note" maxLength={200} placeholder="opsional" className={`w-full ${input}`} />
+                  </label>
+                </div>
+                <SubmitButton className="bg-green-700 hover:bg-green-800 text-white font-semibold rounded-lg px-6 py-2.5 text-sm transition disabled:opacity-60">
+                  Simpan Produksi Goreng
+                </SubmitButton>
+              </ActionForm>
+            </div>
+          ))}
+
+        {batches.length > 0 && (
+          <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-gray-50 text-gray-600 text-left">
+                <tr>
+                  <th className="px-4 py-3 font-medium">Tanggal</th>
+                  <th className="px-4 py-3 font-medium">Bahan dipakai</th>
+                  <th className="px-4 py-3 font-medium">Hasil</th>
+                  <th className="px-4 py-3 font-medium text-right">Rendemen</th>
+                  <th className="px-4 py-3" />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {batches.map((b) => {
+                  const out = matById.get(b.materialId);
+                  // Yield against inputs in the same unit (e.g. kg bawang merah → kg curah).
+                  const sameUnit = b.inputs.filter((i) => matById.get(i.materialId)?.unit === out?.unit);
+                  const inputTotal = sameUnit.reduce((s, i) => s - i.quantity, 0);
+                  return (
+                    <tr key={b.id}>
+                      <td className="px-4 py-2 whitespace-nowrap text-gray-600">{formatWibDate(toWibDate(b.date))}</td>
+                      <td className="px-4 py-2 text-gray-700">
+                        {b.inputs
+                          .map((i) => {
+                            const m = matById.get(i.materialId);
+                            return `${formatQty(-i.quantity)} ${m?.unit ?? ""} ${m?.name ?? ""}`;
+                          })
+                          .join(", ")}
+                        {(b.note || b.createdBy) && (
+                          <span className="block text-xs text-gray-400">{[b.note, b.createdBy && `oleh ${b.createdBy}`].filter(Boolean).join(" · ")}</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-2 font-semibold text-green-700 whitespace-nowrap">
+                        {formatQty(b.quantity)} {out?.unit} {out?.name}
+                      </td>
+                      <td className="px-4 py-2 text-right text-gray-600">
+                        {inputTotal > 0 ? `${Math.round((b.quantity / inputTotal) * 100)}%` : "—"}
+                      </td>
+                      <td className="px-4 py-2 text-right">
+                        {canCreate && b.refId && (
+                          <DeleteButton
+                            action={deleteFryingBatch.bind(null, b.refId)}
+                            confirmMessage="Hapus catatan produksi goreng ini? Stok bahan baku dan hasil produksi dikembalikan."
+                            className="text-xs text-red-600 hover:underline"
+                          >
+                            Hapus
+                          </DeleteButton>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section>
+        <h2 className="text-lg font-semibold text-gray-900 mb-3">Riwayat PO</h2>
+        {closed.length === 0 ? (
+          <div className="bg-white rounded-xl border border-gray-200 p-8 text-center text-gray-500">Belum ada.</div>
+        ) : (
+          <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-gray-50 text-gray-600 text-left">
+                <tr>
+                  <th className="px-4 py-3 font-medium">No. PO</th>
+                  <th className="px-4 py-3 font-medium">Produk</th>
+                  <th className="px-4 py-3 font-medium text-right">Dipesan</th>
+                  <th className="px-4 py-3 font-medium text-right">Jadi</th>
+                  <th className="px-4 py-3 font-medium">Status</th>
+                  <th className="px-4 py-3 font-medium">Selesai</th>
+                  <th className="px-4 py-3" />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {closed.map((po) => (
+                  <tr key={po.id}>
+                    <td className="px-4 py-2 whitespace-nowrap text-gray-600">{po.number}</td>
+                    <td className="px-4 py-2 text-gray-900">
+                      {po.productName}
+                      {po.doneNote && <span className="block text-xs text-gray-400">{po.doneNote}</span>}
+                    </td>
+                    <td className="px-4 py-2 text-right">{po.quantity}</td>
+                    <td className="px-4 py-2 text-right font-semibold">{po.producedQty ?? "—"}</td>
+                    <td className="px-4 py-2">
+                      <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${STATUS[po.status].className}`}>
+                        {STATUS[po.status].label}
+                      </span>
+                    </td>
+                    <td className="px-4 py-2 text-gray-600 whitespace-nowrap">
+                      {po.doneAt ? `${formatWibDate(toWibDate(po.doneAt))}${po.doneBy ? ` · ${po.doneBy}` : ""}` : "—"}
+                    </td>
+                    <td className="px-4 py-2 text-right">
+                      {canCreate && po.status === "selesai" && (
+                        <DeleteButton
+                          action={cancelProductionOrder.bind(null, po.id)}
+                          confirmMessage={`Batalkan ${po.number}? Stok ${po.productName} dikurangi ${po.producedQty} pcs dan bahan/kemasan dikembalikan.`}
+                          className="text-xs text-red-600 hover:underline"
+                        >
+                          Batalkan
+                        </DeleteButton>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

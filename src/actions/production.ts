@@ -1,0 +1,173 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { prisma } from "@/lib/prisma";
+import { requirePermission } from "@/actions/auth";
+import { MAX_QTY, formatQty, moveMaterial, parseQty, reverseMovements } from "@/lib/materials";
+import { isDate, startOf, toWibDate } from "@/lib/period";
+import type { FormResult } from "@/actions/materials";
+
+function refresh() {
+  revalidatePath("/admin/production");
+  revalidatePath("/admin/stock");
+  revalidatePath("/admin");
+}
+
+export async function getProductionOrders() {
+  await requirePermission("viewProduction");
+  // Open orders first (oldest due first), then the latest 50 closed ones.
+  const [open, closed] = await Promise.all([
+    prisma.productionOrder.findMany({
+      where: { status: { in: ["baru", "dikerjakan"] } },
+      orderBy: [{ dueDate: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }],
+    }),
+    prisma.productionOrder.findMany({
+      where: { status: { in: ["selesai", "batal"] } },
+      orderBy: { updatedAt: "desc" },
+      take: 50,
+    }),
+  ]);
+  return { open, closed };
+}
+
+/** productId → [{ materialId, quantity per piece }] */
+export async function getRecipes() {
+  await requirePermission("viewProduction");
+  const rows = await prisma.productMaterial.findMany();
+  const map = new Map<string, { materialId: string; quantity: number }[]>();
+  for (const r of rows) map.set(r.productId, [...(map.get(r.productId) ?? []), { materialId: r.materialId, quantity: r.quantity }]);
+  return map;
+}
+
+/** Replace a product's packing recipe with the rows in the form (empty quantity = remove). */
+export async function saveRecipe(productId: string, _prev: FormResult, formData: FormData): Promise<FormResult> {
+  await requirePermission("manageMaterials");
+  const ids = formData.getAll("materialId").map(String);
+  const qtys = formData.getAll("quantity").map((v) => (String(v).trim() ? parseQty(v) : 0));
+  const rows = new Map<string, number>();
+  for (let i = 0; i < ids.length; i++) {
+    if (!ids[i] || !qtys[i]) continue;
+    if (!Number.isFinite(qtys[i]) || qtys[i] < 0 || qtys[i] > 10_000) return { ok: false, message: "Ada jumlah yang tidak valid." };
+    rows.set(ids[i], qtys[i]);
+  }
+  const known = await prisma.material.count({ where: { id: { in: [...rows.keys()] } } });
+  if (known !== rows.size) return { ok: false, message: "Ada bahan yang tidak dikenal." };
+
+  await prisma.$transaction([
+    prisma.productMaterial.deleteMany({ where: { productId } }),
+    prisma.productMaterial.createMany({
+      data: [...rows].map(([materialId, quantity]) => ({ productId, materialId, quantity })),
+    }),
+  ]);
+  refresh();
+  return { ok: true, message: rows.size ? `Tersimpan (${rows.size} bahan per pcs).` : "Resep dikosongkan." };
+}
+
+/** PO-yymmdd-NN, numbered per day. */
+async function nextNumber() {
+  const today = toWibDate(new Date());
+  const prefix = `PO-${today.slice(2).replaceAll("-", "")}-`;
+  const count = await prisma.productionOrder.count({ where: { number: { startsWith: prefix } } });
+  return `${prefix}${String(count + 1).padStart(2, "0")}`;
+}
+
+export async function createProductionOrder(_prev: FormResult, formData: FormData): Promise<FormResult> {
+  const user = await requirePermission("createProductionOrder");
+  const productId = String(formData.get("productId") ?? "");
+  const quantity = Math.round(Number(formData.get("quantity")));
+  const due = String(formData.get("dueDate") ?? "");
+  const note = String(formData.get("note") ?? "").trim().slice(0, 500) || null;
+  const product = await prisma.product.findUnique({ where: { id: productId }, select: { id: true, nameId: true } });
+  if (!product) return { ok: false, message: "Pilih produknya." };
+  if (!Number.isFinite(quantity) || quantity <= 0 || quantity > 1_000_000) return { ok: false, message: "Isi jumlah pcs yang harus dikemas." };
+  if (due && !isDate(due)) return { ok: false, message: "Tanggal target tidak valid." };
+
+  // Two admins creating at the same moment could get the same number: retry once.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const po = await prisma.productionOrder.create({
+        data: {
+          number: await nextNumber(),
+          productId,
+          productName: product.nameId,
+          quantity,
+          dueDate: due ? startOf(due) : null,
+          note,
+          createdBy: user.name,
+        },
+      });
+      refresh();
+      return { ok: true, message: `${po.number} dibuat: kemas ${quantity} pcs ${product.nameId}.` };
+    } catch (err) {
+      if (attempt >= 2 || (err as { code?: string }).code !== "P2002") throw err;
+    }
+  }
+}
+
+export async function startProductionOrder(id: string) {
+  await requirePermission("workProduction");
+  await prisma.productionOrder.updateMany({ where: { id, status: "baru" }, data: { status: "dikerjakan" } });
+  refresh();
+}
+
+/**
+ * Packing done: product stock up by the pieces actually packed, and the recipe's
+ * materials (curah, pouch, stiker, ...) taken out of stock. Stock may go negative,
+ * the stock page then shows what needs counting or buying.
+ */
+export async function completeProductionOrder(id: string, _prev: FormResult, formData: FormData): Promise<FormResult> {
+  const user = await requirePermission("workProduction");
+  const produced = Math.round(Number(formData.get("producedQty")));
+  const doneNote = String(formData.get("doneNote") ?? "").trim().slice(0, 300) || null;
+  if (!Number.isFinite(produced) || produced <= 0 || produced > 1_000_000) return { ok: false, message: "Isi jumlah pcs yang jadi." };
+
+  const result = await prisma.$transaction(async (tx) => {
+    const po = await tx.productionOrder.findUnique({ where: { id } });
+    if (!po || !["baru", "dikerjakan"].includes(po.status)) return null;
+    const recipe = await tx.productMaterial.findMany({ where: { productId: po.productId } });
+    const date = startOf(toWibDate(new Date()));
+    for (const r of recipe) {
+      const used = r.quantity * produced;
+      if (used > MAX_QTY) continue;
+      await moveMaterial(tx, {
+        materialId: r.materialId,
+        quantity: -used,
+        reason: "kemas",
+        refType: "po",
+        refId: po.id,
+        date,
+        note: `${po.number} · ${produced} pcs ${po.productName}`,
+        createdBy: user.name,
+      });
+    }
+    await tx.product.updateMany({ where: { id: po.productId }, data: { stock: { increment: produced } } });
+    await tx.productionOrder.update({
+      where: { id },
+      data: { status: "selesai", producedQty: produced, doneNote, doneBy: user.name, doneAt: new Date() },
+    });
+    return { po, recipe: recipe.length };
+  });
+  if (!result) return { ok: false, message: "PO ini sudah selesai atau dibatalkan." };
+  refresh();
+  return {
+    ok: true,
+    message: `${result.po.number} selesai: stok ${result.po.productName} +${formatQty(produced)} pcs${
+      result.recipe ? ", bahan & kemasan dikurangi" : " (resep belum diisi, bahan & kemasan tidak dikurangi)"
+    }.`,
+  };
+}
+
+/** Cancel an open PO, or undo a finished one (product stock and materials go back). */
+export async function cancelProductionOrder(id: string) {
+  await requirePermission("createProductionOrder");
+  await prisma.$transaction(async (tx) => {
+    const po = await tx.productionOrder.findUnique({ where: { id } });
+    if (!po || po.status === "batal") return;
+    if (po.status === "selesai") {
+      await reverseMovements(tx, "po", po.id);
+      if (po.producedQty) await tx.product.updateMany({ where: { id: po.productId }, data: { stock: { decrement: po.producedQty } } });
+    }
+    await tx.productionOrder.update({ where: { id }, data: { status: "batal" } });
+  });
+  refresh();
+}
