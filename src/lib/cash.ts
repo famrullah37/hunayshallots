@@ -37,6 +37,9 @@ export const CASH_CATEGORIES: Record<CashType, string[]> = {
 // Owner's capital paid in and money the owner takes out: shown separately in the financial report.
 export const CAPITAL = "Modal / saldo awal";
 export const DRAWINGS = "Prive (ambil pemilik)";
+export const EQUIPMENT = "Peralatan / mesin";
+export const LOAN_IN = "Pinjaman diterima";
+export const LOAN_OUT = "Bayar pinjaman";
 export const ADMIN_ONLY = new Set(CATEGORIES.filter((c) => c.adminOnly).map((c) => c.name));
 
 /** Orders marked Lunas are booked as this operating cash-in category. */

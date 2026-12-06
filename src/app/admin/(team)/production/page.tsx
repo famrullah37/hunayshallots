@@ -10,7 +10,7 @@ import {
 import { deleteFryingBatch, getFryingBatches } from "@/actions/materials";
 import { prisma } from "@/lib/prisma";
 import { can } from "@/lib/roles";
-import { formatQty } from "@/lib/materials";
+import { FRY_YIELD, formatQty } from "@/lib/materials";
 import { formatWibDate, toWibDate } from "@/lib/period";
 import ActionForm from "@/components/admin/ActionForm";
 import DeleteButton from "@/components/admin/DeleteButton";
@@ -19,6 +19,56 @@ import ProductionOrderForm from "@/components/admin/ProductionOrderForm";
 import FryingForm from "@/components/admin/FryingForm";
 
 export const dynamic = "force-dynamic";
+
+type StockItem = { id: string; name: string; unit: string; stock: number; minStock: number };
+
+/** Stock at a glance for the production team; "dipesan PO" = still needed by open POs. */
+function StockCard({
+  title,
+  tab,
+  items,
+  reserved,
+  extra,
+}: {
+  title: string;
+  tab: string;
+  items: StockItem[];
+  reserved: Record<string, number>;
+  extra?: (m: StockItem) => string | null;
+}) {
+  return (
+    <div className="bg-white rounded-xl border border-gray-200 p-4">
+      <div className="flex items-baseline justify-between mb-2">
+        <h2 className="text-sm font-semibold text-gray-800">{title}</h2>
+        <Link href={`/admin/stock?tab=${tab}`} className="text-xs text-green-700 hover:underline">
+          detail →
+        </Link>
+      </div>
+      {items.length === 0 ? (
+        <p className="text-sm text-gray-400">Belum ada.</p>
+      ) : (
+        <ul className="space-y-1.5">
+          {items.map((m) => {
+            const held = reserved[m.id] ?? 0;
+            const low = m.stock <= 0 || (m.minStock > 0 && m.stock <= m.minStock) || m.stock - held < 0;
+            const note = [held > 0 && `dipesan PO ${formatQty(held)}, sisa ${formatQty(m.stock - held)}`, extra?.(m)].filter(Boolean).join(" · ");
+            return (
+              <li key={m.id} className="text-sm">
+                <span className="flex justify-between gap-2">
+                  <span className="text-gray-700">{m.name}</span>
+                  <span className={`font-semibold whitespace-nowrap ${low ? "text-red-600" : "text-gray-900"}`}>
+                    {formatQty(m.stock)} {m.unit}
+                  </span>
+                </span>
+                {note && <span className="block text-xs text-gray-500">{note}</span>}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
 export const metadata = { title: "Produksi | Hunay Admin" };
 
 const STATUS: Record<string, { label: string; className: string }> = {
@@ -70,6 +120,23 @@ export default async function ProductionPage() {
         <strong>PO</strong> untuk dikemas → produksi menandai selesai, stok produk jadi bertambah dan hasil produksi + kemasan
         berkurang sesuai resep.
       </p>
+
+      <div className="grid gap-3 md:grid-cols-3 mb-8">
+        <StockCard
+          title="🧅 Bahan mentah"
+          tab="bahan_baku"
+          items={rawMaterials}
+          reserved={reserved}
+          extra={(m) => (m.unit === "kg" && m.stock > 0 ? `≈ ${formatQty(m.stock * FRY_YIELD)} kg goreng` : null)}
+        />
+        <StockCard title="🍳 Hasil goreng (curah)" tab="hasil_produksi" items={outputs} reserved={reserved} />
+        <StockCard
+          title="📦 Kemasan"
+          tab="kemasan"
+          items={materials.filter((m) => m.kind === "kemasan" && m.isActive)}
+          reserved={reserved}
+        />
+      </div>
 
       {canCreate && (
         <section className="mb-8">

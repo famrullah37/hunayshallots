@@ -7,6 +7,7 @@ import { formatIDR as rupiah } from "@/lib/currency";
 import { formatWibDate as fmt, resolvePeriod } from "@/lib/period";
 import Link from "next/link";
 import { getProductCosts } from "@/actions/costs";
+import { getOpnameValueBetween } from "@/actions/opname";
 import { CHANNEL_LABELS, COST_OF_GOODS_CATEGORIES, costOfSales } from "@/lib/sales";
 import type { StockChannel } from "@/lib/stock";
 
@@ -27,10 +28,11 @@ export default async function FinancePage({
 }) {
   const { period = "month", from, to } = await searchParams;
   const range = resolvePeriod(period, from, to);
-  const [{ sales, localOk }, entries, costs] = await Promise.all([
+  const [{ sales, localOk }, entries, costs, opnameValue] = await Promise.all([
     getSalesBetween(range.start, range.end),
     getCashEntriesBetween(range.start, range.end),
     getProductCosts(),
+    getOpnameValueBetween(range.start, range.end),
   ]);
 
   const revenue = sumBy(sales, (s) => CHANNEL_LABELS[s.channel as StockChannel] ?? s.channel, (s) => s.value);
@@ -58,28 +60,41 @@ export default async function FinancePage({
     (s) => s.fee,
   );
   const hpp = costOfSales(sales, costs);
+  // bawanghunay.com buyers pay shipping (+ unique code) on top of the items; the courier is
+  // paid from Kas as "Ongkir", so the income side must be here too or profit comes out too low.
+  const shippingPaid = sales.reduce((s, x) => s + x.extra, 0);
   const equity = (category: string, type: string) =>
     entries.filter((e) => e.category === category && e.type === type).reduce((s, e) => s + e.amount, 0);
 
-  const totalRevenue = total(revenue);
+  const totalRevenue = total(revenue) + shippingPaid;
   const totalFees = total(fees);
   const grossProfit = totalRevenue - totalFees - hpp.total;
-  const totalExpenses = total(expenses);
+  // Stock take differences: goods lost / damaged (negative) are a cost, found goods a gain.
+  const totalExpenses = total(expenses) - opnameValue;
   const totalIncome = totalRevenue + total(otherIncome);
   const profit = grossProfit + total(otherIncome) - totalExpenses;
-  const margin = totalIncome > 0 ? Math.round((profit / totalIncome) * 1000) / 10 : null;
+  // Net margin on what the business keeps from sales (after marketplace fees) plus other income.
+  const netIncome = totalIncome - totalFees;
+  const margin = netIncome > 0 ? Math.round((profit / netIncome) * 1000) / 10 : null;
   const unpaid = sales.filter((s) => !s.paid).reduce((s, x) => s + x.value, 0);
   const qs = periodQuery(period, range.from, range.to);
 
   return (
     <div>
       <FinanceTabs active="profit" query={qs} />
-      <p className="text-sm text-gray-500 mb-4">
-        Laba rugi {fmt(range.from)} – {fmt(range.to)}. Penjualan = harga jual menurut tanggal pesanan (termasuk yang belum
+      <p className="text-sm text-gray-500 mb-2">
+        {fmt(range.from)} – {fmt(range.to)}
+      </p>
+      <details className="mb-4 text-sm text-gray-500">
+        <summary className="cursor-pointer text-green-700">Bagaimana laba dihitung?</summary>
+        <p className="mt-2">
+        Penjualan = harga jual menurut tanggal pesanan (termasuk yang belum
         lunas), dikurangi potongan TikTok Shop/Shopee dan HPP (harga modal × jumlah terjual, dari menu Produk). Beban = kas
         keluar di Kas selain bahan baku &amp; kemasan, karena keduanya sudah dihitung lewat HPP. Modal, pinjaman, prive, dan
-        pembelian peralatan tidak dihitung (lihat tab Kas &amp; Arus Kas).
-      </p>
+        pembelian peralatan tidak dihitung (lihat tab Kas &amp; Arus Kas). Ongkir yang dibayar pembeli bawanghunay.com
+        ikut dihitung sebagai penjualan, karena ongkir ke kurir dicatat sebagai beban.
+        </p>
+      </details>
 
       {!localOk && (
         <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
@@ -128,6 +143,7 @@ export default async function FinancePage({
             {revenue.map(([label, v]) => (
               <Line key={label} label={label} value={v} />
             ))}
+            {shippingPaid > 0 && <Line label="Ongkir & kode unik dibayar pembeli" value={shippingPaid} />}
             <Line label="Total penjualan" value={totalRevenue} strong />
             <Section title="Potongan marketplace" />
             {fees.length === 0 && <Line label="—" value={0} muted />}
@@ -143,10 +159,11 @@ export default async function FinancePage({
               <Line key={label} label={label} value={v} />
             ))}
             <Section title="Beban operasional" />
-            {expenses.length === 0 && <Line label="Belum ada pengeluaran yang dicatat" value={0} muted />}
+            {expenses.length === 0 && opnameValue === 0 && <Line label="Belum ada pengeluaran yang dicatat" value={0} muted />}
             {expenses.map(([label, v]) => (
               <Line key={label} label={label} value={-v} />
             ))}
+            {opnameValue !== 0 && <Line label="Selisih stok opname" value={opnameValue} />}
             <Line label="Total beban" value={-totalExpenses} strong />
             <tr className="bg-gray-50">
               <td className="px-4 py-3 font-bold text-gray-900">{profit < 0 ? "Rugi bersih" : "Laba bersih"}</td>

@@ -9,6 +9,8 @@ import { STAFF_BACKDATE_DAYS } from "@/lib/cash";
 
 export type FormResult = { ok: boolean; message: string } | null;
 
+const PURCHASED_KINDS = ["bahan_baku", "kemasan"];
+
 function refresh() {
   revalidatePath("/admin/stock");
   revalidatePath("/admin/production");
@@ -119,6 +121,8 @@ export async function adjustMaterial(id: string, formData: FormData) {
   await prisma.$transaction(async (tx) => {
     const m = await tx.material.findUnique({ where: { id } });
     if (!m) return;
+    // Bahan baku / kemasan only come in through a purchase in Kas (price + vendor recorded).
+    if (mode === "masuk" && PURCHASED_KINDS.includes(m.kind)) return;
     const change = mode === "masuk" ? qty : mode === "pakai" ? -qty : roundQty(qty - m.stock);
     await moveMaterial(tx, {
       materialId: id,

@@ -32,13 +32,14 @@ export const metadata = { title: "Kas · Keuangan | Hunay Admin" };
 export default async function CashPage({
   searchParams,
 }: {
-  searchParams: Promise<{ period?: string; from?: string; to?: string; akun?: string }>;
+  searchParams: Promise<{ period?: string; from?: string; to?: string; akun?: string; view?: string }>;
 }) {
   // The (team) layout already signed the user in; employees only record entries.
   const user = await getCurrentUser();
   if (user?.role !== "admin") return <StaffCash />;
 
-  const { period = "month", from, to, akun } = await searchParams;
+  const { period = "month", from, to, akun, view: viewParam } = await searchParams;
+  const view: View = viewParam === "buku" || viewParam === "arus" ? viewParam : "catat";
   const range = resolvePeriod(period, from, to);
   const [{ rows: bookRows, localOk }, materials, accounts, transfers, defaults, vendors] = await Promise.all([
     getCashRows(range.end),
@@ -105,18 +106,22 @@ export default async function CashPage({
   );
 
   const qs = periodQuery(period, range.from, range.to);
-  const akunHref = (id?: string) => `/admin/cash?${qs}${id ? `&akun=${id}` : ""}`;
+  const akunHref = (id?: string) => `/admin/cash?${qs}${id ? `&akun=${id}` : ""}${view !== "catat" ? `&view=${view}` : ""}`;
+  const viewHref = (v: View) => `/admin/cash?${qs}${selected ? `&akun=${selected.id}` : ""}${v !== "catat" ? `&view=${v}` : ""}`;
   const activeAccounts = accounts.filter((a) => a.isActive);
 
   return (
     <div>
       <FinanceTabs active="cash" query={qs} />
-      <p className="text-sm text-gray-500 mb-4">
-        {fmt(range.from)} – {fmt(range.to)}. Kas masuk dari pesanan dihitung otomatis saat pesanan ditandai Lunas
+      <details className="mb-4 text-sm text-gray-500">
+        <summary className="cursor-pointer text-green-700">Bagaimana kas dihitung?</summary>
+        <p className="mt-2">
+        Kas masuk dari pesanan dihitung otomatis saat pesanan ditandai Lunas
         (menurut tanggal ditandai); pesanan Batal tidak dihitung. Pesanan bawanghunay.com dihitung sebesar total transfer
         pembeli (termasuk ongkir), jadi ongkir yang dibayar ke kurir dicatat sebagai pengeluaran &quot;Ongkir&quot;. Kanal lain
-        dihitung dari harga barang × jumlah. Pengeluaran dan pemasukan lain dicatat di bawah.
-      </p>
+        dihitung dari harga barang × jumlah. Pengeluaran dan pemasukan lain dicatat di tab Catat.
+        </p>
+      </details>
 
       {!localOk && (
         <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
@@ -126,8 +131,15 @@ export default async function CashPage({
 
       <PeriodPicker path="/admin/cash" period={period} from={range.from} to={range.to} />
 
-      <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
-        <h2 className="text-lg font-semibold text-gray-900">Saldo per akun</h2>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+        <Stat label={`Saldo akhir · ${fmt(range.to)}`} value={rupiah(closing)} className={closing < 0 ? "text-red-600" : ""} big />
+        <Stat label="Kas masuk" value={rupiah(cashIn)} className="text-green-700" />
+        <Stat label="Kas keluar" value={rupiah(cashOut)} className="text-red-600" />
+        <Stat label={`Saldo awal · ${fmt(range.from)}`} value={rupiah(opening)} />
+      </div>
+
+      <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2">
+        <h2 className="text-sm font-semibold text-gray-700">Saldo per akun</h2>
         <span className="flex gap-4">
           <Link href="/admin/cash/vendor" className="text-sm text-green-700 hover:underline">
             Data vendor →
@@ -138,7 +150,7 @@ export default async function CashPage({
         </span>
       </div>
       {accounts.length === 0 ? (
-        <div className="mb-8 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+        <div className="mb-6 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
           Kas dan bank belum dipisah. Tambahkan akun (mis. Kas Toko dan rekening bank) di{" "}
           <Link href="/admin/cash/akun" className="underline">
             Kelola akun
@@ -146,7 +158,7 @@ export default async function CashPage({
           untuk melihat saldo masing-masing.
         </div>
       ) : (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-2 mb-6">
           <AccountCard href={akunHref()} label="Semua akun" value={[...balances.values()].reduce((a, b) => a + b, 0)} active={!selected} />
           {accounts
             .filter((a) => a.isActive || balances.get(a.id))
@@ -165,8 +177,40 @@ export default async function CashPage({
           )}
         </div>
       )}
+      {selected && (
+        <p className="mb-3 text-sm font-medium text-gray-800">
+          Menampilkan akun <strong>{accountName.get(selected.id)}</strong> saja.{" "}
+          <Link href={akunHref()} className="text-green-700 hover:underline">
+            Tampilkan semua
+          </Link>
+        </p>
+      )}
+
+      <nav className="flex gap-1 mb-4 rounded-lg bg-gray-100 p-1 w-fit text-sm font-semibold" aria-label="Tampilan kas">
+        {VIEWS.map((v) => (
+          <Link
+            key={v.key}
+            href={viewHref(v.key)}
+            aria-current={view === v.key ? "page" : undefined}
+            className={`rounded-md px-4 py-1.5 ${view === v.key ? "bg-white text-green-800 shadow-sm" : "text-gray-600 hover:text-gray-900"}`}
+          >
+            {v.label}
+          </Link>
+        ))}
+      </nav>
+
+      {view === "catat" && (
+        <>
+      <CashEntryForm
+        isAdmin
+        today={toWibDate(new Date())}
+        materials={materials}
+        accounts={activeAccounts.map((a) => ({ id: a.id, name: accountName.get(a.id)! }))}
+        defaultAccountId={selected?.id ?? defaults.manual}
+        vendors={vendors}
+      />
       {activeAccounts.length >= 2 && (
-        <details className="mb-8">
+        <details className="mb-6">
           <summary className="cursor-pointer text-sm font-semibold text-green-700">⇄ Pindah dana antar akun (setor tunai ke bank, tarik ATM, …)</summary>
           <ActionForm action={addTransfer} className="mt-3 bg-white rounded-xl border border-gray-200 p-4 flex flex-wrap items-end gap-3">
             <label>
@@ -205,32 +249,20 @@ export default async function CashPage({
           </ActionForm>
         </details>
       )}
-      {selected && (
-        <p className="mb-3 text-sm font-medium text-gray-800">
-          Menampilkan akun <strong>{accountName.get(selected.id)}</strong> saja.{" "}
-          <Link href={akunHref()} className="text-green-700 hover:underline">
-            Tampilkan semua
+      <div className="flex items-baseline justify-between mb-2">
+        <h2 className="text-lg font-semibold text-gray-900">Transaksi terakhir</h2>
+        {ledger.length > 10 && (
+          <Link href={viewHref("buku")} className="text-sm text-green-700 hover:underline">
+            Lihat semua ({ledger.length}) →
           </Link>
-        </p>
+        )}
+      </div>
+      <Ledger rows={ledger.slice(-10).reverse()} showAccount={!selected && accounts.length > 0} accountName={accountName} />
+        </>
       )}
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        <Stat label="Saldo awal" value={rupiah(opening)} />
-        <Stat label="Kas masuk" value={rupiah(cashIn)} className="text-green-700" />
-        <Stat label="Kas keluar" value={rupiah(cashOut)} className="text-red-600" />
-        <Stat label="Saldo akhir" value={rupiah(closing)} className={closing < 0 ? "text-red-600" : ""} />
-      </div>
-
-      <h2 className="text-lg font-semibold text-gray-900 mb-3">Catat uang masuk / keluar</h2>
-      <CashEntryForm
-        isAdmin
-        today={toWibDate(new Date())}
-        materials={materials}
-        accounts={activeAccounts.map((a) => ({ id: a.id, name: accountName.get(a.id)! }))}
-        defaultAccountId={selected?.id ?? defaults.manual}
-        vendors={vendors}
-      />
-
+      {view === "arus" && (
+        <>
       <h2 className="text-lg font-semibold text-gray-900 mb-1">Arus Kas</h2>
       <p className="text-sm text-gray-500 mb-3">
         Dari mana uang datang dan ke mana perginya, dikelompokkan menjadi operasi (jualan dan biaya sehari-hari), investasi
@@ -242,7 +274,11 @@ export default async function CashPage({
         <CategoryTable title="Kas masuk per kategori" rows={byCategory("in")} className="text-green-700" />
         <CategoryTable title="Kas keluar per kategori" rows={byCategory("out")} className="text-red-600" />
       </div>
+        </>
+      )}
 
+      {view === "buku" && (
+        <>
       <h2 className="text-lg font-semibold text-gray-900 mb-3">Buku kas</h2>
       {ledger.length === 0 ? (
         <div className="bg-white rounded-xl border border-gray-200 p-8 text-center text-gray-500">
@@ -310,6 +346,49 @@ export default async function CashPage({
           </table>
         </div>
       )}
+        </>
+      )}
+    </div>
+  );
+}
+
+type View = "catat" | "buku" | "arus";
+const VIEWS: { key: View; label: string }[] = [
+  { key: "catat", label: "Catat" },
+  { key: "buku", label: "Buku Kas" },
+  { key: "arus", label: "Arus Kas" },
+];
+
+/** Compact list of the latest transactions (newest first) under the entry form. */
+function Ledger({
+  rows,
+  showAccount,
+  accountName,
+}: {
+  rows: (CashRow & { balance: number })[];
+  showAccount: boolean;
+  accountName: Map<string, string>;
+}) {
+  if (rows.length === 0)
+    return <div className="bg-white rounded-xl border border-gray-200 p-6 text-center text-sm text-gray-500">Belum ada transaksi pada periode ini.</div>;
+  return (
+    <div className="bg-white rounded-xl border border-gray-200 divide-y divide-gray-100">
+      {rows.map((r) => (
+        <div key={r.key} className="flex items-start justify-between gap-3 px-4 py-2.5 text-sm">
+          <div className="min-w-0">
+            <p className="text-gray-900">
+              <span className="text-gray-500">{fmt(toWibDate(r.date))}</span> · {r.category}
+            </p>
+            <p className="text-xs text-gray-500 truncate">
+              {[r.description, showAccount && r.accountId && accountName.get(r.accountId)].filter(Boolean).join(" · ")}
+            </p>
+          </div>
+          <p className={`whitespace-nowrap font-semibold ${r.type === "in" ? "text-green-700" : "text-red-600"}`}>
+            {r.type === "in" ? "+" : "−"}
+            {rupiah(r.amount)}
+          </p>
+        </div>
+      ))}
     </div>
   );
 }
@@ -388,11 +467,11 @@ function AccountCard({ href, label, sub, value, active }: { href: string; label:
   );
 }
 
-function Stat({ label, value, className = "" }: { label: string; value: string; className?: string }) {
+function Stat({ label, value, className = "", big = false }: { label: string; value: string; className?: string; big?: boolean }) {
   return (
-    <div className="bg-white rounded-xl border border-gray-200 p-5">
-      <p className="text-sm text-gray-500">{label}</p>
-      <p className={`text-2xl font-bold text-gray-900 mt-1 ${className}`}>{value}</p>
+    <div className={`rounded-xl border p-4 ${big ? "border-green-700 bg-green-50" : "border-gray-200 bg-white"}`}>
+      <p className="text-xs text-gray-500">{label}</p>
+      <p className={`${big ? "text-2xl" : "text-xl"} font-bold text-gray-900 mt-1 ${className}`}>{value}</p>
     </div>
   );
 }

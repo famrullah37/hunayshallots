@@ -24,6 +24,8 @@ export type Sale = {
   value: number;
   /** What TikTok Shop / Shopee keep from this order (0 for other channels). */
   fee: number;
+  /** Paid by the buyer on top of the items: shipping + transfer unique code (bawanghunay.com). */
+  extra: number;
   /** Processed or later and not cancelled: counts as sold. */
   sold: boolean;
   paid: boolean;
@@ -55,17 +57,21 @@ export function toSales(
   products: ProductRef[],
   paidKeys: Set<string>,
 ): Sale[] {
-  const sale = (channel: StockChannel, orderRef: string, date: Date, status: string, items: SaleItem[], fee = 0): Sale => ({
+  const sale = (channel: StockChannel, orderRef: string, date: Date, status: string, items: SaleItem[], fee = 0, total?: number): Sale => {
+    const value = items.reduce((sum, i) => sum + i.price * i.quantity, 0);
+    return {
     channel,
     orderRef,
     date,
     status,
     items,
-    value: items.reduce((sum, i) => sum + i.price * i.quantity, 0),
+    value,
     fee,
+    extra: typeof total === "number" && total > value ? total - value : 0,
     sold: STOCK_OUT_STATUSES.has(status),
     paid: paidKeys.has(paymentKey(channel, orderRef)),
-  });
+    };
+  };
 
   return [
     ...exportOrders.map((o) =>
@@ -94,6 +100,8 @@ export function toSales(
           quantity: i.qty,
           price: i.price,
         })),
+        0,
+        o.total,
       ),
     ),
     ...manualOrders.map((o) =>

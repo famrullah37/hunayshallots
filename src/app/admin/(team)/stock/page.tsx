@@ -31,7 +31,17 @@ export default async function AdminStockPage({ searchParams }: { searchParams: P
 
   return (
     <div>
-      <h1 className="text-2xl font-bold text-gray-900 mb-3">Stok</h1>
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <h1 className="text-2xl font-bold text-gray-900">Stok</h1>
+        {can(user.role, "editStock") && (
+          <Link
+            href={active === "produk" ? "/admin/stock/opname" : `/admin/stock/opname?jenis=${active}`}
+            className="px-4 py-2 rounded-lg border border-green-700 text-sm font-semibold text-green-700 hover:bg-green-50"
+          >
+            📋 Stock Opname
+          </Link>
+        )}
+      </div>
       <nav className="flex flex-wrap gap-1 border-b border-gray-200 mb-4" aria-label="Jenis stok">
         {TABS.map((t) => (
           <Link
@@ -135,7 +145,7 @@ const KIND_INTRO: Record<MaterialKind, string> = {
   hasil_produksi:
     "Bawang goreng hasil produksi yang belum dikemas. Bertambah dari Produksi Goreng, berkurang saat PO Produksi (pengemasan) selesai.",
   kemasan:
-    "Pouch, toples, stiker, kardus, dll. Bertambah saat pembelian dicatat di Kas, berkurang otomatis saat PO Produksi selesai sesuai resep per pcs.",
+    "Pouch, toples, stiker, kardus, dll. Hanya bertambah lewat pembelian di Kas (kategori Kemasan, harga & vendor tercatat), berkurang otomatis saat PO Produksi selesai sesuai resep per pcs.",
 };
 
 async function MaterialStock({
@@ -153,6 +163,8 @@ async function MaterialStock({
   const materials = await getMaterials(kind);
   const [movements, batches] = await Promise.all([getMaterialMovements(materials.map((m) => m.id)), getFifoBatches(materials)]);
   const byId = new Map(materials.map((m) => [m.id, m]));
+  // Bahan baku / kemasan come in only through a purchase in Kas, so the price and vendor are known.
+  const purchased = kind === "bahan_baku" || kind === "kemasan";
   const low = materials.filter((m) => m.isActive && (m.stock <= 0 || (m.minStock > 0 && m.stock <= m.minStock)));
 
   return (
@@ -227,8 +239,13 @@ async function MaterialStock({
                     <td className="px-4 py-3 align-top">
                       {canEdit && m.isActive ? (
                         <form action={adjustMaterial.bind(null, m.id)} className="flex flex-wrap items-center gap-2">
-                          <select name="mode" defaultValue="masuk" className={input} aria-label="Jenis perubahan">
-                            <option value="masuk">+ Masuk</option>
+                          {purchased && (
+                            <Link href="/admin/cash" className="px-3 py-1 rounded-lg border border-green-700 text-xs font-semibold text-green-700 hover:bg-green-50">
+                              + Beli → catat di Kas
+                            </Link>
+                          )}
+                          <select name="mode" defaultValue={purchased ? "pakai" : "masuk"} className={input} aria-label="Jenis perubahan">
+                            {!purchased && <option value="masuk">+ Masuk</option>}
                             <option value="pakai">− Keluar / dipakai</option>
                             <option value="opname">= Hitung fisik</option>
                           </select>

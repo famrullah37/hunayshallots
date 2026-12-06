@@ -371,3 +371,22 @@ model Vendor {
 
   @@map("vendors")
 }
+
+// Stock take (stock opname): physical count of one kind of stock at once. Stock is set to
+// the counted amount; materials get a MaterialMovement (refType "opname", refId = id).
+// totalValue = value of the differences (HPP / latest purchase price), negative = loss;
+// shown as "Selisih stok opname" in Laba Rugi.
+model StockOpname {
+  id         String   @id @default(cuid())
+  scope      String // "produk" | "bahan_baku" | "hasil_produksi" | "kemasan"
+  date       DateTime // start of the day in WIB
+  note       String?
+  // [{ id, name, unit, system, counted, diff, unitValue }]
+  items      Json
+  totalValue Int      @default(0) @map("total_value")
+  createdBy  String?  @map("created_by")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([date])
+  @@map("stock_opnames")
+}
