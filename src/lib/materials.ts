@@ -42,6 +42,9 @@ export function parseQty(value: FormDataEntryValue | null): number {
 
 export const MAX_QTY = 10_000_000;
 
+/** Usual frying yield: 4 kg bawang merah → 1 kg bawang goreng curah. */
+export const FRY_YIELD = 0.25;
+
 type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 
 export type Movement = {

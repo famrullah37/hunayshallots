@@ -4,11 +4,11 @@ import { useState } from "react";
 import ActionForm from "@/components/admin/ActionForm";
 import SubmitButton from "@/components/admin/SubmitButton";
 import { createProductionOrder } from "@/actions/production";
-import { formatQty } from "@/lib/materials";
+import { FRY_YIELD, formatQty } from "@/lib/materials";
 
 type Option = { id: string; name: string; stock: number };
 /** reserved = already promised to open POs (baru / dikerjakan). */
-type Mat = { id: string; name: string; unit: string; stock: number; reserved: number };
+type Mat = { id: string; name: string; unit: string; kind: string; stock: number; reserved: number };
 
 const field = "w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-500";
 
@@ -149,7 +149,14 @@ function Fields({
                           {formatQty(free)} {m.unit}
                           {m.reserved > 0 && <span className="text-gray-400"> (stok {formatQty(m.stock)}, dipesan PO lain {formatQty(m.reserved)})</span>}
                         </td>
-                        <td className="py-0.5 text-right whitespace-nowrap">{short ? `kurang ${formatQty(need - free)}` : "✓"}</td>
+                        <td className="py-0.5 text-right whitespace-nowrap">
+                          {short ? `kurang ${formatQty(need - free)}` : "✓"}
+                          {short && m.kind === "hasil_produksi" && (
+                            <span className="block font-normal text-gray-500">
+                              ≈ goreng {formatQty((need - free) / FRY_YIELD)} {m.unit} bawang merah
+                            </span>
+                          )}
+                        </td>
                       </tr>
                     ))}
                   </tbody>

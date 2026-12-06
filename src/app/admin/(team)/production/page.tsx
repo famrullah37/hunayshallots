@@ -7,7 +7,7 @@ import {
   getRecipes,
   startProductionOrder,
 } from "@/actions/production";
-import { deleteFryingBatch, getFryingBatches, recordFryingBatch } from "@/actions/materials";
+import { deleteFryingBatch, getFryingBatches } from "@/actions/materials";
 import { prisma } from "@/lib/prisma";
 import { can } from "@/lib/roles";
 import { formatQty } from "@/lib/materials";
@@ -16,6 +16,7 @@ import ActionForm from "@/components/admin/ActionForm";
 import DeleteButton from "@/components/admin/DeleteButton";
 import SubmitButton from "@/components/admin/SubmitButton";
 import ProductionOrderForm from "@/components/admin/ProductionOrderForm";
+import FryingForm from "@/components/admin/FryingForm";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Produksi | Hunay Admin" };
@@ -76,7 +77,7 @@ export default async function ProductionPage() {
           <ProductionOrderForm
             products={products.map((p) => ({ id: p.id, name: p.nameId, stock: p.stock }))}
             recipes={Object.fromEntries(recipes)}
-            materials={materials.map((m) => ({ id: m.id, name: m.name, unit: m.unit, stock: m.stock, reserved: reserved[m.id] ?? 0 }))}
+            materials={materials.map((m) => ({ id: m.id, name: m.name, unit: m.unit, kind: m.kind, stock: m.stock, reserved: reserved[m.id] ?? 0 }))}
             today={today}
           />
         </section>
@@ -186,50 +187,11 @@ export default async function ProductionPage() {
             </div>
           ) : (
             <div className="mb-4">
-              <ActionForm action={recordFryingBatch} className="bg-white rounded-xl border border-gray-200 p-5 space-y-4">
-                <div>
-                  <p className="text-sm font-semibold text-gray-800 mb-2">Bahan baku yang dipakai (kosongkan yang tidak dipakai)</p>
-                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                    {rawMaterials.map((m) => (
-                      <label key={m.id} className="flex items-center gap-2 text-sm">
-                        <input type="hidden" name="inputId" value={m.id} />
-                        <input name="inputQty" type="number" step="any" min={0} className={`w-24 ${input}`} aria-label={m.name} />
-                        <span className="text-gray-500 w-10">{m.unit}</span>
-                        <span className="text-gray-900">
-                          {m.name} <span className="text-xs text-gray-400">(stok {formatQty(m.stock)})</span>
-                        </span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-end gap-3">
-                  <label>
-                    <span className="block text-xs text-gray-500 mb-1">Hasilnya</span>
-                    <select name="outputId" required defaultValue={outputs[0]?.id} className={input}>
-                      {outputs.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.name} ({m.unit})
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    <span className="block text-xs text-gray-500 mb-1">Berat hasil</span>
-                    <input name="outputQty" type="number" step="any" min={0} required className={`w-28 ${input}`} />
-                  </label>
-                  <label>
-                    <span className="block text-xs text-gray-500 mb-1">Tanggal</span>
-                    <input name="date" type="date" required defaultValue={today} max={today} className={input} />
-                  </label>
-                  <label className="flex-1 min-w-40">
-                    <span className="block text-xs text-gray-500 mb-1">Catatan</span>
-                    <input name="note" maxLength={200} placeholder="opsional" className={`w-full ${input}`} />
-                  </label>
-                </div>
-                <SubmitButton className="bg-green-700 hover:bg-green-800 text-white font-semibold rounded-lg px-6 py-2.5 text-sm transition disabled:opacity-60">
-                  Simpan Produksi Goreng
-                </SubmitButton>
-              </ActionForm>
+              <FryingForm
+                rawMaterials={rawMaterials.map((m) => ({ id: m.id, name: m.name, unit: m.unit, stock: m.stock }))}
+                outputs={outputs.map((m) => ({ id: m.id, name: m.name, unit: m.unit, stock: m.stock }))}
+                today={today}
+              />
             </div>
           ))}
 
