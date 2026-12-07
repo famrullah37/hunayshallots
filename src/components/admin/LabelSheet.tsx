@@ -58,6 +58,10 @@ export default function LabelSheet({ initial }: { initial: LabelData }) {
             <input value={d.courier} onChange={set("courier")} placeholder="mis. JNE REG, J&T, SiCepat" className={field} />
           </label>
           <label>
+            <span className="block text-xs text-gray-500 mb-1">No. resi (opsional)</span>
+            <input value={d.trackingNo ?? ""} onChange={set("trackingNo")} placeholder="diisi otomatis kalau sudah diinput" className={field} />
+          </label>
+          <label>
             <span className="block text-xs text-gray-500 mb-1">Catatan di label</span>
             <input value={d.note} onChange={set("note")} placeholder="opsional" className={field} />
           </label>
@@ -128,6 +132,11 @@ export default function LabelSheet({ initial }: { initial: LabelData }) {
               Kurir
             </p>
             <p className="font-bold">{d.courier || "—"}</p>
+            {d.trackingNo && (
+              <p className="font-mono font-bold" style={{ fontSize: "10pt" }}>
+                {d.trackingNo}
+              </p>
+            )}
           </div>
           <div className="w-1/3 py-1 pl-1.5">
             <p style={{ fontSize: "7pt" }} className="font-bold uppercase">

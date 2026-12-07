@@ -3,6 +3,8 @@ import { getOrders, updateOrderStatus, updateLocalOrderStatus } from "@/actions/
 import StatusSelect from "@/components/admin/StatusSelect";
 import type { OrderItemInput } from "@/actions/order";
 import { fetchLocalOrders, isLocalOrdersEnabled, localAddress, type LocalOrder } from "@/lib/bawanghunay";
+import { getShipments } from "@/actions/shipments";
+import ShipmentBox from "@/components/admin/ShipmentBox";
 import { LOCAL_STATUSES, MARKETPLACE_STATUSES, PAYMENT_METHODS } from "@/lib/status";
 import {
   getMarketplaceOrders,
@@ -59,12 +61,13 @@ export default async function AdminOrdersPage({
   // Kasir only works with the sales it records: keep website customers' addresses and phone numbers out of view.
   const manualOnly = user.role === "kasir";
 
-  const [exportOrders, localOrders, marketplaceOrders, products, payments] = await Promise.all([
+  const [exportOrders, localOrders, marketplaceOrders, products, payments, shipments] = await Promise.all([
     manualOnly ? [] : getOrders().catch(() => []),
     manualOnly ? [] : fetchLocalOrders(),
     getMarketplaceOrders().catch(() => []),
     getProducts().catch(() => []),
     getPayments().catch(() => new Map()),
+    getShipments().catch(() => new Map()),
   ]);
 
   const all: Entry[] = [
@@ -111,6 +114,30 @@ export default async function AdminOrdersPage({
         readOnly={!canMarkPaid}
       />
       </>
+    );
+  };
+
+  // No. resi box for orders that are shipped (POS sales are handed over at the shop).
+  const shippingBox = (e: Entry) => {
+    if (e.source === "pos") return null;
+    const sh = shipments.get(paymentKey(channelOf(e), e.order.id));
+    const buyer =
+      e.source === "export"
+        ? { name: e.order.customerName, phone: e.order.whatsapp }
+        : e.source === "lokal"
+          ? { name: e.order.customer?.name, phone: e.order.customer?.phone }
+          : { name: e.order.customerName, phone: e.order.customerPhone };
+    return (
+      <ShipmentBox
+        channel={channelOf(e)}
+        orderRef={e.order.id}
+        saved={sh ? { courier: sh.courier, trackingNo: sh.trackingNo, shippedAt: sh.shippedAt.toISOString(), shippedBy: sh.shippedBy } : null}
+        defaultCourier={e.source === "lokal" ? e.order.courier : undefined}
+        buyerName={buyer.name}
+        buyerPhone={buyer.phone}
+        english={e.source === "export"}
+        canEdit={canChangeStatus}
+      />
     );
   };
 
@@ -196,9 +223,9 @@ export default async function AdminOrdersPage({
         <div className="space-y-3">
           {entries.map((e) =>
             e.source === "export" ? (
-              <ExportOrderCard key={`export-${e.order.id}`} order={e.order} paid={paidToggle(e)} readOnly={!canChangeStatus} />
+              <ExportOrderCard key={`export-${e.order.id}`} order={e.order} paid={paidToggle(e)} readOnly={!canChangeStatus} shipping={shippingBox(e)} />
             ) : e.source === "lokal" ? (
-              <LocalOrderCard key={`lokal-${e.order.id}`} order={e.order} paid={paidToggle(e)} readOnly={!canChangeStatus} />
+              <LocalOrderCard key={`lokal-${e.order.id}`} order={e.order} paid={paidToggle(e)} readOnly={!canChangeStatus} shipmentBox={shippingBox(e)} />
             ) : (
               <MarketplaceOrderCard
                 key={`mp-${e.order.id}`}
@@ -206,6 +233,7 @@ export default async function AdminOrdersPage({
                 paid={paidToggle(e)}
                 readOnly={!canChangeStatus}
                 canEditCustomer={canEditCustomer}
+                shipping={shippingBox(e)}
               />
             )
           )}
@@ -220,7 +248,17 @@ function SourceBadge({ source }: { source: keyof typeof SOURCE_LABEL }) {
   return <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${s.className}`}>{s.text}</span>;
 }
 
-function ExportOrderCard({ order: o, paid, readOnly }: { order: ExportOrder; paid: React.ReactNode; readOnly: boolean }) {
+function ExportOrderCard({
+  order: o,
+  paid,
+  readOnly,
+  shipping,
+}: {
+  order: ExportOrder;
+  paid: React.ReactNode;
+  readOnly: boolean;
+  shipping: React.ReactNode;
+}) {
   const items = o.items as OrderItemInput[];
   const waDigits = o.whatsapp.replace(/\D/g, "");
   return (
@@ -270,6 +308,7 @@ function ExportOrderCard({ order: o, paid, readOnly }: { order: ExportOrder; pai
       </dl>
       <p className="mt-3 text-sm text-gray-700 whitespace-pre-line"><span className="text-gray-400">Alamat: </span>{[o.address, [o.city, o.state, o.postalCode].filter(Boolean).join(", "), o.country].filter(Boolean).join(", ")}</p>
       {o.notes && <p className="mt-1 text-sm text-gray-700 whitespace-pre-line"><span className="text-gray-400">Catatan: </span>{o.notes}</p>}
+      {shipping}
     </div>
   );
 }
@@ -290,11 +329,13 @@ function MarketplaceOrderCard({
   paid,
   readOnly,
   canEditCustomer,
+  shipping,
 }: {
   order: MarketplaceOrder;
   paid: React.ReactNode;
   readOnly: boolean;
   canEditCustomer: boolean;
+  shipping: React.ReactNode;
 }) {
   const items = o.items as MarketplaceItem[];
   return (
@@ -374,11 +415,22 @@ function MarketplaceOrderCard({
           {o.notes}
         </p>
       )}
+      {shipping}
     </div>
   );
 }
 
-function LocalOrderCard({ order: o, paid, readOnly }: { order: LocalOrder; paid: React.ReactNode; readOnly: boolean }) {
+function LocalOrderCard({
+  order: o,
+  paid,
+  readOnly,
+  shipmentBox,
+}: {
+  order: LocalOrder;
+  paid: React.ReactNode;
+  readOnly: boolean;
+  shipmentBox: React.ReactNode;
+}) {
   // bawanghunay.com stores Indonesian numbers like 0812…; WhatsApp needs 62812…
   const digits = (o.customer?.phone ?? "").replace(/\D/g, "").replace(/^0/, "62");
   const shipping =
@@ -449,6 +501,7 @@ function LocalOrderCard({ order: o, paid, readOnly }: { order: LocalOrder; paid:
           </dd>
         </div>
       </dl>
+      {shipmentBox}
       <p className="mt-3 text-xs text-gray-400">{o.id}</p>
     </div>
   );

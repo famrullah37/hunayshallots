@@ -432,3 +432,19 @@ model StockOpening {
 
   @@map("stock_openings")
 }
+
+// Courier tracking number (no. resi) of a shipped order, for every channel. Keyed like
+// OrderPayment so bawanghunay.com orders (stored on that site) work too.
+model Shipment {
+  id         String   @id @default(cuid())
+  channel    String // "hunayshallots" | "bawanghunay" | "tiktok" | "shopee" | "instagram"
+  orderRef   String   @map("order_ref")
+  courier    String
+  trackingNo String   @map("tracking_no")
+  shippedAt  DateTime @default(now()) @map("shipped_at")
+  shippedBy  String?  @map("shipped_by")
+
+  @@unique([channel, orderRef])
+  @@index([trackingNo])
+  @@map("shipments")
+}

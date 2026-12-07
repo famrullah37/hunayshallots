@@ -83,5 +83,8 @@ export default async function LabelPage({ searchParams }: { searchParams: Promis
     }
   }
   if (!data) notFound();
+  const channel = src === "export" ? "hunayshallots" : src === "lokal" ? "bawanghunay" : (await prisma.marketplaceOrder.findUnique({ where: { id }, select: { channel: true } }))?.channel;
+  const shipment = channel ? await prisma.shipment.findUnique({ where: { channel_orderRef: { channel, orderRef: id } } }) : null;
+  if (shipment) data = { ...data, courier: shipment.courier, trackingNo: shipment.trackingNo };
   return <LabelSheet initial={data} />;
 }
