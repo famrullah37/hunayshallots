@@ -10,9 +10,11 @@ import crypto from "crypto";
 import { can, homeFor, isRole, type Permission, type Role } from "@/lib/roles";
 
 const COOKIE_NAME = "admin_token";
-const SESSION_TTL = 60 * 60 * 24 * 7; // cookie lifetime: 7 days in seconds
-// The Redis session dies after this much inactivity; page views and keepAlive() extend it.
-// Keep in step with IDLE_MINUTES in src/lib/idle.ts.
+// Session lifetime in Redis without a heartbeat. Every open admin tab sends one each minute
+// (IdleGuard), so closing all tabs ends the session within this time.
+const ALIVE_TTL = 5 * 60;
+// Separate marker of real activity (page views, mouse / keyboard). Without it for this long
+// the session is ended. Keep in step with IDLE_MINUTES in src/lib/idle.ts.
 const IDLE_TTL = 30 * 60;
 const RATE_LIMIT_TTL = 60 * 15; // 15 minutes
 const MAX_ATTEMPTS = 5;
@@ -42,6 +44,10 @@ function getRateLimitKey(ip: string) {
 
 function getSessionKey(token: string) {
   return `session:admin:${token}`;
+}
+
+function getActiveKey(token: string) {
+  return `session:admin-active:${token}`;
 }
 
 export async function loginAction(formData: FormData) {
@@ -96,7 +102,8 @@ export async function loginAction(formData: FormData) {
   try {
     await redis.del(rateLimitKey).catch(() => {});
     token = generateToken();
-    await redis.setex(getSessionKey(token), IDLE_TTL, sessionValue);
+    await redis.setex(getSessionKey(token), ALIVE_TTL, sessionValue);
+    await redis.setex(getActiveKey(token), IDLE_TTL, "1");
   } catch (err) {
     console.error("[auth] failed to create session in Redis:", err);
     redirect("/admin/login?error=redis");
@@ -107,7 +114,7 @@ export async function loginAction(formData: FormData) {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
-    maxAge: SESSION_TTL,
+    // No maxAge: a browser session cookie, gone when the browser is closed.
     path: "/",
   });
 
@@ -122,7 +129,7 @@ export async function logoutAction() {
   if (token) {
     const user = await getCurrentUser();
     if (user) await logActivity("tim", "logout", "", null, user);
-    await redis.del(getSessionKey(token));
+    await redis.del(getSessionKey(token), getActiveKey(token));
   }
 
   cookieStore.delete(COOKIE_NAME);
@@ -130,14 +137,21 @@ export async function logoutAction() {
 }
 
 /**
- * Extend the session by IDLE_TTL. Called on every admin page view and by the browser while
- * the user is active, so only real inactivity (or a closed tab) ends the session.
+ * Heartbeat from an open admin tab (every minute) and from each page view. Keeps the session
+ * alive for ALIVE_TTL; `active` = the user did something since the last beat, which renews the
+ * IDLE_TTL activity marker. No activity for IDLE_TTL, or no open tab for ALIVE_TTL, ends it.
  */
-export async function keepAlive(): Promise<boolean> {
+export async function keepAlive(active = true): Promise<boolean> {
   try {
     const token = (await cookies()).get(COOKIE_NAME)?.value;
     if (!token) return false;
-    return (await redis.expire(getSessionKey(token), IDLE_TTL)) === 1;
+    const session = getSessionKey(token);
+    if (active) await redis.setex(getActiveKey(token), IDLE_TTL, "1");
+    else if (!(await redis.exists(getActiveKey(token)))) {
+      await redis.del(session);
+      return false;
+    }
+    return (await redis.expire(session, ALIVE_TTL)) === 1;
   } catch {
     return false;
   }
@@ -150,7 +164,7 @@ export async function idleLogoutAction() {
   if (token) {
     const user = await getCurrentUser();
     if (user) await logActivity("tim", "logout otomatis", "tidak ada kegiatan 30 menit", null, user);
-    await redis.del(getSessionKey(token)).catch(() => {});
+    await redis.del(getSessionKey(token), getActiveKey(token)).catch(() => {});
   }
   cookieStore.delete(COOKIE_NAME);
   redirect("/admin/login?idle=1");

@@ -6,14 +6,16 @@ import { idleLogoutAction, keepAlive } from "@/actions/auth";
 import { IDLE_MINUTES, IDLE_WARNING_SECONDS } from "@/lib/idle";
 
 const EVENTS = ["mousemove", "mousedown", "keydown", "touchstart", "scroll", "wheel"] as const;
-const PING_MS = 5 * 60_000;
+// Heartbeat: the server ends the session a few minutes after the last one (all tabs closed).
+const PING_MS = 60_000;
 // The cashier screen waits for customers: it keeps the session alive while it is open.
 const ALWAYS_ON = ["/admin/pos"];
 
 /**
  * Logs out after IDLE_MINUTES without mouse / keyboard / touch / scroll. A countdown shows a
- * minute before, with "Tetap masuk". While the user is active the server session is extended
- * every few minutes, so a long form never expires in the middle of typing.
+ * minute before, with "Tetap masuk". Sends a heartbeat every minute while the tab is open: when
+ * every admin tab is closed the server session ends within a few minutes, so reopening the
+ * admin later asks for the password again. A long form never expires while the user types.
  */
 export default function IdleGuard() {
   const pathname = usePathname();
@@ -46,10 +48,11 @@ export default function IdleGuard() {
       const left = Math.ceil((limitMs - idleMs) / 1000);
       setSecondsLeft(left <= IDLE_WARNING_SECONDS ? left : null);
 
-      // Active since the last ping: extend the server session.
-      if (lastActive.current > lastPing.current && t - lastPing.current >= PING_MS) {
+      // Heartbeat every minute while the tab is open; tells the server whether the user was active.
+      if (t - lastPing.current >= PING_MS) {
+        const active = lastActive.current > lastPing.current;
         lastPing.current = t;
-        keepAlive().then((alive) => {
+        keepAlive(active).then((alive) => {
           if (!alive) router.replace("/admin/login?idle=1");
         });
       }
