@@ -18,6 +18,9 @@ export type OrderInput = {
   customerName: string;
   whatsapp: string;
   address: string;
+  city?: string;
+  state?: string;
+  postalCode?: string;
   country: string;
   notes: string;
   items: OrderItemInput[];
@@ -44,6 +47,9 @@ export async function submitOrder(input: OrderInput): Promise<{ ok: boolean }> {
   const whatsapp = clean(input.whatsapp, 40);
   const address = clean(input.address, 1000);
   const country = clean(input.country, 80);
+  const city = clean(input.city, 80);
+  const state = clean(input.state, 80);
+  const postalCode = clean(input.postalCode, 12);
   const notes = clean(input.notes, 1000);
   const items = (Array.isArray(input.items) ? input.items : []).slice(0, 50).map((i) => ({
     id: clean(i.id, 60),
@@ -73,6 +79,9 @@ export async function submitOrder(input: OrderInput): Promise<{ ok: boolean }> {
         customerName,
         whatsapp,
         address,
+        city: city || null,
+        state: state || null,
+        postalCode: postalCode || null,
         country,
         notes: notes || null,
         items,

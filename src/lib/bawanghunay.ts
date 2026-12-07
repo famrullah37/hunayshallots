@@ -11,7 +11,8 @@ export type LocalOrder = {
   createdAt: string;
   status: string;
   handledBy?: string;
-  customer?: { name?: string; phone?: string; city?: string; zone?: string };
+  /** address / province / postalCode: from v1.2 of the bawanghunay.com checkout (older orders have only the city). */
+  customer?: { name?: string; phone?: string; address?: string; city?: string; province?: string; postalCode?: string; zone?: string };
   items?: { slug?: string; productName: string; qty: number; price: number }[];
   courier?: string;
   shippingCost?: number;
@@ -21,6 +22,12 @@ export type LocalOrder = {
   uniqueCode?: number;
   total?: number;
 };
+
+/** "Jl. …, Surabaya, Jawa Timur 60111" (older orders: just the city). */
+export function localAddress(c: LocalOrder["customer"]): string {
+  const area = [c?.city, [c?.province, c?.postalCode].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+  return [c?.address, area].filter(Boolean).join(", ");
+}
 
 export const isLocalOrdersEnabled = Boolean(API_URL && API_KEY);
 

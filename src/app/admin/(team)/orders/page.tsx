@@ -2,7 +2,7 @@ import Link from "next/link";
 import { getOrders, updateOrderStatus, updateLocalOrderStatus } from "@/actions/order";
 import StatusSelect from "@/components/admin/StatusSelect";
 import type { OrderItemInput } from "@/actions/order";
-import { fetchLocalOrders, isLocalOrdersEnabled, type LocalOrder } from "@/lib/bawanghunay";
+import { fetchLocalOrders, isLocalOrdersEnabled, localAddress, type LocalOrder } from "@/lib/bawanghunay";
 import { LOCAL_STATUSES, MARKETPLACE_STATUSES, PAYMENT_METHODS } from "@/lib/status";
 import {
   getMarketplaceOrders,
@@ -90,7 +90,19 @@ export default async function AdminOrdersPage({
   const isUnpaid = (e: Entry) => STOCK_OUT_STATUSES.has(e.order.status) && !paymentOf(e);
   const paidToggle = (e: Entry) => {
     const p = paymentOf(e);
+    // Direct sales (POS) are handed over at the shop: no shipping label.
+    const labelSrc = e.source === "pos" ? null : e.source === "export" || e.source === "lokal" ? e.source : "manual";
     return (
+      <>
+      {labelSrc && (
+        <Link
+          href={`/admin/orders/label?src=${labelSrc}&id=${encodeURIComponent(e.order.id)}`}
+          className="text-xs font-semibold text-gray-600 border border-gray-300 rounded-lg px-2 py-1 hover:border-green-700 hover:text-green-700"
+          title="Cetak label pengiriman"
+        >
+          🏷️ Label
+        </Link>
+      )}
       <PaidToggle
         paid={Boolean(p)}
         paidBy={p?.paidBy}
@@ -98,6 +110,7 @@ export default async function AdminOrdersPage({
         onChange={setPaid.bind(null, channelOf(e), e.order.id)}
         readOnly={!canMarkPaid}
       />
+      </>
     );
   };
 
@@ -255,7 +268,7 @@ function ExportOrderCard({ order: o, paid, readOnly }: { order: ExportOrder; pai
         <div><dt className="text-gray-400">Est. ongkir</dt><dd>{o.shippingEstimate != null ? rupiah(o.shippingEstimate) : "-"}</dd></div>
         <div><dt className="text-gray-400">Berat</dt><dd>{weight(o.totalWeight)}</dd></div>
       </dl>
-      <p className="mt-3 text-sm text-gray-700 whitespace-pre-line"><span className="text-gray-400">Alamat: </span>{o.address}</p>
+      <p className="mt-3 text-sm text-gray-700 whitespace-pre-line"><span className="text-gray-400">Alamat: </span>{[o.address, [o.city, o.state, o.postalCode].filter(Boolean).join(", "), o.country].filter(Boolean).join(", ")}</p>
       {o.notes && <p className="mt-1 text-sm text-gray-700 whitespace-pre-line"><span className="text-gray-400">Catatan: </span>{o.notes}</p>}
     </div>
   );
@@ -407,6 +420,12 @@ function LocalOrderCard({ order: o, paid, readOnly }: { order: LocalOrder; paid:
         </tbody>
       </table>
 
+      {o.customer?.address && (
+        <p className="mb-2 text-sm">
+          <span className="text-gray-400">Alamat: </span>
+          {localAddress(o.customer)}
+        </p>
+      )}
       <dl className="grid grid-cols-1 md:grid-cols-4 gap-2 text-sm">
         <div>
           <dt className="text-gray-400">WhatsApp</dt>

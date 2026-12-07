@@ -16,6 +16,9 @@ interface ShippingForm {
   nama: string;
   noWA: string;
   alamat: string;
+  city: string;
+  state: string;
+  postalCode: string;
   catatan: string;
   country: string;
 }
@@ -53,7 +56,7 @@ export default function CartPage() {
   const { items, removeItem, updateQuantity, clearCart, totalPrice, totalWeight } = useCart();
   const { formatPrice, formatDual } = useCurrency();
 
-  const [form, setForm] = useState<ShippingForm>({ nama: "", noWA: "", alamat: "", catatan: "", country: "" });
+  const [form, setForm] = useState<ShippingForm>({ nama: "", noWA: "", alamat: "", city: "", state: "", postalCode: "", catatan: "", country: "" });
   const [errors, setErrors] = useState<Partial<Record<keyof ShippingForm, string>>>({});
   const selectedCountry = INTERNATIONAL_COUNTRIES.find(x => x.value === form.country);
   const intlEstimate = selectedCountry ? selectedCountry.ratePerKg * (totalWeight / 1000) : null;
@@ -70,6 +73,8 @@ export default function CartPage() {
     if (!form.nama.trim()) e.nama = "Required";
     if (!form.noWA.trim()) e.noWA = "Required";
     if (!form.alamat.trim()) e.alamat = "Required";
+    if (!form.city.trim()) e.city = "Required";
+    if (!form.postalCode.trim()) e.postalCode = "Required";
     if (!form.country) e.country = "Select destination country";
     setErrors(e);
     return Object.keys(e).length === 0;
@@ -93,7 +98,7 @@ export default function CartPage() {
       ? `Subtotal: ${formatDual(totalPrice)} _(excl. final shipping)_`
       : `Subtotal: ${formatDual(totalPrice)} _(excl. shipping)_`;
 
-    const shippingInfo = `📋 *Shipping Info:*\nName: ${form.nama}\nWhatsApp: ${form.noWA}\nAddress: ${form.alamat}\nDestination Country: ${form.country}${form.catatan ? `\nNotes: ${form.catatan}` : ""}`;
+    const shippingInfo = `📋 *Shipping Info:*\nName: ${form.nama}\nWhatsApp: ${form.noWA}\nAddress: ${form.alamat}\nCity: ${form.city}${form.state ? `, ${form.state}` : ""} ${form.postalCode}\nDestination Country: ${form.country}${form.catatan ? `\nNotes: ${form.catatan}` : ""}`;
 
     const message = `Hello Hunay! I'd like to order:\n\n${itemsList}\n\nTotal Weight: ${weightStr}\n${shippingLine}\n${totalLine}\n\n${shippingInfo}\n\nThank you! 🙏`;
 
@@ -103,6 +108,9 @@ export default function CartPage() {
       customerName: form.nama,
       whatsapp: form.noWA,
       address: form.alamat,
+      city: form.city,
+      state: form.state,
+      postalCode: form.postalCode,
       country: form.country,
       notes: form.catatan,
       items: items.map((item) => ({
@@ -227,11 +235,55 @@ export default function CartPage() {
                     <textarea
                       value={form.alamat}
                       onChange={e => setField("alamat", e.target.value)}
-                      placeholder="Street address, house number, city, postal code"
-                      rows={3}
+                      placeholder="Street name, house / building number, unit, district"
+                      rows={2}
                       className={`w-full px-4 py-2.5 border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-forest-green transition resize-none ${errors.alamat ? "border-red-400" : "border-gray-200"}`}
                     />
                     {errors.alamat && <p className="text-red-500 text-xs mt-1">{errors.alamat}</p>}
+                  </div>
+
+                  {/* City, state / province, postal code */}
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      City <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={form.city}
+                      onChange={e => setField("city", e.target.value)}
+                      placeholder="e.g. Kuala Lumpur"
+                      autoComplete="address-level2"
+                      className={`w-full px-4 py-2.5 border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-forest-green transition ${errors.city ? "border-red-400" : "border-gray-200"}`}
+                    />
+                    {errors.city && <p className="text-red-500 text-xs mt-1">{errors.city}</p>}
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      State / Province <span className="text-gray-400 font-normal">(if any)</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={form.state}
+                      onChange={e => setField("state", e.target.value)}
+                      placeholder="e.g. Selangor"
+                      autoComplete="address-level1"
+                      className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-forest-green transition"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Postal Code <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={form.postalCode}
+                      onChange={e => setField("postalCode", e.target.value)}
+                      placeholder="e.g. 50450"
+                      maxLength={12}
+                      autoComplete="postal-code"
+                      className={`w-full px-4 py-2.5 border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-forest-green transition ${errors.postalCode ? "border-red-400" : "border-gray-200"}`}
+                    />
+                    {errors.postalCode && <p className="text-red-500 text-xs mt-1">{errors.postalCode}</p>}
                   </div>
 
                   {/* Destination country */}

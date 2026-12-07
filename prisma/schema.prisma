@@ -99,7 +99,10 @@ model Order {
   id               String   @id @default(cuid())
   customerName     String   @map("customer_name")
   whatsapp         String
-  address          String   @db.Text
+  address          String   @db.Text // street address (older orders: the whole address)
+  city             String?
+  state            String? // state / province / region (optional: not every country has one)
+  postalCode       String?  @map("postal_code")
   country          String
   notes            String?  @db.Text
   // [{ id, name, quantity, price, weight }] — prices in IDR as shown at checkout
