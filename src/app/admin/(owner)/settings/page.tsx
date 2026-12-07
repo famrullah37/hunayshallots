@@ -3,6 +3,7 @@ import { getPlatformFeeRates, updatePlatformFeeRates } from "@/actions/costs";
 import { getGoLiveSettings, getResetPreview, resetTrialData, saveGoLiveDate } from "@/actions/golive";
 import ActionForm from "@/components/admin/ActionForm";
 import SubmitButton from "@/components/admin/SubmitButton";
+import PasswordInput from "@/components/admin/PasswordInput";
 import { formatWibDate, toWibDate } from "@/lib/period";
 
 export const dynamic = "force-dynamic";
@@ -56,7 +57,9 @@ export default async function SettingsPage() {
               </label>
               <label>
                 <span className="block text-xs text-gray-500 mb-1">Password akun Anda</span>
-                <input name="password" type="password" required autoComplete="current-password" className="w-48 border border-gray-300 rounded-lg px-3 py-2 text-sm" />
+                <span className="block w-52">
+                  <PasswordInput name="password" required autoComplete="current-password" className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" />
+                </span>
               </label>
               <SubmitButton className="px-5 py-2 bg-red-600 text-white rounded-lg text-sm font-semibold hover:bg-red-700 disabled:opacity-60">
                 Hapus data uji coba

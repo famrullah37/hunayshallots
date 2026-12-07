@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import type { UserFormState } from "@/actions/users";
 import { ROLES } from "@/lib/roles";
+import PasswordInput from "@/components/admin/PasswordInput";
 
 const input =
   "w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500";
@@ -29,7 +30,7 @@ export function CreateUserForm({ action }: { action: FormAction }) {
       </label>
       <label className="block">
         <span className="text-xs font-medium text-gray-600">Password (min. 8)</span>
-        <input name="password" type="password" required minLength={8} className={input} autoComplete="new-password" />
+        <PasswordInput name="password" required minLength={8} className={input} autoComplete="new-password" />
       </label>
       <label className="block">
         <span className="text-xs font-medium text-gray-600">Peran</span>
@@ -68,15 +69,16 @@ export function ResetPasswordForm({ action }: { action: FormAction }) {
 
   return (
     <form action={formAction} className="flex items-center gap-2">
-      <input
-        name="password"
-        type="password"
-        required
-        minLength={8}
-        placeholder="Password baru"
-        autoComplete="new-password"
-        className="px-2 py-1 border border-gray-300 rounded text-sm w-36"
-      />
+      <span className="w-44">
+        <PasswordInput
+          name="password"
+          required
+          minLength={8}
+          placeholder="Password baru"
+          autoComplete="new-password"
+          className="w-full px-2 py-1 border border-gray-300 rounded text-sm"
+        />
+      </span>
       <button type="submit" disabled={pending} className="text-sm text-green-700 font-medium disabled:opacity-60">
         Simpan
       </button>
