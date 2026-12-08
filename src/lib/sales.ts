@@ -34,7 +34,10 @@ export type Sale = {
 };
 
 type ProductRef = { id: string; slug: string; nameId: string };
-type ExportOrderLike = { id: string; createdAt: Date; status: string; items: unknown };
+type ExportOrderLike = { id: string; number?: string | null; createdAt: Date; status: string; items: unknown };
+
+/** Readable number of a hunayshallots.com order; older orders get a short code from their id. */
+export const orderNumber = (o: { id: string; number?: string | null }) => o.number || `HS-${o.id.slice(-6).toUpperCase()}`;
 type ManualOrderLike = { id: string; channel: string; createdAt: Date; status: string; items: unknown; platformFee?: number; externalId?: string };
 
 export const paymentKey = (channel: string, orderRef: string) => `${channel}:${orderRef}`;
@@ -98,6 +101,9 @@ export function toSales(
           quantity: i.quantity,
           price: i.price,
         })),
+        0,
+        undefined,
+        orderNumber(o),
       ),
     ),
     ...localOrders.map((o) =>

@@ -1,5 +1,6 @@
 // Server-only payment helpers shared by the order actions.
 
+import { describeOrder } from "@/lib/order-ref";
 import { prisma } from "@/lib/prisma";
 import { accountForPayment } from "@/lib/accounts-server";
 import { logActivity } from "@/lib/activity";
@@ -23,5 +24,5 @@ export async function markPaidWhenDone(
   if (existing) return;
   const accountId = await accountForPayment(prisma, channel, method);
   await prisma.orderPayment.create({ data: { channel, orderRef, paidBy: user.name, accountId } });
-  await logActivity("pesanan", "tandai lunas (otomatis)", `${channel} ${orderRef} · status Selesai`, orderRef, user);
+  await logActivity("pesanan", "tandai lunas (otomatis)", `${await describeOrder(channel, orderRef)} · status Selesai`, orderRef, user);
 }

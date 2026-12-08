@@ -38,11 +38,15 @@ export async function saveAccount(_prev: FormResult, formData: FormData): Promis
 
   if (!name) return { ok: false, message: "Isi nama akunnya, mis. Kas Toko atau BCA Usaha." };
   if (!isAccountType(type)) return { ok: false, message: "Pilih jenis akunnya." };
+  // Account / e-wallet numbers are digits only (spaces and dashes typed by habit are dropped).
+  const accountNumberRaw = String(formData.get("accountNumber") ?? "").replace(/[\s.-]/g, "");
+  if (type !== "tunai" && accountNumberRaw && !/^\d{4,30}$/.test(accountNumberRaw))
+    return { ok: false, message: "No. rekening / akun hanya boleh berisi angka." };
   const data = {
     name,
     type,
     bankName: type === "tunai" ? null : text("bankName", 60),
-    accountNumber: type === "tunai" ? null : text("accountNumber", 40),
+    accountNumber: type === "tunai" ? null : accountNumberRaw || null,
     holderName: type === "tunai" ? null : text("holderName", 80),
     // QRIS is set in its own section; a cash drawer account never keeps one.
     ...(type === "tunai" ? { qrisPayload: null } : {}),

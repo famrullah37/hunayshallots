@@ -1,5 +1,6 @@
 "use server";
 
+import { describeOrder } from "@/lib/order-ref";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/actions/auth";
@@ -64,7 +65,7 @@ export async function saveShipment(channel: string, orderRef: string, _prev: For
   }
 
   revalidatePath("/admin/orders");
-  await logActivity("pesanan", "input resi", `${channel} ${orderRef}: ${courier} ${trackingNo}`, orderRef, user);
+  await logActivity("pesanan", "input resi", `${await describeOrder(channel, orderRef)}: ${courier} ${trackingNo}`, orderRef, user);
   if (statusNote && !statusNote.startsWith(" ")) statusNote = ` Status belum berubah: ${statusNote}`;
   return { ok: true, message: `Resi ${courier} ${trackingNo} tersimpan.${statusNote}` };
 }
@@ -74,5 +75,5 @@ export async function deleteShipment(channel: string, orderRef: string) {
   const gone = await prisma.shipment.findUnique({ where: { channel_orderRef: { channel, orderRef } } });
   await prisma.shipment.deleteMany({ where: { channel, orderRef } });
   revalidatePath("/admin/orders");
-  if (gone) await logActivity("pesanan", "hapus resi", `${channel} ${orderRef}: ${gone.courier} ${gone.trackingNo}`, orderRef, user);
+  if (gone) await logActivity("pesanan", "hapus resi", `${await describeOrder(channel, orderRef)}: ${gone.courier} ${gone.trackingNo}`, orderRef, user);
 }

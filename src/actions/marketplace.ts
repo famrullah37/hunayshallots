@@ -1,5 +1,6 @@
 "use server";
 
+import { describeOrder, statusText } from "@/lib/order-ref";
 import { markPaidWhenDone } from "@/lib/payments-server";
 import { logActivity } from "@/lib/activity";
 import { revalidatePath } from "next/cache";
@@ -266,7 +267,7 @@ export async function updateMarketplaceCustomer(id: string, formData: FormData) 
   revalidatePath("/admin/reports");
   revalidatePath("/admin/finance");
   revalidatePath("/admin/cash");
-  await logActivity("pesanan", "ubah pembeli", `${order.channel} ${id}: ${String(formData.get("customerName") ?? "").trim() || "-"}`, id);
+  await logActivity("pesanan", "ubah pembeli", `${await describeOrder(order.channel, id)}: ${String(formData.get("customerName") ?? "").trim() || "-"}`, id);
 }
 
 /** Returns a message when the change is refused (e.g. not enough stock). */
@@ -287,7 +288,7 @@ export async function updateMarketplaceOrderStatus(id: string, status: string): 
     if (isStockShortage(e)) return e.message;
     throw e;
   }
-  await logActivity("pesanan", "ubah status", `${order.channel} ${order.externalId} → ${status}`, id, user);
+  await logActivity("pesanan", "ubah status", `${await describeOrder(order.channel, id)} → ${statusText(status)}`, id, user);
   await markPaidWhenDone(order.channel, id, status, order.paymentMethod, user);
   revalidatePath("/admin/cash");
   revalidatePath("/admin/finance");

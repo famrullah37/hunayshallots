@@ -1,5 +1,7 @@
 "use server";
 
+import { statusText, describeOrder } from "@/lib/order-ref";
+import { toWibDate } from "@/lib/period";
 import { markPaidWhenDone } from "@/lib/payments-server";
 import { logActivity } from "@/lib/activity";
 import { headers } from "next/headers";
@@ -74,28 +76,37 @@ export async function submitOrder(input: OrderInput): Promise<{ ok: boolean }> {
     /* ignore */
   }
 
-  try {
-    await prisma.order.create({
-      data: {
-        customerName,
-        whatsapp,
-        address,
-        city: city || null,
-        state: state || null,
-        postalCode: postalCode || null,
-        country,
-        notes: notes || null,
-        items,
-        totalWeight: toInt(input.totalWeight),
-        subtotal: toInt(input.subtotal),
-        shippingEstimate: input.shippingEstimate == null ? null : toInt(input.shippingEstimate),
-      },
-    });
-    return { ok: true };
-  } catch (err) {
-    console.error("[order] save failed", err);
-    return { ok: false };
+  // HS-yymmdd-NN, numbered per day; two buyers at the same moment: retry with the next number.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const today = toWibDate(new Date());
+      const prefix = `HS-${today.slice(2).replaceAll("-", "")}-`;
+      const count = await prisma.order.count({ where: { number: { startsWith: prefix } } });
+      await prisma.order.create({
+        data: {
+          number: `${prefix}${String(count + 1 + attempt).padStart(2, "0")}`,
+          customerName,
+          whatsapp,
+          address,
+          city: city || null,
+          state: state || null,
+          postalCode: postalCode || null,
+          country,
+          notes: notes || null,
+          items,
+          totalWeight: toInt(input.totalWeight),
+          subtotal: toInt(input.subtotal),
+          shippingEstimate: input.shippingEstimate == null ? null : toInt(input.shippingEstimate),
+        },
+      });
+      return { ok: true };
+    } catch (err) {
+      if ((err as { code?: string }).code === "P2002" && attempt < 2) continue;
+      console.error("[order] save failed", err);
+      return { ok: false };
+    }
   }
+  return { ok: false };
 }
 
 export async function getOrders() {
@@ -126,7 +137,7 @@ export async function updateOrderStatus(id: string, status: string): Promise<str
     if (isStockShortage(e)) return e.message;
     throw e;
   }
-  await logActivity("pesanan", "ubah status", `hunayshallots ${id} → ${status}`, id, user);
+  await logActivity("pesanan", "ubah status", `${await describeOrder("hunayshallots", id)} → ${statusText(status)}`, id, user);
   await markPaidWhenDone("hunayshallots", id, status, null, user);
   revalidatePath("/admin/cash");
   revalidatePath("/admin/orders");
@@ -165,7 +176,13 @@ export async function updateLocalOrderStatus(id: string, status: string): Promis
       return e.message;
     }
   }
-  await logActivity("pesanan", "ubah status", `bawanghunay ${id} → ${status}`, id, user);
+  await logActivity(
+    "pesanan",
+    "ubah status",
+    `bawanghunay.com ${id}${order?.customer?.name ? ` (${order.customer.name})` : ""} → ${statusText(status)}`,
+    id,
+    user,
+  );
   await markPaidWhenDone("bawanghunay", id, status, order?.paymentMethod ?? null, user);
   revalidatePath("/admin/cash");
   revalidatePath("/admin/orders");

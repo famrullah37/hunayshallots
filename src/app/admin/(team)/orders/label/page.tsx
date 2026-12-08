@@ -1,3 +1,4 @@
+import { orderNumber } from "@/lib/sales";
 import { notFound } from "next/navigation";
 import { requirePermission } from "@/actions/auth";
 import { prisma } from "@/lib/prisma";
@@ -38,7 +39,7 @@ export default async function LabelPage({ searchParams }: { searchParams: Promis
     if (o) {
       const items = o.items as { id: string; name: string; quantity: number }[];
       data = {
-        orderNo: o.id.slice(-8).toUpperCase(),
+        orderNo: orderNumber(o),
         channel: CHANNEL.export,
         date: toWibDate(o.createdAt),
         name: o.customerName,

@@ -17,7 +17,7 @@ import { getProducts } from "@/actions/products";
 import StockAlert from "@/components/admin/StockAlert";
 import PaidToggle from "@/components/admin/PaidToggle";
 import { getPayments, setPaid } from "@/actions/payments";
-import { paymentKey, resolveLocalProductId } from "@/lib/sales";
+import { orderNumber, paymentKey, resolveLocalProductId } from "@/lib/sales";
 import type { StockChannel } from "@/lib/stock";
 import { STOCK_OUT_STATUSES } from "@/lib/status";
 import { requirePermission } from "@/actions/auth";
@@ -292,6 +292,7 @@ function ExportOrderCard({
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <div className="flex flex-wrap items-center gap-2">
           <SourceBadge source="export" />
+          <span className="font-mono text-xs font-semibold text-gray-600">{orderNumber(o)}</span>
           <h2 className="font-bold text-gray-900">
             {o.customerName} <span className="font-normal text-gray-500">— {o.country}</span>
           </h2>

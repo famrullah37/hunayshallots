@@ -99,6 +99,8 @@ model Inquiry {
 // payment and final shipping are still settled manually in WhatsApp.
 model Order {
   id               String   @id @default(cuid())
+  // Readable order number HS-yymmdd-NN (orders before v1.25 have none: see orderNumber()).
+  number           String?  @unique
   customerName     String   @map("customer_name")
   whatsapp         String
   address          String   @db.Text // street address (older orders: the whole address)

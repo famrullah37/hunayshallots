@@ -57,7 +57,20 @@ function Fields({ account }: { account?: AccountValues }) {
           </label>
           <label>
             <span className="block text-xs text-gray-500 mb-1">No. rekening / akun</span>
-            <input name="accountNumber" maxLength={40} defaultValue={account?.accountNumber ?? ""} className={field} />
+            <input
+              name="accountNumber"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              maxLength={30}
+              defaultValue={account?.accountNumber ?? ""}
+              // Digits only: letters, spaces and dashes are removed while typing.
+              onInput={(e) => {
+                e.currentTarget.value = e.currentTarget.value.replace(/\D/g, "");
+              }}
+              placeholder="hanya angka"
+              title="Hanya angka"
+              className={field}
+            />
           </label>
           <label>
             <span className="block text-xs text-gray-500 mb-1">Atas nama</span>
