@@ -48,7 +48,7 @@ export default async function VendorsPage() {
                 <span className="text-right text-sm">
                   <span className="block font-semibold text-gray-900">{formatIDR(v.total)}</span>
                   <span className="block text-xs text-gray-500">
-                    {v.purchases} pembelian{v.lastDate ? ` · terakhir ${formatWibDate(toWibDate(v.lastDate))}` : ""}
+                    {v.purchases} nota{v.lastDate ? ` · terakhir ${formatWibDate(toWibDate(v.lastDate))}` : ""}
                   </span>
                 </span>
               </summary>
@@ -58,7 +58,59 @@ export default async function VendorsPage() {
                     Chat WhatsApp →
                   </a>
                 )}
-                <VendorForm vendor={v} />
+                <h3 className="text-sm font-semibold text-gray-800 mb-2">Riwayat pembelian</h3>
+                {v.receipts.length === 0 ? (
+                  <p className="mb-4 text-sm text-gray-400">Belum ada pembelian tercatat.</p>
+                ) : (
+                  <div className="mb-5 overflow-x-auto rounded-lg border border-gray-200">
+                    <table className="w-full text-sm">
+                      <thead className="bg-gray-50 text-gray-600 text-left">
+                        <tr>
+                          <th className="px-3 py-2 font-medium whitespace-nowrap">Tanggal</th>
+                          <th className="px-3 py-2 font-medium">Nota</th>
+                          <th className="px-3 py-2 font-medium">Barang / biaya</th>
+                          <th className="px-3 py-2 font-medium text-right">Jumlah × harga</th>
+                          <th className="px-3 py-2 font-medium text-right">Subtotal</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100">
+                        {v.receipts.map((r) =>
+                          r.lines.map((l, i) => (
+                            <tr key={`${r.date}-${r.ref}-${i}`} className={i === 0 ? "border-t-2 border-gray-200" : ""}>
+                              {i === 0 && (
+                                <>
+                                  <td rowSpan={r.lines.length} className="px-3 py-2 align-top whitespace-nowrap text-gray-600">
+                                    {formatWibDate(r.date)}
+                                  </td>
+                                  <td rowSpan={r.lines.length} className="px-3 py-2 align-top text-gray-600">
+                                    {r.ref ?? "—"}
+                                    {r.lines.length > 1 && <span className="block text-xs font-semibold text-gray-900">{formatIDR(r.total)}</span>}
+                                  </td>
+                                </>
+                              )}
+                              <td className="px-3 py-2 text-gray-900">
+                                {l.item}
+                                <span className="block text-xs text-gray-400">{l.category}</span>
+                              </td>
+                              <td className="px-3 py-2 text-right whitespace-nowrap text-gray-600">
+                                {l.quantity != null && l.unitPrice != null
+                                  ? `${l.quantity.toLocaleString("id-ID")} ${l.unit ?? ""} × ${formatIDR(l.unitPrice)}`
+                                  : "—"}
+                              </td>
+                              <td className="px-3 py-2 text-right whitespace-nowrap font-semibold">{formatIDR(l.amount)}</td>
+                            </tr>
+                          )),
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+                <details className="mb-2">
+                  <summary className="cursor-pointer text-sm font-semibold text-green-700">Ubah data vendor</summary>
+                  <div className="mt-3">
+                    <VendorForm vendor={v} />
+                  </div>
+                </details>
                 <form action={setVendorActive.bind(null, v.id, !v.isActive)} className="mt-3">
                   <button type="submit" className="text-xs text-gray-500 hover:underline">
                     {v.isActive ? "Nonaktifkan (tidak muncul di saran Kas; riwayat tetap ada)" : "Aktifkan lagi"}

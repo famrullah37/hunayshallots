@@ -4,6 +4,7 @@ import { logActivity } from "@/lib/activity";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/actions/auth";
+import { toWibDate } from "@/lib/period";
 
 export type FormResult = { ok: boolean; message: string } | null;
 
@@ -19,7 +20,19 @@ export type VendorRow = {
   total: number;
   lastDate: Date | null;
   items: string[];
+  /** Purchases grouped per receipt (same day + same receipt note), newest first. */
+  receipts: VendorReceipt[];
 };
+
+export type VendorReceipt = {
+  date: string; // YYYY-MM-DD (WIB)
+  ref: string | null; // "Nota 0123"
+  lines: { item: string; category: string; quantity: number | null; unit: string | null; unitPrice: number | null; amount: number }[];
+  total: number;
+};
+
+/** "Nota 0123 · upah 3 orang" → "Nota 0123" (the receipt part of a note). */
+const receiptRef = (note: string | null) => note?.match(/Nota [^·]+/)?.[0].trim() ?? null;
 
 /** Vendors with their purchase count, total and last purchase. Admin only (prices). */
 export async function getVendors(): Promise<VendorRow[]> {
@@ -28,25 +41,42 @@ export async function getVendors(): Promise<VendorRow[]> {
     prisma.vendor.findMany({ orderBy: [{ isActive: "desc" }, { name: "asc" }] }),
     prisma.cashEntry.findMany({
       where: { type: "out", OR: [{ vendorId: { not: null } }, { vendor: { not: null } }] },
-      select: { vendorId: true, vendor: true, amount: true, date: true, item: true },
+      select: { vendorId: true, vendor: true, amount: true, date: true, item: true, category: true, quantity: true, unit: true, unitPrice: true, note: true },
+      orderBy: [{ date: "desc" }, { createdAt: "desc" }],
     }),
   ]);
   const byName = new Map(vendors.map((v) => [v.name.toLowerCase(), v.id]));
-  const stats = new Map<string, { purchases: number; total: number; lastDate: Date | null; items: Set<string> }>();
+  const stats = new Map<string, { total: number; lastDate: Date | null; items: Set<string>; receipts: Map<string, VendorReceipt> }>();
   for (const e of entries) {
     // Entries saved before the vendor list existed only carry the name.
     const id = e.vendorId ?? (e.vendor ? byName.get(e.vendor.toLowerCase()) : undefined);
     if (!id) continue;
-    const s = stats.get(id) ?? { purchases: 0, total: 0, lastDate: null, items: new Set<string>() };
-    s.purchases++;
+    const s = stats.get(id) ?? { total: 0, lastDate: null, items: new Set<string>(), receipts: new Map<string, VendorReceipt>() };
     s.total += e.amount;
+    // One receipt = the lines of the same day with the same receipt number (or none).
+    const date = toWibDate(e.date);
+    const ref = receiptRef(e.note);
+    const key = `${date}|${ref ?? ""}`;
+    const r = s.receipts.get(key) ?? { date, ref, lines: [], total: 0 };
+    const extra = e.note?.replace(/Nota [^·]+/, "").replace(/^\s*·\s*|\s*·\s*$/g, "").trim();
+    r.lines.push({ item: e.item || extra || e.category, category: e.category, quantity: e.quantity, unit: e.unit, unitPrice: e.unitPrice, amount: e.amount });
+    r.total += e.amount;
+    s.receipts.set(key, r);
     if (!s.lastDate || e.date > s.lastDate) s.lastDate = e.date;
     if (e.item) s.items.add(e.item);
     stats.set(id, s);
   }
   return vendors.map((v) => {
     const s = stats.get(v.id);
-    return { ...v, purchases: s?.purchases ?? 0, total: s?.total ?? 0, lastDate: s?.lastDate ?? null, items: [...(s?.items ?? [])] };
+    const receipts = [...(s?.receipts.values() ?? [])];
+    return {
+      ...v,
+      purchases: receipts.length,
+      total: s?.total ?? 0,
+      lastDate: s?.lastDate ?? null,
+      items: [...(s?.items ?? [])],
+      receipts: receipts.slice(0, 30),
+    };
   });
 }
 

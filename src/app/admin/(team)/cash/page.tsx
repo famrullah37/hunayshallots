@@ -418,9 +418,9 @@ async function StaffCash() {
     <div>
       <h1 className="text-2xl font-bold text-gray-900 mb-2">Catat Kas</h1>
       <p className="text-sm text-gray-500 mb-4">
-        Catat uang yang keluar (beli bahan baku, kemasan, ongkir, dll.) atau masuk di luar pesanan. Pilih &quot;Hitung per
-        satuan&quot; untuk mengisi jumlah × harga satuan; pembelian bahan baku / kemasan langsung menambah stok (barang baru otomatis dibuat). Penjualan
-        dari pesanan tidak perlu dicatat di sini. Salah catat? Hubungi admin untuk menghapusnya.
+        Satu baris = satu catatan uang keluar atau masuk. Pembelian bahan baku, kemasan dan barang dagangan langsung menambah stok
+        (pilih barang yang sudah ada; barang baru dibuat oleh admin). Penjualan dari pesanan tidak perlu dicatat. Salah catat? Hubungi
+        admin untuk menghapusnya.
       </p>
       <CashEntryForm
         isAdmin={false}

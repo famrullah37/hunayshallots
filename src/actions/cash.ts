@@ -357,6 +357,8 @@ export type CashRowInput = {
   accountId?: string;
   vendor?: string;
   note?: string;
+  /** Quantity × price (stock purchases); otherwise `amount` is the total. Default: both filled. */
+  byUnit?: boolean;
 };
 
 /**
@@ -368,7 +370,7 @@ export async function addCashRows(rows: CashRowInput[]): Promise<{ ok: boolean; 
   const results: { ok: boolean; message: string }[] = [];
   for (const r of (Array.isArray(rows) ? rows : []).slice(0, 50)) {
     const fd = new FormData();
-    const byUnit = Boolean(String(r.quantity ?? "").trim() && String(r.unitPrice ?? "").trim());
+    const byUnit = r.byUnit ?? Boolean(String(r.quantity ?? "").trim() && String(r.unitPrice ?? "").trim());
     for (const [k, v] of Object.entries({
       date: r.date,
       type: r.type,
