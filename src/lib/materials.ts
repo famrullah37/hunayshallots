@@ -2,8 +2,9 @@
 // not packed yet) and packaging. Packed products keep using Product.stock (see stock.ts).
 // Every change goes through moveMaterial so the stock and its history stay in step.
 
-import { StockShortage } from "@/lib/stock";
-import { prisma } from "@/lib/prisma";
+import { StockShortage } from "@/lib/stock-error";
+// Type only: client components import this file, so the database client must not come along.
+import type { prisma } from "@/lib/prisma";
 
 export type MaterialKind = "bahan_baku" | "hasil_produksi" | "kemasan";
 

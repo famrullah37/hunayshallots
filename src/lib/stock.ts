@@ -13,15 +13,8 @@ type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 
 export const LOW_STOCK = 10;
 
-/** Not enough stock for a process; the message names what is short. Caught by the actions. */
-export class StockShortage extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "StockShortage";
-  }
-}
-
-export const isStockShortage = (e: unknown): e is StockShortage => e instanceof Error && e.name === "StockShortage";
+import { StockShortage } from "@/lib/stock-error";
+export { StockShortage, isStockShortage } from "@/lib/stock-error";
 
 /** Apply inside an existing transaction, so the order change and the stock change commit together. */
 export async function applyStock(tx: Tx, channel: StockChannel, orderRef: string, items: StockItem[], status: string) {
