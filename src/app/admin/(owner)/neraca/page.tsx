@@ -71,11 +71,16 @@ export default async function BalanceSheetPage() {
   // latest frying batch. Finished products: stock × HPP.
   const lastPrice = new Map<string, number>();
   for (const p of priced) if (!lastPrice.has(p.materialId!)) lastPrice.set(p.materialId!, p.unitPrice!);
+  // Curah per grade: cost of the batch's raw materials spread over all grades by weight.
   for (const b of frying) {
-    if (lastPrice.has(b.materialId) || b.quantity <= 0) continue;
+    const totalOut = b.outputs.reduce((t, o) => t + o.quantity, 0);
+    if (totalOut <= 0) continue;
     const inputCosts = b.inputs.map((i) => (lastPrice.has(i.materialId) ? -i.quantity * lastPrice.get(i.materialId)! : null));
-    if (inputCosts.length && inputCosts.every((c) => c !== null)) lastPrice.set(b.materialId, inputCosts.reduce((s, c) => s + c!, 0) / b.quantity);
+    if (!inputCosts.length || inputCosts.some((c) => c === null)) continue;
+    const perUnit = inputCosts.reduce<number>((t, c) => t + (c ?? 0), 0) / totalOut;
+    for (const o of b.outputs) if (!lastPrice.has(o.materialId)) lastPrice.set(o.materialId, perUnit);
   }
+
   const batches = await getFifoBatches(materials);
   const unvalued: string[] = [];
   const stockItems: Item[] = [];

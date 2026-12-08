@@ -141,7 +141,7 @@ const KIND_INTRO: Record<MaterialKind, string> = {
   bahan_baku:
     "Bahan sebelum diolah. Bertambah otomatis saat pembelian Bahan baku dicatat di Kas (barang baru langsung dibuat), berkurang saat dicatat di Produksi Goreng. FIFO: batch paling lama dipakai dulu.",
   hasil_produksi:
-    "Bawang goreng hasil produksi yang belum dikemas. Bertambah dari Produksi Goreng, berkurang saat PO Produksi (pengemasan) selesai.",
+    "Bawang goreng hasil produksi yang belum dikemas, satu barang per grade (Grade A / B / C). Bertambah dari Catat Goreng, berkurang saat PO Produksi (pengemasan) selesai sesuai resep.",
   kemasan:
     "Pouch, toples, stiker, kardus, dll. Hanya bertambah lewat pembelian di Kas (kategori Kemasan, harga & vendor tercatat), berkurang otomatis saat PO Produksi selesai sesuai resep per pcs.",
 };

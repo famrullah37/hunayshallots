@@ -276,12 +276,13 @@ export default async function ProductionPage() {
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {batches.map((b) => {
-                  const out = matById.get(b.materialId);
+                  const unit = matById.get(b.outputs[0]?.materialId ?? "")?.unit;
+                  const outTotal = b.outputs.reduce((t, o) => t + o.quantity, 0);
                   // Yield against inputs in the same unit (e.g. kg bawang merah → kg curah).
-                  const sameUnit = b.inputs.filter((i) => matById.get(i.materialId)?.unit === out?.unit);
-                  const inputTotal = sameUnit.reduce((s, i) => s - i.quantity, 0);
+                  const sameUnit = b.inputs.filter((i) => matById.get(i.materialId)?.unit === unit);
+                  const inputTotal = sameUnit.reduce((t, i) => t - i.quantity, 0);
                   return (
-                    <tr key={b.id}>
+                    <tr key={b.refId}>
                       <td className="px-4 py-2 whitespace-nowrap text-gray-600">{formatWibDate(toWibDate(b.date))}</td>
                       <td className="px-4 py-2 text-gray-700">
                         {b.inputs
@@ -294,11 +295,23 @@ export default async function ProductionPage() {
                           <span className="block text-xs text-gray-400">{[b.note, b.createdBy && `oleh ${b.createdBy}`].filter(Boolean).join(" · ")}</span>
                         )}
                       </td>
-                      <td className="px-4 py-2 font-semibold text-green-700 whitespace-nowrap">
-                        {formatQty(b.quantity)} {out?.unit} {out?.name}
+                      <td className="px-4 py-2 whitespace-nowrap">
+                        {b.outputs.map((o) => {
+                          const m = matById.get(o.materialId);
+                          return (
+                            <span key={o.materialId} className="block">
+                              <span className="font-semibold text-green-700">
+                                {formatQty(o.quantity)} {m?.unit} {m?.name}
+                              </span>
+                              {b.outputs.length > 1 && outTotal > 0 && (
+                                <span className="text-xs text-gray-400"> · {Math.round((o.quantity / outTotal) * 100)}%</span>
+                              )}
+                            </span>
+                          );
+                        })}
                       </td>
                       <td className="px-4 py-2 text-right text-gray-600">
-                        {inputTotal > 0 ? `${Math.round((b.quantity / inputTotal) * 100)}%` : "—"}
+                        {inputTotal > 0 ? `${Math.round((outTotal / inputTotal) * 100)}%` : "—"}
                       </td>
                       <td className="px-4 py-2 text-right">
                         {canCreate && b.refId && (

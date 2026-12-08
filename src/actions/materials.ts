@@ -120,8 +120,9 @@ export async function setMaterialActive(id: string, isActive: boolean) {
  */
 export async function recordFryingBatch(_prev: FormResult, formData: FormData): Promise<FormResult> {
   const user = await requirePermission("workProduction");
-  const outputId = String(formData.get("outputId") ?? "");
-  const outputQty = parseQty(formData.get("outputQty"));
+  // One batch can give several grades (Grade A / B / C): one output row per hasil produksi.
+  const outputIds = formData.getAll("outputId").map(String);
+  const outputQtys = formData.getAll("outputQty").map((v) => (String(v).trim() ? parseQty(v) : 0));
   const date = String(formData.get("date") ?? "");
   const note = String(formData.get("note") ?? "").trim().slice(0, 200) || null;
   const inputIds = formData.getAll("inputId").map(String);
@@ -132,9 +133,16 @@ export async function recordFryingBatch(_prev: FormResult, formData: FormData): 
   if (user.role !== "admin" && date < addDays(today, -STAFF_BACKDATE_DAYS))
     return { ok: false, message: `Tanggal paling lama ${STAFF_BACKDATE_DAYS} hari yang lalu. Hubungi admin untuk yang lebih lama.` };
 
-  const output = await prisma.material.findUnique({ where: { id: outputId } });
-  if (output?.kind !== "hasil_produksi") return { ok: false, message: "Pilih hasil produksinya." };
-  if (!Number.isFinite(outputQty) || outputQty <= 0 || outputQty > MAX_QTY) return { ok: false, message: "Isi berat hasil gorengnya." };
+  const outs = new Map<string, number>();
+  for (let i = 0; i < outputIds.length; i++) {
+    const q = outputQtys[i];
+    if (!outputIds[i] || !Number.isFinite(q) || q <= 0) continue;
+    if (q > MAX_QTY) return { ok: false, message: "Berat hasil terlalu besar." };
+    outs.set(outputIds[i], roundQty((outs.get(outputIds[i]) ?? 0) + q));
+  }
+  if (outs.size === 0) return { ok: false, message: "Isi berat hasil gorengnya (minimal satu grade)." };
+  const outputs = await prisma.material.findMany({ where: { id: { in: [...outs.keys()] }, kind: "hasil_produksi" } });
+  if (outputs.length !== outs.size) return { ok: false, message: "Ada hasil produksi yang tidak dikenal." };
 
   const inputs = new Map<string, number>();
   for (let i = 0; i < inputIds.length; i++) {
@@ -151,26 +159,57 @@ export async function recordFryingBatch(_prev: FormResult, formData: FormData): 
   const base = { reason: "goreng", refType: "goreng", refId, date: startOf(date), note, createdBy: user.name };
   await prisma.$transaction(async (tx) => {
     for (const [materialId, q] of inputs) await moveMaterial(tx, { ...base, materialId, quantity: -q });
-    await moveMaterial(tx, { ...base, materialId: output.id, quantity: outputQty });
+    for (const [materialId, q] of outs) await moveMaterial(tx, { ...base, materialId, quantity: q });
   });
   refresh();
 
   const used = materials.map((m) => `${formatQty(inputs.get(m.id)!)} ${m.unit} ${m.name}`).join(", ");
-  await logActivity("produksi", "catat goreng", `${used} → ${formatQty(outputQty)} ${output.unit} ${output.name} · tanggal ${date}`, refId, user);
-  return { ok: true, message: `Tersimpan: ${used} → ${formatQty(outputQty)} ${output.unit} ${output.name}` };
+  const made = outputs.map((m) => `${formatQty(outs.get(m.id)!)} ${m.unit} ${m.name}`).join(", ");
+  await logActivity("produksi", "catat goreng", `${used} → ${made} · tanggal ${date}`, refId, user);
+  return { ok: true, message: `Tersimpan: ${used} → ${made}` };
 }
 
-/** Frying batches (newest first) with their rows, for the production page. */
-export async function getFryingBatches(take = 15) {
+export type FryingBatch = {
+  refId: string;
+  date: Date;
+  note: string | null;
+  createdBy: string | null;
+  /** Hasil produksi rows (one per grade), positive quantities. */
+  outputs: { materialId: string; quantity: number }[];
+  /** Raw materials used, negative quantities. */
+  inputs: { materialId: string; quantity: number }[];
+};
+
+/** Frying batches (newest first), each with all its grades and the raw materials used. */
+export async function getFryingBatches(take = 15): Promise<FryingBatch[]> {
   await requirePermission("viewProduction");
-  const outputs = await prisma.materialMovement.findMany({
+  const recent = await prisma.materialMovement.findMany({
     where: { refType: "goreng", quantity: { gt: 0 } },
     orderBy: [{ date: "desc" }, { createdAt: "desc" }],
-    take,
+    select: { refId: true },
+    take: take * 4,
   });
-  const refIds = outputs.map((o) => o.refId!).filter(Boolean);
-  const rows = refIds.length ? await prisma.materialMovement.findMany({ where: { refType: "goreng", refId: { in: refIds } } }) : [];
-  return outputs.map((o) => ({ ...o, inputs: rows.filter((r) => r.refId === o.refId && r.quantity < 0) }));
+  const refIds = [...new Set(recent.map((r) => r.refId).filter((r): r is string => Boolean(r)))].slice(0, take);
+  if (refIds.length === 0) return [];
+  const rows = await prisma.materialMovement.findMany({
+    where: { refType: "goreng", refId: { in: refIds } },
+    orderBy: { createdAt: "asc" },
+  });
+  return refIds.flatMap((refId) => {
+    const mine = rows.filter((r) => r.refId === refId);
+    const first = mine[0];
+    if (!first) return [];
+    return [
+      {
+        refId,
+        date: first.date,
+        note: first.note,
+        createdBy: first.createdBy,
+        outputs: mine.filter((r) => r.quantity > 0).map((r) => ({ materialId: r.materialId, quantity: r.quantity })),
+        inputs: mine.filter((r) => r.quantity < 0).map((r) => ({ materialId: r.materialId, quantity: r.quantity })),
+      },
+    ];
+  });
 }
 
 export async function deleteFryingBatch(refId: string) {
@@ -178,6 +217,12 @@ export async function deleteFryingBatch(refId: string) {
   const rows = await prisma.materialMovement.findMany({ where: { refType: "goreng", refId } });
   await prisma.$transaction((tx) => reverseMovements(tx, "goreng", refId));
   refresh();
-  const out = rows.find((r) => r.quantity > 0);
-  if (out) await logActivity("produksi", "hapus goreng", `Batch ${toWibDate(out.date)}: hasil ${formatQty(out.quantity)} (stok dikembalikan)`, refId);
+  const out = rows.filter((r) => r.quantity > 0);
+  if (out.length)
+    await logActivity(
+      "produksi",
+      "hapus goreng",
+      `Batch ${toWibDate(out[0].date)}: hasil ${formatQty(out.reduce((t, r) => t + r.quantity, 0))} (stok dikembalikan)`,
+      refId,
+    );
 }

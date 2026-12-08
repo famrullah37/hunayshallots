@@ -8,7 +8,7 @@ export type MaterialKind = "bahan_baku" | "hasil_produksi" | "kemasan";
 
 export const MATERIAL_KINDS: { value: MaterialKind; label: string; hint: string; units: string[] }[] = [
   { value: "bahan_baku", label: "Bahan Baku", hint: "bawang merah, minyak goreng, tepung, garam", units: ["kg", "liter", "gram", "pcs"] },
-  { value: "hasil_produksi", label: "Hasil Produksi", hint: "bawang goreng curah yang belum dikemas", units: ["kg", "gram"] },
+  { value: "hasil_produksi", label: "Hasil Produksi", hint: "satu per grade: Bawang goreng curah – Grade A / Grade B / Grade C", units: ["kg", "gram"] },
   { value: "kemasan", label: "Kemasan", hint: "pouch, toples, stiker, kardus, lakban", units: ["pcs", "lembar", "roll", "pak", "dus"] },
 ];
 
