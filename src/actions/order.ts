@@ -82,9 +82,12 @@ export async function submitOrder(input: OrderInput): Promise<{ ok: boolean }> {
       const today = toWibDate(new Date());
       const prefix = `HS-${today.slice(2).replaceAll("-", "")}-`;
       const count = await prisma.order.count({ where: { number: { startsWith: prefix } } });
+      const number = `${prefix}${String(count + 1 + attempt).padStart(2, "0")}`;
+      // Taken by a buyer at the same moment: try the next number.
+      if (await prisma.order.findFirst({ where: { number }, select: { id: true } })) continue;
       await prisma.order.create({
         data: {
-          number: `${prefix}${String(count + 1 + attempt).padStart(2, "0")}`,
+          number,
           customerName,
           whatsapp,
           address,

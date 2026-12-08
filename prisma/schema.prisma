@@ -100,7 +100,10 @@ model Inquiry {
 model Order {
   id               String   @id @default(cuid())
   // Readable order number HS-yymmdd-NN (orders before v1.25 have none: see orderNumber()).
-  number           String?  @unique
+  // Not @unique on purpose: adding a unique constraint to this existing table makes the
+  // `prisma db push` in start.sh stop for a data-loss confirmation, and the app never starts.
+  // submitOrder checks the number is free before using it.
+  number           String?
   customerName     String   @map("customer_name")
   whatsapp         String
   address          String   @db.Text // street address (older orders: the whole address)
@@ -119,6 +122,7 @@ model Order {
   createdAt        DateTime @default(now()) @map("created_at")
 
   @@index([createdAt])
+  @@index([number])
   @@map("orders")
 }
 
