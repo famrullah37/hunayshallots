@@ -70,7 +70,7 @@ export default function ProductForm({ product, action, submitLabel = "Simpan", c
         </div>
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">
-            Berat <span className="text-gray-400 font-normal">(gram)</span>
+            Berat bersih / isi <span className="text-gray-400 font-normal">(gram)</span>
           </label>
           <input
             name="weight"
@@ -78,9 +78,24 @@ export default function ProductForm({ product, action, submitLabel = "Simpan", c
             defaultValue={product?.weight ?? 0}
             required
             min={0}
-            placeholder="contoh: 150"
+            placeholder="contoh: 250"
             className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-500"
           />
+          <p className="text-xs text-gray-400 mt-1">Isi produk, tampil di website (mis. Toples 250 gr)</p>
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">
+            Berat dengan kemasan <span className="text-gray-400 font-normal">(gram, ditimbang)</span>
+          </label>
+          <input
+            name="grossWeight"
+            type="number"
+            defaultValue={product?.grossWeight ?? ""}
+            min={0}
+            placeholder="contoh: 270"
+            className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-500"
+          />
+          <p className="text-xs text-gray-400 mt-1">Untuk ongkir &amp; label resi. Kosong = sama dengan berat bersih</p>
         </div>
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Kategori</label>

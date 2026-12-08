@@ -9,7 +9,8 @@ import { requirePermission } from "@/actions/auth";
 import { revalidatePath } from "next/cache";
 import { isStatus, LOCAL_STATUSES } from "@/lib/status";
 import { fetchLocalOrders, setLocalOrderStatus } from "@/lib/bawanghunay";
-import { applyStock, syncStock } from "@/lib/stock";
+import { applyStock, isStockShortage, syncStock } from "@/lib/stock";
+import { STOCK_OUT_STATUSES } from "@/lib/status";
 import { resolveLocalProductId } from "@/lib/sales";
 
 export type OrderItemInput = { id: string; name: string; quantity: number; price: number; weight: number };
@@ -108,9 +109,11 @@ export async function getOrdersBetween(start: Date, end: Date) {
   return prisma.order.findMany({ where: { createdAt: { gte: start, lt: end } } });
 }
 
-export async function updateOrderStatus(id: string, status: string) {
+/** Returns a message when the change is refused (e.g. not enough stock). */
+export async function updateOrderStatus(id: string, status: string): Promise<string | void> {
   const user = await requirePermission("changeOrderStatus");
   if (!isStatus(status)) return;
+  try {
   await prisma.$transaction(async (tx) => {
     const order = await tx.order.update({
       where: { id },
@@ -119,6 +122,10 @@ export async function updateOrderStatus(id: string, status: string) {
     const items = (order.items as OrderItemInput[]).map((i) => ({ productId: i.id, quantity: i.quantity }));
     await applyStock(tx, "hunayshallots", id, items, status);
   });
+  } catch (e) {
+    if (isStockShortage(e)) return e.message;
+    throw e;
+  }
   await logActivity("pesanan", "ubah status", `hunayshallots ${id} → ${status}`, id, user);
   await markPaidWhenDone("hunayshallots", id, status, null, user);
   revalidatePath("/admin/cash");
@@ -128,14 +135,36 @@ export async function updateOrderStatus(id: string, status: string) {
 }
 
 // Orders from bawanghunay.com live in that site's own storage; update them through its internal API.
-export async function updateLocalOrderStatus(id: string, status: string) {
+export async function updateLocalOrderStatus(id: string, status: string): Promise<string | void> {
   const user = await requirePermission("changeOrderStatus");
   if (!LOCAL_STATUSES.some((s) => s.value === status)) return;
-  const ok = await setLocalOrderStatus(id, status, user.name);
-  if (!ok) throw new Error("Gagal mengubah status pesanan bawanghunay.com");
-
   const order = (await fetchLocalOrders())?.find((o) => o.id === id);
-  if (order) await syncStock("bawanghunay", id, await resolveLocalItems(order.items ?? []), status);
+  const items = order ? await resolveLocalItems(order.items ?? []) : [];
+  // The status lives on bawanghunay.com: check the stock before changing it there.
+  if (STOCK_OUT_STATUSES.has(status) && order) {
+    const already = await prisma.stockDeduction.findUnique({ where: { channel_orderRef: { channel: "bawanghunay", orderRef: id } } });
+    if (!already) {
+      const need = new Map<string, number>();
+      for (const i of items) if (i.productId) need.set(i.productId, (need.get(i.productId) ?? 0) + i.quantity);
+      const products = await prisma.product.findMany({ where: { id: { in: [...need.keys()] } }, select: { id: true, nameId: true, stock: true } });
+      const short = products.filter((p) => p.stock < need.get(p.id)!);
+      if (short.length)
+        return `Stok tidak cukup: ${short.map((p) => `${p.nameId} (butuh ${need.get(p.id)}, stok ${Math.max(p.stock, 0)})`).join(", ")}.`;
+    }
+  }
+  const ok = await setLocalOrderStatus(id, status, user.name);
+  if (!ok) return "Gagal mengubah status pesanan bawanghunay.com. Coba lagi.";
+
+  if (order) {
+    try {
+      await syncStock("bawanghunay", id, items, status);
+    } catch (e) {
+      if (!isStockShortage(e)) throw e;
+      // Stock changed in between: put the status on bawanghunay.com back.
+      await setLocalOrderStatus(id, order.status, user.name);
+      return e.message;
+    }
+  }
   await logActivity("pesanan", "ubah status", `bawanghunay ${id} → ${status}`, id, user);
   await markPaidWhenDone("bawanghunay", id, status, order?.paymentMethod ?? null, user);
   revalidatePath("/admin/cash");

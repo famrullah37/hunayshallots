@@ -51,13 +51,13 @@ export async function saveShipment(channel: string, orderRef: string, _prev: For
   try {
     if (channel === "hunayshallots") {
       const o = await prisma.order.findUnique({ where: { id: orderRef }, select: { status: true } });
-      if (o && BEFORE_SENT.hunayshallots.includes(o.status)) await updateOrderStatus(orderRef, "processing");
+      if (o && BEFORE_SENT.hunayshallots.includes(o.status)) statusNote = (await updateOrderStatus(orderRef, "processing")) ?? "";
     } else if (channel === "bawanghunay") {
       const o = (await fetchLocalOrders())?.find((x) => x.id === orderRef);
-      if (o && BEFORE_SENT.bawanghunay.includes(o.status)) await updateLocalOrderStatus(orderRef, "dikirim");
+      if (o && BEFORE_SENT.bawanghunay.includes(o.status)) statusNote = (await updateLocalOrderStatus(orderRef, "dikirim")) ?? "";
     } else {
       const o = await prisma.marketplaceOrder.findUnique({ where: { id: orderRef }, select: { status: true } });
-      if (o && BEFORE_SENT.marketplace.includes(o.status)) await updateMarketplaceOrderStatus(orderRef, "dikirim");
+      if (o && BEFORE_SENT.marketplace.includes(o.status)) statusNote = (await updateMarketplaceOrderStatus(orderRef, "dikirim")) ?? "";
     }
   } catch {
     statusNote = " Status pesanan belum berubah, ubah manual ke Dikirim.";
@@ -65,6 +65,7 @@ export async function saveShipment(channel: string, orderRef: string, _prev: For
 
   revalidatePath("/admin/orders");
   await logActivity("pesanan", "input resi", `${channel} ${orderRef}: ${courier} ${trackingNo}`, orderRef, user);
+  if (statusNote && !statusNote.startsWith(" ")) statusNote = ` Status belum berubah: ${statusNote}`;
   return { ok: true, message: `Resi ${courier} ${trackingNo} tersimpan.${statusNote}` };
 }
 

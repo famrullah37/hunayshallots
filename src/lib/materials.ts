@@ -2,6 +2,7 @@
 // not packed yet) and packaging. Packed products keep using Product.stock (see stock.ts).
 // Every change goes through moveMaterial so the stock and its history stay in step.
 
+import { StockShortage } from "@/lib/stock";
 import { prisma } from "@/lib/prisma";
 
 export type MaterialKind = "bahan_baku" | "hasil_produksi" | "kemasan";
@@ -43,6 +44,17 @@ export function parseQty(value: FormDataEntryValue | null): number {
 
 export const MAX_QTY = 10_000_000;
 
+/**
+ * Smallest unit used in packing recipes: stock stays in kg / liter, but one piece is typed in
+ * grams / ml (100 gr per pouch, not 0,1 kg). factor = small units per stock unit.
+ */
+const SMALL_UNITS: Record<string, { unit: string; factor: number }> = {
+  kg: { unit: "gr", factor: 1000 },
+  liter: { unit: "ml", factor: 1000 },
+  l: { unit: "ml", factor: 1000 },
+};
+export const smallUnit = (unit: string) => SMALL_UNITS[unit.trim().toLowerCase()] ?? { unit, factor: 1 };
+
 /** Usual frying yield: 4 kg bawang merah → 1 kg bawang goreng curah. */
 export const FRY_YIELD = 0.25;
 
@@ -61,10 +73,39 @@ export type Movement = {
   unitCost?: number | null;
 };
 
-/** Record the movement and change the stock, inside the caller's transaction. */
+/**
+ * Record the movement and change the stock, inside the caller's transaction. Taking out more
+ * than is in stock throws StockShortage (the transaction rolls back): empty stock cannot be used.
+ */
 export async function moveMaterial(tx: Tx, m: Movement) {
   const quantity = roundQty(m.quantity);
   if (!quantity) return;
+  if (quantity < 0) {
+    const { count } = await tx.material.updateMany({
+      where: { id: m.materialId, stock: { gte: -quantity - 1e-9 } },
+      data: { stock: { increment: quantity } },
+    });
+    if (!count) {
+      const mat = await tx.material.findUnique({ where: { id: m.materialId }, select: { name: true, unit: true, stock: true } });
+      throw new StockShortage(
+        `Stok ${mat?.name ?? "bahan"} tidak cukup: butuh ${formatQty(-quantity)} ${mat?.unit ?? ""}, stok ${formatQty(Math.max(mat?.stock ?? 0, 0))} ${mat?.unit ?? ""}.`,
+      );
+    }
+    await tx.materialMovement.create({
+      data: {
+        materialId: m.materialId,
+        quantity,
+        reason: m.reason,
+        date: m.date,
+        refType: m.refType ?? null,
+        refId: m.refId ?? null,
+        note: m.note ?? null,
+        createdBy: m.createdBy ?? null,
+        unitCost: m.unitCost ?? null,
+      },
+    });
+    return;
+  }
   await tx.materialMovement.create({
     data: {
       materialId: m.materialId,

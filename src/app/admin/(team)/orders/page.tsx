@@ -17,7 +17,7 @@ import { getProducts } from "@/actions/products";
 import StockAlert from "@/components/admin/StockAlert";
 import PaidToggle from "@/components/admin/PaidToggle";
 import { getPayments, setPaid } from "@/actions/payments";
-import { paymentKey } from "@/lib/sales";
+import { paymentKey, resolveLocalProductId } from "@/lib/sales";
 import type { StockChannel } from "@/lib/stock";
 import { STOCK_OUT_STATUSES } from "@/lib/status";
 import { requirePermission } from "@/actions/auth";
@@ -50,9 +50,9 @@ const SOURCE_LABEL = {
 export default async function AdminOrdersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ source?: string; only?: string }>;
+  searchParams: Promise<{ source?: string; only?: string; info?: string }>;
 }) {
-  const { source = "all", only } = await searchParams;
+  const { source = "all", only, info } = await searchParams;
   const user = await requirePermission("viewOrders");
   const canChangeStatus = can(user.role, "changeOrderStatus");
   const canMarkPaid = can(user.role, "markPaid");
@@ -91,12 +91,33 @@ export default async function AdminOrdersPage({
   const paymentOf = (e: Entry) => payments.get(paymentKey(channelOf(e), e.order.id));
   // Processed (or later) but not marked paid yet
   const isUnpaid = (e: Entry) => STOCK_OUT_STATUSES.has(e.order.status) && !paymentOf(e);
+  // Orders not processed yet whose items are not (all) in stock: "menunggu stok / produksi".
+  const stockById = new Map(products.map((p) => [p.id, p.stock]));
+  const lineItems = (e: Entry): { productId: string; quantity: number }[] =>
+    e.source === "export"
+      ? (e.order.items as OrderItemInput[]).map((i) => ({ productId: i.id, quantity: i.quantity }))
+      : e.source === "lokal"
+        ? (e.order.items ?? []).map((i) => ({ productId: resolveLocalProductId(products, i), quantity: i.qty }))
+        : (e.order.items as MarketplaceItem[]).map((i) => ({ productId: i.productId, quantity: i.quantity }));
+  const waitingStock = (e: Entry) =>
+    (e.isNew || (e.source === "lokal" && e.order.status === "dikonfirmasi")) &&
+    lineItems(e).some((i) => i.productId && (stockById.get(i.productId) ?? 0) < i.quantity);
+
   const paidToggle = (e: Entry) => {
     const p = paymentOf(e);
     // Direct sales (POS) are handed over at the shop: no shipping label.
     const labelSrc = e.source === "pos" ? null : e.source === "export" || e.source === "lokal" ? e.source : "manual";
     return (
       <>
+      {waitingStock(e) && (
+        <Link
+          href="/admin/production"
+          className="text-xs font-semibold text-amber-800 bg-amber-100 rounded-full px-2 py-1 hover:underline"
+          title="Stok belum cukup: lihat Kebutuhan dari pesanan di Produksi"
+        >
+          ⏳ Menunggu stok
+        </Link>
+      )}
       {labelSrc && (
         <Link
           href={`/admin/orders/label?src=${labelSrc}&id=${encodeURIComponent(e.order.id)}`}
@@ -188,6 +209,11 @@ export default async function AdminOrdersPage({
 
       <StockAlert products={products} />
 
+      {info && (
+        <div role="status" className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+          ⏳ {info.slice(0, 400)} Lihat <Link href="/admin/production" className="underline">Produksi → Kebutuhan dari pesanan</Link>.
+        </div>
+      )}
       {isLocalOrdersEnabled && localOrders === null && (
         <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
           Pesanan bawanghunay.com tidak bisa dimuat saat ini. Yang tampil hanya pesanan hunayshallots.com.

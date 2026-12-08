@@ -1,6 +1,6 @@
 "use client";
 
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { STATUSES, type StatusOption } from "@/lib/status";
 
 export default function StatusSelect({
@@ -12,12 +12,14 @@ export default function StatusSelect({
 }: {
   status: string;
   handledBy: string | null;
-  onChange: (status: string) => Promise<void>;
+  /** Resolves to a message when the change is refused (e.g. not enough stock). */
+  onChange: (status: string) => Promise<string | void>;
   options?: readonly StatusOption[];
   /** Roles that may only view orders (kasir, gudang) see a badge instead of the select. */
   readOnly?: boolean;
 }) {
   const [pending, startTransition] = useTransition();
+  const [error, setError] = useState("");
   const current = options.find((s) => s.value === status) ?? options[0];
 
   if (readOnly) {
@@ -27,11 +29,18 @@ export default function StatusSelect({
   }
 
   return (
-    <div className="flex items-center gap-2 text-xs">
+    <div className="flex flex-wrap items-center justify-end gap-2 text-xs">
       <select
         value={current.value}
         disabled={pending}
-        onChange={(e) => startTransition(() => onChange(e.target.value))}
+        onChange={(e) => {
+          const next = e.target.value;
+          setError("");
+          startTransition(async () => {
+            const refused = await onChange(next);
+            if (refused) setError(refused);
+          });
+        }}
         className={`rounded-full px-3 py-1 font-semibold border-0 cursor-pointer disabled:opacity-60 ${current.className}`}
         aria-label="Status"
       >
@@ -40,6 +49,11 @@ export default function StatusSelect({
         ))}
       </select>
       {handledBy && status !== options[0].value && <span className="text-gray-400">oleh {handledBy}</span>}
+      {error && (
+        <span role="alert" className="basis-full text-right font-medium text-red-600">
+          ⚠ {error}
+        </span>
+      )}
     </div>
   );
 }

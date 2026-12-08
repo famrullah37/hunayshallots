@@ -1,5 +1,6 @@
 "use client";
 
+import { shippingWeight } from "@/lib/shipping";
 import { useState } from "react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useCurrency } from "@/contexts/CurrencyContext";
@@ -14,6 +15,8 @@ export interface ProductItem {
   nameEn: string;
   price: number;
   weight: number;
+  /** With packaging (grams); null = same as weight. Used for the shipping weight in the cart. */
+  grossWeight?: number | null;
   category: string;
   imageUrl: string | null;
   whatsappText: string | null;
@@ -52,7 +55,8 @@ export default function ProductCard({ product }: { product: ProductItem }) {
       nameId: product.nameId,
       nameEn: product.nameEn,
       price: product.price,
-      weight: product.weight,
+      // Shipping counts the packaging too (toples 250 g → 270 g).
+      weight: shippingWeight(product),
       imageUrl: product.imageUrl,
       category: product.category,
       whatsappText: product.whatsappText,

@@ -65,7 +65,13 @@ export default function PosScreen({
   const change = payment === "tunai" && cash !== null ? cash - total : null;
   const cashShort = change !== null && change < 0;
 
+  // Out-of-stock items cannot be sold: the cart never holds more than is in stock.
   const add = (p: Product) => {
+    const inCart = lines.find((l) => l.productId === p.id)?.quantity ?? 0;
+    if (inCart >= p.stock) {
+      setError(p.stock <= 0 ? `${p.name} stoknya habis.` : `Stok ${p.name} hanya ${p.stock}.`);
+      return;
+    }
     setError("");
     setLines((ls) => {
       const found = ls.find((l) => l.productId === p.id);
@@ -73,8 +79,12 @@ export default function PosScreen({
       return [...ls, { productId: p.id, name: p.name, price: p.price, quantity: 1 }];
     });
   };
-  const setQty = (id: string, quantity: number) =>
+  const setQty = (id: string, wanted: number) => {
+    const stock = products.find((p) => p.id === id)?.stock ?? 0;
+    const quantity = Math.min(Math.max(0, Math.round(wanted) || 0), Math.max(stock, 0));
+    if (wanted > stock) setError(`Stok hanya ${Math.max(stock, 0)}.`);
     setLines((ls) => (quantity <= 0 ? ls.filter((l) => l.productId !== id) : ls.map((l) => (l.productId === id ? { ...l, quantity } : l))));
+  };
   const setPrice = (id: string, price: number) =>
     setLines((ls) => ls.map((l) => (l.productId === id ? { ...l, price: Math.max(0, price) } : l)));
 
@@ -158,7 +168,8 @@ export default function PosScreen({
                     key={p.id}
                     type="button"
                     onClick={() => add(p)}
-                    className={`relative text-left bg-white rounded-xl border p-2 transition hover:shadow-md active:scale-[0.98] ${inCart ? "border-green-600 ring-2 ring-green-600/30" : "border-gray-200"}`}
+                    disabled={p.stock <= 0}
+                    className={`relative text-left bg-white rounded-xl border p-2 transition hover:shadow-md active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:shadow-none ${inCart ? "border-green-600 ring-2 ring-green-600/30" : "border-gray-200"}`}
                   >
                     <div className="relative aspect-square rounded-lg overflow-hidden bg-gray-100 mb-2">
                       {p.imageUrl ? (
@@ -169,7 +180,7 @@ export default function PosScreen({
                     </div>
                     <p className="text-sm font-medium text-gray-900 leading-tight line-clamp-2">{p.name}</p>
                     <p className="text-sm font-bold text-green-700 mt-1">{rupiah(p.price)}</p>
-                    <p className={`text-xs ${p.stock - inCart <= 0 ? "text-red-600" : "text-gray-400"}`}>Stok {p.stock}</p>
+                    <p className={`text-xs ${p.stock - inCart <= 0 ? "text-red-600 font-semibold" : "text-gray-400"}`}>{p.stock <= 0 ? "Stok habis" : `Stok ${p.stock}`}</p>
                     {inCart > 0 && (
                       <span className="absolute top-3 right-3 min-w-7 h-7 px-2 rounded-full bg-green-700 text-white text-sm font-bold flex items-center justify-center">
                         {inCart}
@@ -235,8 +246,8 @@ export default function PosScreen({
                       </button>
                     </div>
                   </div>
-                  {l.quantity > stockOf(l.productId) && (
-                    <p className="text-xs text-amber-700 mt-1">Stok tercatat {stockOf(l.productId)}; tetap bisa dijual, update stok nanti.</p>
+                  {l.quantity >= stockOf(l.productId) && (
+                    <p className="text-xs text-gray-500 mt-1">Maksimal {stockOf(l.productId)} (sisa stok).</p>
                   )}
                 </li>
               ))}

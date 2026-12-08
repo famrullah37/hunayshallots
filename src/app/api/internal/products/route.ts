@@ -29,6 +29,8 @@ export async function GET(req: Request) {
         category: p.category,
         imageUrl: p.imageUrl,
         weight: p.weight,
+        // With packaging, for shipping costs (null = same as weight).
+        grossWeight: p.grossWeight,
         keywords: p.keywords,
       })),
     );

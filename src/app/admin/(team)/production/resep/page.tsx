@@ -3,7 +3,7 @@ import { requirePermission } from "@/actions/auth";
 import { getRecipes, saveRecipe } from "@/actions/production";
 import { prisma } from "@/lib/prisma";
 import { can } from "@/lib/roles";
-import { MATERIAL_KINDS, formatQty } from "@/lib/materials";
+import { MATERIAL_KINDS, formatQty, smallUnit } from "@/lib/materials";
 import ActionForm from "@/components/admin/ActionForm";
 import SubmitButton from "@/components/admin/SubmitButton";
 
@@ -21,7 +21,7 @@ export default async function RecipePage() {
     prisma.material.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }),
     prisma.product.findMany({
       where: { isActive: true },
-      select: { id: true, nameId: true, weight: true },
+      select: { id: true, nameId: true, weight: true, grossWeight: true },
       orderBy: [{ sortOrder: "asc" }, { nameId: "asc" }],
     }),
   ]);
@@ -54,26 +54,41 @@ export default async function RecipePage() {
             return (
               <div key={p.id} className="bg-white rounded-xl border border-gray-200 p-5">
                 <h2 className="font-semibold text-gray-900">{p.nameId}</h2>
-                {p.weight > 0 && <p className="text-xs text-gray-400 mb-2">Berat {p.weight} g</p>}
+                {p.weight > 0 && (
+                  <p className="text-xs text-gray-400 mb-2">
+                    Isi {p.weight} gr
+                    {p.grossWeight ? ` · dengan kemasan ${p.grossWeight} gr (kemasan ${p.grossWeight - p.weight} gr)` : ""}
+                  </p>
+                )}
                 {canEdit ? (
                   <ActionForm action={saveRecipe.bind(null, p.id)} className="mt-2 space-y-2">
-                    {sorted.map((m) => (
-                      <label key={m.id} className="flex items-center gap-2 text-sm">
-                        <input type="hidden" name="materialId" value={m.id} />
-                        <input
-                          name="quantity"
-                          type="number"
-                          step="any"
-                          min={0}
-                          defaultValue={recipe.get(m.id) ?? ""}
-                          className="w-24 border border-gray-300 rounded-lg px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
-                          aria-label={`${m.name} per pcs`}
-                        />
-                        <span className="w-12 text-gray-500">{m.unit}</span>
-                        <span className="text-gray-900">{m.name}</span>
-                        <span className="text-xs text-gray-400">{kindLabel(m.kind)}</span>
-                      </label>
-                    ))}
+                    {sorted.map((m) => {
+                      // Typed per piece in the smallest unit: 100 gr, not 0,1 kg.
+                      const small = smallUnit(m.unit);
+                      const per = recipe.get(m.id);
+                      return (
+                        <label key={m.id} className="flex flex-wrap items-center gap-2 text-sm">
+                          <input type="hidden" name="materialId" value={m.id} />
+                          <input
+                            name="quantity"
+                            type="number"
+                            step="any"
+                            min={0}
+                            defaultValue={per ? Math.round(per * small.factor * 1000) / 1000 : ""}
+                            className="w-24 border border-gray-300 rounded-lg px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
+                            aria-label={`${m.name} per pcs dalam ${small.unit}`}
+                          />
+                          <span className="w-12 text-gray-500">{small.unit}</span>
+                          <span className="text-gray-900">{m.name}</span>
+                          <span className="text-xs text-gray-400">{kindLabel(m.kind)}</span>
+                          {per && small.factor > 1 && (
+                            <span className="basis-full pl-[6.5rem] text-xs text-green-700">
+                              1 {m.unit} → {formatQty(1 / per)} pcs
+                            </span>
+                          )}
+                        </label>
+                      );
+                    })}
                     <SubmitButton className="mt-2 px-4 py-1.5 bg-green-700 text-white rounded-lg text-sm font-semibold hover:bg-green-800 disabled:opacity-60">
                       Simpan resep
                     </SubmitButton>
@@ -86,7 +101,7 @@ export default async function RecipePage() {
                       .filter((m) => recipe.has(m.id))
                       .map((m) => (
                         <li key={m.id}>
-                          {formatQty(recipe.get(m.id)!)} {m.unit} {m.name}
+                          {formatQty(recipe.get(m.id)! * smallUnit(m.unit).factor)} {smallUnit(m.unit).unit} {m.name}
                         </li>
                       ))}
                   </ul>

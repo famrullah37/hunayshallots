@@ -38,3 +38,6 @@ export function trackingUrl(courier: string, trackingNo: string): string | null 
 
 /** WhatsApp number from an Indonesian / international phone (08… → 628…). */
 export const waDigits = (phone: string | null | undefined) => (phone ?? "").replace(/\D/g, "").replace(/^0/, "62");
+
+/** Grams one piece weighs when shipped: with its packaging when known, otherwise the net weight. */
+export const shippingWeight = (p: { weight: number; grossWeight?: number | null }) => (p.grossWeight && p.grossWeight > 0 ? p.grossWeight : p.weight);

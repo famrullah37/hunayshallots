@@ -1,5 +1,6 @@
 "use client";
 
+import { shippingWeight } from "@/lib/shipping";
 import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -25,6 +26,8 @@ export interface ProductItem {
   descriptionEn: string | null;
   price: number;
   weight: number;
+  /** With packaging (grams); null = same as weight. */
+  grossWeight?: number | null;
   category: string;
   imageUrl: string | null;
   whatsappText: string | null;
@@ -49,7 +52,7 @@ export default function ProductDetail({ product, related }: { product: ProductIt
         nameId: product.nameId,
         nameEn: product.nameEn,
         price: product.price,
-        weight: product.weight,
+        weight: shippingWeight(product),
         imageUrl: product.imageUrl,
         category: product.category,
         whatsappText: product.whatsappText,
@@ -121,9 +124,15 @@ export default function ProductDetail({ product, related }: { product: ProductIt
                     <span>{categoryLabel}</span>
                   </div>
                   <div className="flex gap-2">
-                    <span className="font-medium text-gray-700">{lang ? "Berat" : "Weight"}:</span>
-                    <span>{product.weight > 0 ? `${product.weight} gram` : "-"}</span>
+                    <span className="font-medium text-gray-700">{lang ? "Berat bersih" : "Net weight"}:</span>
+                    <span>{product.weight > 0 ? `${product.weight} g` : "-"}</span>
                   </div>
+                  {product.grossWeight != null && product.grossWeight > 0 && (
+                    <div className="flex gap-2">
+                      <span className="font-medium text-gray-700">{lang ? "Berat dengan kemasan" : "Gross weight (with packaging)"}:</span>
+                      <span>{product.grossWeight} g</span>
+                    </div>
+                  )}
                   <div className="flex items-center gap-2">
                     <span className="font-medium text-gray-700">Status:</span>
                     <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${product.isActive ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-500"}`}>

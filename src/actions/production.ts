@@ -1,10 +1,11 @@
 "use server";
 
+import { isStockShortage } from "@/lib/stock";
 import { logActivity } from "@/lib/activity";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/actions/auth";
-import { MAX_QTY, formatQty, moveMaterial, parseQty, reverseMovements } from "@/lib/materials";
+import { MAX_QTY, formatQty, moveMaterial, parseQty, reverseMovements, smallUnit } from "@/lib/materials";
 import { isDate, startOf, toWibDate } from "@/lib/period";
 import type { FormResult } from "@/actions/materials";
 
@@ -77,11 +78,13 @@ export async function saveRecipe(productId: string, _prev: FormResult, formData:
   const rows = new Map<string, number>();
   for (let i = 0; i < ids.length; i++) {
     if (!ids[i] || !qtys[i]) continue;
-    if (!Number.isFinite(qtys[i]) || qtys[i] < 0 || qtys[i] > 10_000) return { ok: false, message: "Ada jumlah yang tidak valid." };
+    if (!Number.isFinite(qtys[i]) || qtys[i] < 0 || qtys[i] > 10_000_000) return { ok: false, message: "Ada jumlah yang tidak valid." };
     rows.set(ids[i], qtys[i]);
   }
-  const known = await prisma.material.count({ where: { id: { in: [...rows.keys()] } } });
-  if (known !== rows.size) return { ok: false, message: "Ada bahan yang tidak dikenal." };
+  const mats = await prisma.material.findMany({ where: { id: { in: [...rows.keys()] } }, select: { id: true, unit: true } });
+  if (mats.length !== rows.size) return { ok: false, message: "Ada bahan yang tidak dikenal." };
+  // Typed in the smallest unit (gr / ml): store per piece in the stock unit (kg / liter).
+  for (const m of mats) rows.set(m.id, rows.get(m.id)! / smallUnit(m.unit).factor);
 
   await prisma.$transaction([
     prisma.productMaterial.deleteMany({ where: { productId } }),
@@ -161,8 +164,8 @@ export async function startProductionOrder(id: string) {
 
 /**
  * Packing done: product stock up by the pieces actually packed, and the recipe's
- * materials (curah, pouch, stiker, ...) taken out of stock. Stock may go negative,
- * the stock page then shows what needs counting or buying.
+ * materials (curah, pouch, stiker, ...) taken out of stock. Refused when a material is not
+ * in stock (it never goes below zero).
  */
 export async function completeProductionOrder(id: string, _prev: FormResult, formData: FormData): Promise<FormResult> {
   const user = await requirePermission("workProduction");
@@ -170,7 +173,9 @@ export async function completeProductionOrder(id: string, _prev: FormResult, for
   const doneNote = String(formData.get("doneNote") ?? "").trim().slice(0, 300) || null;
   if (!Number.isFinite(produced) || produced <= 0 || produced > 1_000_000) return { ok: false, message: "Isi jumlah pcs yang jadi." };
 
-  const result = await prisma.$transaction(async (tx) => {
+  let result;
+  try {
+  result = await prisma.$transaction(async (tx) => {
     const po = await tx.productionOrder.findUnique({ where: { id } });
     if (!po || !["baru", "dikerjakan"].includes(po.status)) return null;
     const recipe = await tx.productMaterial.findMany({ where: { productId: po.productId } });
@@ -196,6 +201,11 @@ export async function completeProductionOrder(id: string, _prev: FormResult, for
     });
     return { po, recipe: recipe.length };
   });
+  } catch (e) {
+    // Curah / kemasan not in stock: the PO cannot be finished yet.
+    if (isStockShortage(e)) return { ok: false, message: `${e.message} Goreng / beli dulu, atau kurangi jumlah jadi.` };
+    throw e;
+  }
   if (!result) return { ok: false, message: "PO ini sudah selesai atau dibatalkan." };
   refresh();
   await logActivity(

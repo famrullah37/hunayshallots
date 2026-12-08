@@ -16,6 +16,8 @@ import ActionForm from "@/components/admin/ActionForm";
 import DeleteButton from "@/components/admin/DeleteButton";
 import SubmitButton from "@/components/admin/SubmitButton";
 import ProductionOrderForm from "@/components/admin/ProductionOrderForm";
+import { getOrderDemand } from "@/actions/demand";
+import { createProductionOrder } from "@/actions/production";
 import FryingForm from "@/components/admin/FryingForm";
 
 export const dynamic = "force-dynamic";
@@ -87,16 +89,18 @@ export default async function ProductionPage() {
   const canWork = can(user.role, "workProduction");
   const today = toWibDate(new Date());
 
-  const [{ open, closed }, recipes, materials, products, batches] = await Promise.all([
+  const [{ open, closed }, recipes, materials, products, batches, demand] = await Promise.all([
     getProductionOrders(),
     getRecipes(),
     prisma.material.findMany({ orderBy: { name: "asc" } }),
+    // Products that are packed here: on the website or in the POS, but not bought-in trading goods.
     prisma.product.findMany({
-      where: { isActive: true },
+      where: { OR: [{ isActive: true }, { showInPos: true }], NOT: { category: "dagangan" } },
       select: { id: true, nameId: true, stock: true },
       orderBy: [{ sortOrder: "asc" }, { nameId: "asc" }],
     }),
     getFryingBatches(),
+    getOrderDemand(),
   ]);
   const matById = new Map(materials.map((m) => [m.id, m]));
   // Stock promised to open POs: it only leaves the stock when the PO is done.
@@ -137,6 +141,58 @@ export default async function ProductionPage() {
           reserved={reserved}
         />
       </div>
+
+      {demand.length > 0 && (
+        <section className="mb-8">
+          <h2 className="text-lg font-semibold text-gray-900 mb-1">Kebutuhan dari pesanan</h2>
+          <p className="text-sm text-gray-500 mb-3">
+            Pesanan yang sudah masuk tapi belum diproses (Baru / Dikonfirmasi). &quot;Perlu dibuat&quot; = dipesan − stok − PO yang
+            sedang berjalan.
+          </p>
+          <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-gray-50 text-gray-600 text-left">
+                <tr>
+                  <th className="px-4 py-3 font-medium">Produk</th>
+                  <th className="px-4 py-3 font-medium text-right">Dipesan</th>
+                  <th className="px-4 py-3 font-medium text-right">Stok</th>
+                  <th className="px-4 py-3 font-medium text-right">PO berjalan</th>
+                  <th className="px-4 py-3 font-medium text-right">Perlu dibuat</th>
+                  <th className="px-4 py-3" />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {demand.map((d) => (
+                  <tr key={d.productId} className={d.shortage > 0 ? "bg-red-50/50" : ""}>
+                    <td className="px-4 py-2 text-gray-900">
+                      {d.name}
+                      <span className="block text-xs text-gray-400">{d.orders} pesanan</span>
+                    </td>
+                    <td className="px-4 py-2 text-right">{d.ordered}</td>
+                    <td className="px-4 py-2 text-right">{d.stock}</td>
+                    <td className="px-4 py-2 text-right">{d.inProduction || "—"}</td>
+                    <td className={`px-4 py-2 text-right font-bold ${d.shortage > 0 ? "text-red-600" : "text-green-700"}`}>
+                      {d.shortage > 0 ? `${d.shortage} pcs` : "✓ cukup"}
+                    </td>
+                    <td className="px-4 py-2 text-right">
+                      {canCreate && d.shortage > 0 && (
+                        <ActionForm action={createProductionOrder} className="inline">
+                          <input type="hidden" name="productId" value={d.productId} />
+                          <input type="hidden" name="quantity" value={d.shortage} />
+                          <input type="hidden" name="note" value={`Untuk ${d.orders} pesanan yang menunggu`} />
+                          <SubmitButton className="px-3 py-1 bg-green-700 text-white rounded-lg text-xs font-semibold hover:bg-green-800 disabled:opacity-60">
+                            Buat PO {d.shortage} pcs
+                          </SubmitButton>
+                        </ActionForm>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       {canCreate && (
         <section className="mb-8">

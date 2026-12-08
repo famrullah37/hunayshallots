@@ -7,8 +7,8 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { accountForPayment } from "@/lib/accounts-server";
 import { requirePermission } from "@/actions/auth";
-import { MARKETPLACE_STATUSES, PAYMENT_METHODS } from "@/lib/status";
-import { applyStock, type StockChannel } from "@/lib/stock";
+import { MARKETPLACE_STATUSES, PAYMENT_METHODS, STOCK_OUT_STATUSES } from "@/lib/status";
+import { applyStock, isStockShortage, type StockChannel } from "@/lib/stock";
 import { formatIDR } from "@/lib/currency";
 
 export type MarketplaceItem = { productId: string; name: string; quantity: number; price: number };
@@ -57,7 +57,7 @@ export async function getMarketplaceOrdersBetween(start: Date, end: Date) {
 export async function createMarketplaceOrder(formData: FormData) {
   const user = await requirePermission("recordManualOrders");
   const channel = String(formData.get("channel") ?? "");
-  const status = String(formData.get("status") ?? "baru");
+  let status = String(formData.get("status") ?? "baru");
   // POS sales often have no receipt number: number them by time, e.g. POS-20261128-1405.
   const externalId =
     String(formData.get("externalId") ?? "").trim().slice(0, 80) ||
@@ -96,6 +96,21 @@ export async function createMarketplaceOrder(formData: FormData) {
   const duplicate = await prisma.marketplaceOrder.findFirst({ where: { channel, externalId } });
   if (duplicate) throw new Error(`Pesanan ${externalId} sudah pernah dicatat`);
 
+  // Not enough stock to process it now: still record the order (status Baru), so it shows in
+  // "Kebutuhan dari pesanan" and production knows what to make. POS sales need the goods at hand.
+  let waiting = "";
+  if (channel !== "pos" && STOCK_OUT_STATUSES.has(status)) {
+    const need = new Map<string, number>();
+    for (const i of items) if (i.productId) need.set(i.productId, (need.get(i.productId) ?? 0) + i.quantity);
+    const stock = await prisma.product.findMany({ where: { id: { in: [...need.keys()] } }, select: { id: true, nameId: true, stock: true } });
+    const short = stock.filter((p) => p.stock < need.get(p.id)!);
+    if (short.length) {
+      status = "baru";
+      waiting = `Pesanan ${externalId} dicatat sebagai Baru (menunggu stok): ${short.map((p) => `${p.nameId} butuh ${need.get(p.id)}, stok ${Math.max(p.stock, 0)}`).join("; ")}.`;
+    }
+  }
+
+  try {
   await prisma.$transaction(async (tx) => {
     const order = await tx.marketplaceOrder.create({
       data: {
@@ -121,11 +136,16 @@ export async function createMarketplaceOrder(formData: FormData) {
       });
     }
   });
+  } catch (e) {
+    // Not enough stock for a processed order: back to the form with the reason.
+    if (isStockShortage(e)) redirect(`/admin/orders/new?stok=${encodeURIComponent(e.message)}`);
+    throw e;
+  }
   revalidatePath("/admin/orders");
   revalidatePath("/admin/reports");
   revalidatePath("/admin/stock");
   await logActivity("pesanan", "catat pesanan", `${channel} ${externalId} · ${formatIDR(total)} · ${items.map((i) => `${i.quantity}× ${i.name}`).join(", ")}`, null, user);
-  redirect("/admin/orders");
+  redirect(waiting ? `/admin/orders?info=${encodeURIComponent(waiting)}` : "/admin/orders");
 }
 
 export type PosSaleInput = {
@@ -174,7 +194,9 @@ export async function createPosSale(
   const receiptNo = `POS-${posStamp()}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
   const customerName = String(input.customerName ?? "").trim().slice(0, 120) || null;
   const status = "selesai";
-  const order = await prisma.$transaction(async (tx) => {
+  let order;
+  try {
+  order = await prisma.$transaction(async (tx) => {
     const order = await tx.marketplaceOrder.create({
       data: {
         channel: "pos",
@@ -195,6 +217,10 @@ export async function createPosSale(
     });
     return order;
   });
+  } catch (e) {
+    if (isStockShortage(e)) return { ok: false, error: e.message };
+    throw e;
+  }
   revalidatePath("/admin/orders");
   revalidatePath("/admin/reports");
   revalidatePath("/admin/stock");
@@ -243,10 +269,13 @@ export async function updateMarketplaceCustomer(id: string, formData: FormData) 
   await logActivity("pesanan", "ubah pembeli", `${order.channel} ${id}: ${String(formData.get("customerName") ?? "").trim() || "-"}`, id);
 }
 
-export async function updateMarketplaceOrderStatus(id: string, status: string) {
+/** Returns a message when the change is refused (e.g. not enough stock). */
+export async function updateMarketplaceOrderStatus(id: string, status: string): Promise<string | void> {
   const user = await requirePermission("changeOrderStatus");
   if (!MARKETPLACE_STATUSES.some((s) => s.value === status)) return;
-  const order = await prisma.$transaction(async (tx) => {
+  let order;
+  try {
+  order = await prisma.$transaction(async (tx) => {
     const order = await tx.marketplaceOrder.update({
       where: { id },
       data: { status, handledBy: status === "baru" ? null : user.name },
@@ -254,6 +283,10 @@ export async function updateMarketplaceOrderStatus(id: string, status: string) {
     await applyStock(tx, order.channel as StockChannel, id, order.items as MarketplaceItem[], status);
     return order;
   });
+  } catch (e) {
+    if (isStockShortage(e)) return e.message;
+    throw e;
+  }
   await logActivity("pesanan", "ubah status", `${order.channel} ${order.externalId} → ${status}`, id, user);
   await markPaidWhenDone(order.channel, id, status, order.paymentMethod, user);
   revalidatePath("/admin/cash");

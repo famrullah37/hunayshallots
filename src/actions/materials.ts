@@ -1,5 +1,6 @@
 "use server";
 
+import { isStockShortage } from "@/lib/stock";
 import { logActivity } from "@/lib/activity";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
@@ -157,10 +158,16 @@ export async function recordFryingBatch(_prev: FormResult, formData: FormData): 
 
   const refId = `goreng-${Date.now().toString(36)}`;
   const base = { reason: "goreng", refType: "goreng", refId, date: startOf(date), note, createdBy: user.name };
-  await prisma.$transaction(async (tx) => {
-    for (const [materialId, q] of inputs) await moveMaterial(tx, { ...base, materialId, quantity: -q });
-    for (const [materialId, q] of outs) await moveMaterial(tx, { ...base, materialId, quantity: q });
-  });
+  try {
+    await prisma.$transaction(async (tx) => {
+      for (const [materialId, q] of inputs) await moveMaterial(tx, { ...base, materialId, quantity: -q });
+      for (const [materialId, q] of outs) await moveMaterial(tx, { ...base, materialId, quantity: q });
+    });
+  } catch (e) {
+    // Raw material not in stock: buy it first (Kas) or correct the stock (Stock Opname).
+    if (isStockShortage(e)) return { ok: false, message: e.message };
+    throw e;
+  }
   refresh();
 
   const used = materials.map((m) => `${formatQty(inputs.get(m.id)!)} ${m.unit} ${m.name}`).join(", ");

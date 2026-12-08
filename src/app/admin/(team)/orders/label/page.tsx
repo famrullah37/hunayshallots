@@ -3,7 +3,7 @@ import { requirePermission } from "@/actions/auth";
 import { prisma } from "@/lib/prisma";
 import { fetchLocalOrders, localAddress } from "@/lib/bawanghunay";
 import { toWibDate } from "@/lib/period";
-import type { LabelData } from "@/lib/shipping";
+import { shippingWeight, type LabelData } from "@/lib/shipping";
 import LabelSheet from "@/components/admin/LabelSheet";
 
 export const dynamic = "force-dynamic";
@@ -25,8 +25,12 @@ export default async function LabelPage({ searchParams }: { searchParams: Promis
   // Kasir does not see website buyers' addresses (same rule as the orders page).
   if (user.role === "kasir" && (src === "export" || src === "lokal")) notFound();
 
-  const products = await prisma.product.findMany({ select: { id: true, slug: true, nameId: true, weight: true } });
-  const weightOf = (match: (p: (typeof products)[number]) => boolean, qty: number) => (products.find(match)?.weight ?? 0) * qty;
+  const products = await prisma.product.findMany({ select: { id: true, slug: true, nameId: true, weight: true, grossWeight: true } });
+  // Parcel weight: each piece with its packaging.
+  const weightOf = (match: (p: (typeof products)[number]) => boolean, qty: number) => {
+    const p = products.find(match);
+    return (p ? shippingWeight(p) : 0) * qty;
+  };
   let data: LabelData | null = null;
 
   if (src === "export") {
