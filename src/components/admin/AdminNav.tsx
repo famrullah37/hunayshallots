@@ -12,6 +12,30 @@ type Permission = NotificationPermission | "unsupported";
 const noSubscribe = () => () => {};
 const readPermission = (): Permission => (typeof Notification === "undefined" ? "unsupported" : Notification.permission);
 
+// Mute for this device only (the badge on Produksi stays).
+const MUTE_KEY = "hunay-po-notify-off";
+const muteListeners = new Set<() => void>();
+const subscribeMute = (fn: () => void) => {
+  muteListeners.add(fn);
+  return () => muteListeners.delete(fn);
+};
+const readMute = () => {
+  try {
+    return localStorage.getItem(MUTE_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
+const writeMute = (off: boolean) => {
+  try {
+    if (off) localStorage.setItem(MUTE_KEY, "1");
+    else localStorage.removeItem(MUTE_KEY);
+  } catch {
+    // storage blocked: nothing to remember
+  }
+  muteListeners.forEach((fn) => fn());
+};
+
 /** Short two-tone beep (no audio file needed). Browsers only allow it after a user click on the page. */
 function beep() {
   try {
@@ -70,6 +94,11 @@ export default function AdminNav({
   const browserPermission = useSyncExternalStore(noSubscribe, readPermission, () => "granted" as Permission);
   const [asked, setAsked] = useState<Permission | null>(null);
   const permission = asked ?? browserPermission;
+  const muted = useSyncExternalStore(subscribeMute, readMute, () => false);
+  const mutedRef = useRef(muted);
+  useEffect(() => {
+    mutedRef.current = muted;
+  }, [muted]);
 
   // Check every 30 s; when the count goes up, notify (browser notification + beep).
   useEffect(() => {
@@ -82,6 +111,7 @@ export default function AdminNav({
       lastCount.current = n;
       setPolled({ base: serverCount.current, n });
       if (added <= 0) return;
+      if (mutedRef.current) return; // muted on this device: only the badge changes
       beep();
       if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
       const title = "PO Produksi baru";
@@ -148,6 +178,17 @@ export default function AdminNav({
           )}
         </Link>
       ))}
+      {notifyPos && permission !== "default" && permission !== "unsupported" && (
+        <button
+          type="button"
+          onClick={() => writeMute(!muted)}
+          className="px-2 py-1.5 rounded-lg text-sm text-green-100 hover:text-white hover:bg-white/10"
+          title={muted ? "Notifikasi PO mati di perangkat ini. Klik untuk menyalakan" : "Matikan notifikasi PO di perangkat ini"}
+          aria-label={muted ? "Nyalakan notifikasi PO" : "Matikan notifikasi PO"}
+        >
+          {muted ? "🔕" : "🔔"}
+        </button>
+      )}
       {notifyPos && permission === "default" && (
         <button
           type="button"

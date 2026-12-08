@@ -1,5 +1,6 @@
 "use client";
 
+import CashReceiptTable from "@/components/admin/CashReceiptTable";
 import { useActionState, useState } from "react";
 import { addCashEntry, type CashEntryState } from "@/actions/cash";
 import { STAFF_BACKDATE_DAYS, STOCK_KIND, TRADE_CATEGORY, categoriesFor, type CashType } from "@/lib/cash";
@@ -18,6 +19,24 @@ const field = "w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:
 type FormState = (NonNullable<CashEntryState> & { saved: number }) | null;
 
 export type TradeProduct = { name: string; price: number };
+
+/** Small step number in front of each part of the form, so it reads top to bottom. */
+const Step = ({ n }: { n: number }) => (
+  <span className="mr-1.5 inline-flex h-4 w-4 items-center justify-center rounded-full bg-green-700 text-[10px] font-bold text-white align-[1px]">
+    {n}
+  </span>
+);
+
+type Example = { label: string; type: CashType; category: string; amount?: number; item?: string; qty?: number; unit?: string; price?: number };
+/** Common entries: one click fills the form, the person checks and saves. */
+const EXAMPLES: Example[] = [
+  { label: "Beli bawang merah 10 kg @ Rp 20.000", type: "out", category: "Bahan baku", item: "Bawang merah", qty: 10, unit: "kg", price: 20000 },
+  { label: "Beli 200 toples @ Rp 1.500", type: "out", category: "Kemasan", item: "Toples 250 gr", qty: 200, unit: "pcs", price: 1500 },
+  { label: "Upah harian Rp 300.000", type: "out", category: "Gaji / upah", amount: 300000 },
+  { label: "Bayar kurir Rp 25.000", type: "out", category: "Ongkir", amount: 25000 },
+  { label: "Token listrik Rp 100.000", type: "out", category: "Listrik / gas / air", amount: 100000 },
+  { label: "Owner menambah modal Rp 5.000.000", type: "in", category: "Modal / saldo awal", amount: 5000000 },
+];
 
 /** Stock items a purchase can be added to (Bahan baku / Kemasan). */
 export type StockOption = { id: string; name: string; kind: string; unit: string };
@@ -50,9 +69,33 @@ export default function CashEntryForm({
     return { ...result, saved: (prev?.saved ?? 0) + (result.ok ? 1 : 0) };
   }, null);
   const formKey = state?.saved ?? 0;
+  // A vendor receipt often has several items: the table (like a cash book) is the default.
+  const [mode, setMode] = useState<"nota" | "biasa">("nota");
+  const tab = (m: "nota" | "biasa") =>
+    `rounded-md px-4 py-1.5 text-sm font-semibold ${mode === m ? "bg-white text-green-800 shadow-sm" : "text-gray-600 hover:text-gray-900"}`;
 
   return (
     <div className="mb-8">
+      <div className="mb-3 inline-flex rounded-lg bg-gray-100 p-1" role="tablist" aria-label="Cara mencatat">
+        <button type="button" role="tab" aria-selected={mode === "nota"} onClick={() => setMode("nota")} className={tab("nota")}>
+          Nota pembelian (tabel)
+        </button>
+        <button type="button" role="tab" aria-selected={mode === "biasa"} onClick={() => setMode("biasa")} className={tab("biasa")}>
+          Catatan biasa
+        </button>
+      </div>
+      {mode === "nota" ? (
+        <CashReceiptTable
+          isAdmin={isAdmin}
+          today={today}
+          materials={materials}
+          accounts={accounts}
+          defaultAccountId={defaultAccountId}
+          vendors={vendors}
+          tradeProducts={tradeProducts}
+        />
+      ) : (
+      <>
       {state && (
         <p
           role="status"
@@ -75,6 +118,8 @@ export default function CashEntryForm({
         vendors={vendors}
         tradeProducts={tradeProducts}
       />
+      </>
+      )}
     </div>
   );
 }
@@ -153,6 +198,39 @@ function EntryFields({
       <input type="hidden" name="type" value={type} />
       <input type="hidden" name="category" value={category} />
 
+      <details className="rounded-lg bg-gray-50 px-3 py-2 text-sm">
+        <summary className="cursor-pointer font-medium text-green-700">Cara mengisi &amp; contoh</summary>
+        <p className="mt-2 text-xs text-gray-600">
+          Isi dari atas ke bawah mengikuti nomor 1–7, lalu Simpan. Klik salah satu contoh di bawah untuk mengisi form otomatis,
+          cek angkanya, pilih akun dan vendor, lalu Simpan.
+        </p>
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {EXAMPLES.filter((e) => categoriesFor(isAdmin)[e.type].some((c) => c.name === e.category)).map((e) => (
+            <button
+              key={e.label}
+              type="button"
+              onClick={() => {
+                setType(e.type);
+                setCategory(e.category);
+                setByUnit(Boolean(e.qty));
+                setItem(e.item ?? "");
+                setQty(e.qty ? String(e.qty) : "");
+                setUnit(e.unit ?? "");
+                setUnitPrice(e.price ? String(e.price) : "");
+                setAmount(e.amount ? String(e.amount) : "");
+              }}
+              className="rounded-full border border-gray-300 bg-white px-3 py-1 text-xs text-gray-700 hover:border-green-700"
+            >
+              {e.label}
+            </button>
+          ))}
+        </div>
+      </details>
+
+      <p className={label}>
+        <Step n={1} />
+        Uang keluar atau uang masuk?
+      </p>
       <div className="inline-flex rounded-lg border border-gray-300 p-0.5 text-sm font-semibold">
         <button
           type="button"
@@ -173,6 +251,10 @@ function EntryFields({
       </div>
 
       <div>
+        <p className={label}>
+          <Step n={2} />
+          Untuk apa?
+        </p>
         <div className="flex flex-wrap gap-1.5">
           {categories.map((c) => (
             <button key={c.name} type="button" onClick={() => pickCategory(c.name)} aria-pressed={category === c.name} className={chip(category === c.name)}>
@@ -190,7 +272,10 @@ function EntryFields({
           <input type="hidden" name="byUnit" value="1" />
           <div className="grid grid-cols-2 sm:grid-cols-[minmax(0,14rem)_6rem_6rem_minmax(0,11rem)] gap-2 items-end">
             <label className="col-span-2 sm:col-span-1">
-              <span className={label}>{trade ? "Nama barang (masuk stok produk)" : stockKind ? "Nama barang (masuk stok)" : "Nama barang"}</span>
+              <span className={label}>
+                <Step n={3} />
+                {trade ? "Nama barang (masuk stok produk)" : stockKind ? "Nama barang (masuk stok)" : "Nama barang"}
+              </span>
               <input
                 name="item"
                 list="cash-items"
@@ -300,7 +385,10 @@ function EntryFields({
       ) : (
         <div className="flex items-end gap-3">
           <label className="w-full max-w-[14rem]">
-            <span className={label}>Jumlah</span>
+            <span className={label}>
+              <Step n={3} />
+              Jumlah uang
+            </span>
             <RupiahInput name="amount" value={digits} onChange={setAmount} />
           </label>
           <button type="button" onClick={() => setByUnit(true)} className="pb-2 text-xs text-green-700 underline whitespace-nowrap">
@@ -311,7 +399,10 @@ function EntryFields({
 
       <div className="grid grid-cols-1 sm:grid-cols-[auto_minmax(0,11rem)_minmax(0,12rem)_minmax(0,1fr)] gap-3 items-end">
         <div>
-          <span className={label}>Tanggal</span>
+          <span className={label}>
+            <Step n={4} />
+            Tanggal
+          </span>
           <div className="flex items-center gap-1.5">
             <button type="button" onClick={() => setDate(today)} className={chip(date === today)}>
               Hari ini
@@ -334,7 +425,10 @@ function EntryFields({
         </div>
         {accounts.length === 0 ? (
           <div>
-            <span className={label}>{out ? "Dibayar dari" : "Masuk ke"}</span>
+            <span className={label}>
+              <Step n={5} />
+              {out ? "Dibayar dari" : "Masuk ke"}
+            </span>
             <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
               Kas & bank belum dipisah.{" "}
               {isAdmin ? (
@@ -348,7 +442,10 @@ function EntryFields({
           </div>
         ) : (
           <label>
-            <span className={label}>{out ? "Dibayar dari" : "Masuk ke"}</span>
+            <span className={label}>
+              <Step n={5} />
+              {out ? "Dibayar dari" : "Masuk ke"}
+            </span>
             <select name="accountId" defaultValue={defaultAccount} className={field}>
               {accounts.map((a) => (
                 <option key={a.id} value={a.id}>
@@ -360,7 +457,10 @@ function EntryFields({
         )}
         {out && (
           <label>
-            <span className={label}>Vendor / beli dari{category in STOCK_KIND || trade ? "" : " (opsional)"}</span>
+            <span className={label}>
+              <Step n={6} />
+              Vendor / beli dari{category in STOCK_KIND || trade ? "" : " (opsional)"}
+            </span>
             <input name="vendor" list="cash-vendors" required={category in STOCK_KIND || trade} maxLength={100} autoComplete="off" placeholder="mis. Pak Slamet, Toko Makmur" className={field} />
             <datalist id="cash-vendors">
               {vendors.map((v) => (
@@ -370,7 +470,10 @@ function EntryFields({
           </label>
         )}
         <label>
-          <span className={label}>Keterangan (opsional)</span>
+          <span className={label}>
+            <Step n={7} />
+            Keterangan (opsional)
+          </span>
           <input
             type="text"
             name="note"

@@ -196,9 +196,6 @@ export default async function AdminOrdersPage({
             >
               + Catat Pesanan TikTok Shop / Shopee
             </Link>
-            <Link href="/admin/pos" className="px-4 py-2 bg-amber-400 text-green-950 rounded-lg font-semibold hover:bg-amber-300 transition">
-              🏪 POS
-            </Link>
           </div>
         )}
       </div>

@@ -343,3 +343,48 @@ export async function deleteCashEntry(id: string) {
       id,
     );
 }
+
+export type CashRowInput = {
+  date: string;
+  type: string;
+  category: string;
+  item?: string;
+  quantity?: string;
+  unit?: string;
+  unitPrice?: string;
+  amount?: string;
+  accountId?: string;
+  vendor?: string;
+  note?: string;
+};
+
+/**
+ * Table entry (like a cash book): several rows saved at once, each through the same checks as
+ * the single form (stock, vendor, staff limits). Returns one result per row, in order.
+ */
+export async function addCashRows(rows: CashRowInput[]): Promise<{ ok: boolean; message: string }[]> {
+  await requirePermission("recordCash");
+  const results: { ok: boolean; message: string }[] = [];
+  for (const r of (Array.isArray(rows) ? rows : []).slice(0, 50)) {
+    const fd = new FormData();
+    const byUnit = Boolean(String(r.quantity ?? "").trim() && String(r.unitPrice ?? "").trim());
+    for (const [k, v] of Object.entries({
+      date: r.date,
+      type: r.type,
+      category: r.category,
+      item: r.item,
+      vendor: r.vendor,
+      note: r.note,
+      accountId: r.accountId,
+      amount: r.amount,
+      quantity: r.quantity,
+      unit: r.unit,
+      unitPrice: r.unitPrice,
+    }))
+      fd.set(k, String(v ?? ""));
+    if (byUnit) fd.set("byUnit", "1");
+    const res = await addCashEntry(null, fd);
+    results.push(res ?? { ok: false, message: "Tidak tersimpan." });
+  }
+  return results;
+}
