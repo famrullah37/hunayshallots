@@ -14,11 +14,11 @@ import { formatIDR } from "@/lib/currency";
 
 export type MarketplaceItem = { productId: string; name: string; quantity: number; price: number };
 
-const CHANNELS = ["tiktok", "shopee", "instagram", "pos"];
+const CHANNELS = ["tiktok", "shopee", "instagram", "reseller", "pos"];
 // Sold directly (shop counter or Instagram DM): no marketplace order number, no platform fee,
 // and the payment method (tunai / transfer / QRIS) is recorded.
-const DIRECT = ["pos", "instagram"];
-const AUTO_PREFIX: Record<string, string> = { pos: "POS", instagram: "IG" };
+const DIRECT = ["pos", "instagram", "reseller"];
+const AUTO_PREFIX: Record<string, string> = { pos: "POS", instagram: "IG", reseller: "RS" };
 const MAX_ITEMS = 50;
 
 function toInt(value: FormDataEntryValue | number | null | undefined, max = 1_000_000_000) {

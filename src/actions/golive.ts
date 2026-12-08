@@ -12,7 +12,7 @@ import { formatWibDate, isDate, toWibDate } from "@/lib/period";
 export type FormResult = { ok: boolean; message: string } | null;
 
 // Hand-entered channels: their orders are trial data. Website orders are real and are kept.
-const MANUAL_CHANNELS = ["tiktok", "shopee", "instagram", "pos"];
+const MANUAL_CHANNELS = ["tiktok", "shopee", "instagram", "reseller", "pos"];
 
 function refreshAll() {
   revalidatePath("/admin", "layout");

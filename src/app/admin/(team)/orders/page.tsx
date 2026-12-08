@@ -32,7 +32,7 @@ const dateTime = (d: Date) => d.toLocaleString("id-ID", { dateStyle: "medium", t
 
 type ExportOrder = Awaited<ReturnType<typeof getOrders>>[number];
 type MarketplaceOrder = Awaited<ReturnType<typeof getMarketplaceOrders>>[number];
-type ManualChannel = "tiktok" | "shopee" | "instagram" | "pos";
+type ManualChannel = "tiktok" | "shopee" | "instagram" | "reseller" | "pos";
 type Entry =
   | { source: "export"; date: Date; isNew: boolean; order: ExportOrder }
   | { source: "lokal"; date: Date; isNew: boolean; order: LocalOrder }
@@ -44,6 +44,7 @@ const SOURCE_LABEL = {
   tiktok: { text: "🎵 TikTok Shop", className: "bg-gray-900 text-white" },
   shopee: { text: "🛍️ Shopee", className: "bg-orange-50 text-orange-700" },
   instagram: { text: "📸 Instagram", className: "bg-pink-50 text-pink-700" },
+  reseller: { text: "🤝 Reseller / B2B", className: "bg-indigo-50 text-indigo-700" },
   pos: { text: "🏪 Penjualan Langsung", className: "bg-emerald-50 text-emerald-700" },
 };
 
@@ -228,6 +229,7 @@ export default async function AdminOrdersPage({
         <Link href={filterHref("tiktok", only)} className={chip(source === "tiktok")}>TikTok Shop</Link>
         <Link href={filterHref("shopee", only)} className={chip(source === "shopee")}>Shopee</Link>
         <Link href={filterHref("instagram", only)} className={chip(source === "instagram")}>Instagram</Link>
+        <Link href={filterHref("reseller", only)} className={chip(source === "reseller")}>Reseller</Link>
         <Link href={filterHref("pos", only)} className={chip(source === "pos")}>Penjualan Langsung</Link>
         <span className="mx-1 border-l border-gray-200" />
         <Link href={filterHref(source, only === "new" ? undefined : "new")} className={chip(only === "new")}>
@@ -368,7 +370,7 @@ function MarketplaceOrderCard({
         <div className="flex flex-wrap items-center gap-2">
           <SourceBadge source={o.channel as ManualChannel} />
           <h2 className="font-bold text-gray-900">
-            {o.customerName ?? (o.channel === "pos" ? "Pembeli langsung" : o.channel === "instagram" ? "Pembeli Instagram" : "Pembeli marketplace")}{" "}
+            {o.customerName ?? (o.channel === "pos" ? "Pembeli langsung" : o.channel === "instagram" ? "Pembeli Instagram" : o.channel === "reseller" ? "Reseller" : "Pembeli marketplace")}{" "}
             <span className="font-normal text-gray-500">— #{o.externalId}</span>
           </h2>
         </div>
@@ -422,7 +424,7 @@ function MarketplaceOrderCard({
           <CustomerEdit
             name={o.customerName}
             phone={o.customerPhone}
-            fee={o.channel === "pos" || o.channel === "instagram" ? undefined : o.platformFee}
+            fee={o.channel === "pos" || o.channel === "instagram" || o.channel === "reseller" ? undefined : o.platformFee}
             action={updateMarketplaceCustomer.bind(null, o.id)}
           />
         </div>

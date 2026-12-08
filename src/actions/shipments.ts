@@ -12,7 +12,7 @@ import { updateMarketplaceOrderStatus } from "@/actions/marketplace";
 
 export type FormResult = { ok: boolean; message: string } | null;
 
-const CHANNELS = ["hunayshallots", "bawanghunay", "tiktok", "shopee", "instagram"];
+const CHANNELS = ["hunayshallots", "bawanghunay", "tiktok", "shopee", "instagram", "reseller"];
 // Statuses before "sent" per channel: saving a tracking number moves the order on to sent.
 const BEFORE_SENT: Record<string, string[]> = {
   hunayshallots: ["new"],

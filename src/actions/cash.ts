@@ -36,6 +36,7 @@ const CHANNEL_SHORT: Record<string, string> = {
   tiktok: "TikTok Shop",
   shopee: "Shopee",
   instagram: "Instagram",
+  reseller: "Reseller",
   pos: "Penjualan langsung",
 };
 const methodLabel = (m?: string | null) => PAYMENT_METHODS.find((p) => p.value === m)?.label ?? m ?? "";
@@ -60,7 +61,7 @@ export async function getCashRows(end: Date): Promise<{ rows: CashRow[]; localOk
   const localRefs = refs(["bawanghunay"]);
   const [exportOrders, manualOrders, products, localOrders] = await Promise.all([
     prisma.order.findMany({ where: { id: { in: refs(["hunayshallots"]) } } }),
-    prisma.marketplaceOrder.findMany({ where: { id: { in: refs(["tiktok", "shopee", "instagram", "pos"]) } } }),
+    prisma.marketplaceOrder.findMany({ where: { id: { in: refs(["tiktok", "shopee", "instagram", "reseller", "pos"]) } } }),
     prisma.product.findMany({ select: { id: true, slug: true, nameId: true } }),
     localRefs.length ? fetchLocalOrders() : Promise.resolve([]),
   ]);

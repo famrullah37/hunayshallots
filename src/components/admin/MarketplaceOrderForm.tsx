@@ -36,7 +36,8 @@ export default function MarketplaceOrderForm({
 }) {
   const [channel, setChannel] = useState("");
   const isPos = channel === "pos";
-  const isIg = channel === "instagram";
+  // Instagram and reseller orders: no marketplace fee, paid by transfer / cash.
+  const isIg = channel === "instagram" || channel === "reseller";
   // Sold directly: number optional, payment method recorded, no marketplace fee.
   const isDirect = isPos || isIg;
   // null = follow the percentage; a number = typed by hand (e.g. copied from the seller app).
@@ -67,6 +68,7 @@ export default function MarketplaceOrderForm({
             <option value="tiktok">TikTok Shop</option>
             <option value="shopee">Shopee</option>
             <option value="instagram">Instagram (DM)</option>
+            <option value="reseller">Reseller / B2B</option>
             <option value="pos">Penjualan Langsung (POS)</option>
           </select>
         </div>

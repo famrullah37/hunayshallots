@@ -22,6 +22,7 @@ const NAV: Nav[] = [
   { href: "/admin/cash", label: "Catat Kas", roles: ["produksi", "kasir", "gudang"] },
   { href: "/admin/products", label: "Produk", roles: ["admin", "produksi"], more: true },
   { href: "/admin/inquiries", label: "Penawaran Ekspor", roles: ["admin", "produksi"], more: true },
+  { href: "/admin/quotation", label: "Quotation", roles: ["admin"], more: true },
   { href: "/admin/blog", label: "Blog", roles: ["admin"], more: true },
   { href: "/admin/videos", label: "Video", roles: ["admin"], more: true },
   { href: "/admin/users", label: "Tim", roles: ["admin"], more: true },

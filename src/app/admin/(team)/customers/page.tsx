@@ -23,6 +23,7 @@ const GROUP_OF: Record<string, Group> = {
   hunayshallots: "online",
   bawanghunay: "online",
   pos: "offline",
+  reseller: "offline",
 };
 const CANCELLED = ["batal"];
 

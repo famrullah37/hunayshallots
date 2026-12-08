@@ -8,7 +8,7 @@ import { requirePermission } from "@/actions/auth";
 import { paymentKey } from "@/lib/sales";
 import { accountForPayment } from "@/lib/accounts-server";
 
-const CHANNELS = ["hunayshallots", "bawanghunay", "tiktok", "shopee", "instagram", "pos"];
+const CHANNELS = ["hunayshallots", "bawanghunay", "tiktok", "shopee", "instagram", "reseller", "pos"];
 
 /** Keys "channel:orderRef" of all paid orders, plus who marked them and when. */
 export async function getPayments() {
@@ -23,7 +23,7 @@ export async function setPaid(channel: string, orderRef: string, paid: boolean) 
   if (!CHANNELS.includes(channel) || !orderRef || orderRef.length > 100) return;
   if (paid) {
     // POS / Instagram orders go to the account for how they were paid (tunai / transfer / QRIS).
-    const method = ["tiktok", "shopee", "instagram", "pos"].includes(channel)
+    const method = ["tiktok", "shopee", "instagram", "reseller", "pos"].includes(channel)
       ? (await prisma.marketplaceOrder.findUnique({ where: { id: orderRef }, select: { paymentMethod: true } }))?.paymentMethod
       : null;
     const accountId = await accountForPayment(prisma, channel, method);

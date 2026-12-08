@@ -452,3 +452,30 @@ model Shipment {
   @@index([trackingNo])
   @@map("shipments")
 }
+
+// Price offer (quotation) for local buyers (resellers, shops, caterers), in IDR. Accepted
+// quotations become an order on the "reseller" channel (orderId).
+model Quotation {
+  id           String   @id @default(cuid())
+  number       String   @unique // QT-yymmdd-NN
+  customerName String   @map("customer_name")
+  company      String?
+  phone        String?
+  address      String?  @db.Text
+  // [{ productId, name, quantity, price }] — price per piece in IDR
+  items        Json
+  shippingCost Int      @default(0) @map("shipping_cost")
+  discount     Int      @default(0)
+  total        Int
+  paymentTerms String?  @map("payment_terms")
+  notes        String?  @db.Text
+  validUntil   DateTime @map("valid_until") // start of the day in WIB
+  status       String   @default("draft") // draft | terkirim | diterima | ditolak
+  orderId      String?  @map("order_id")
+  createdBy    String?  @map("created_by")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@index([createdAt])
+  @@map("quotations")
+}

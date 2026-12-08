@@ -16,6 +16,7 @@ const CHANNEL: Record<string, string> = {
   tiktok: "TikTok Shop",
   shopee: "Shopee",
   instagram: "Instagram",
+  reseller: "Reseller / B2B",
   pos: "Penjualan langsung",
 };
 

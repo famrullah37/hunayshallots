@@ -11,6 +11,7 @@ export const CHANNEL_LABELS: Record<StockChannel, string> = {
   tiktok: "TikTok Shop",
   shopee: "Shopee",
   instagram: "Instagram",
+  reseller: "Reseller / B2B",
   pos: "Penjualan Langsung",
 };
 
