@@ -37,7 +37,7 @@ export async function saveGoLiveDate(_prev: FormResult, formData: FormData): Pro
 /** How many trial rows a reset would remove (shown before confirming). */
 export async function getResetPreview() {
   await requireAdmin();
-  const [cash, transfers, manualOrders, payments, closings, movements, pos, opnames, openings, logs, materials, products] = await Promise.all([
+  const [cash, transfers, manualOrders, payments, closings, movements, pos, opnames, openings, logs, materials, products, shipments, quotations] = await Promise.all([
     prisma.cashEntry.count(),
     prisma.accountTransfer.count(),
     prisma.marketplaceOrder.count(),
@@ -50,11 +50,15 @@ export async function getResetPreview() {
     prisma.activityLog.count(),
     prisma.material.count({ where: { stock: { not: 0 } } }),
     prisma.product.count({ where: { stock: { not: 0 } } }),
+    prisma.shipment.count({ where: { channel: { in: MANUAL_CHANNELS } } }),
+    prisma.quotation.count(),
   ]);
   return [
     { label: "Transaksi kas (catat kas, pembelian)", n: cash },
     { label: "Pindah dana antar akun", n: transfers },
-    { label: "Pesanan TikTok / Shopee / Instagram / POS", n: manualOrders },
+    { label: "Pesanan TikTok / Shopee / Instagram / Reseller / POS", n: manualOrders },
+    { label: "No. resi pesanan tersebut", n: shipments },
+    { label: "Quotation", n: quotations },
     { label: "Tanda lunas pesanan manual & POS", n: payments },
     { label: "Tutup kasir", n: closings },
     { label: "Riwayat stok bahan (beli, goreng, kemas, opname)", n: movements },
@@ -96,6 +100,8 @@ export async function resetTrialData(_prev: FormResult, formData: FormData): Pro
     prisma.accountTransfer.deleteMany(),
     prisma.orderPayment.deleteMany({ where: { channel: { in: MANUAL_CHANNELS } } }),
     prisma.stockDeduction.deleteMany({ where: { channel: { in: MANUAL_CHANNELS }, orderRef: { in: manualIds } } }),
+    prisma.shipment.deleteMany({ where: { channel: { in: MANUAL_CHANNELS } } }),
+    prisma.quotation.deleteMany(),
     prisma.marketplaceOrder.deleteMany(),
     prisma.cashClosing.deleteMany(),
     prisma.materialMovement.deleteMany(),
