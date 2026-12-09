@@ -3,32 +3,68 @@ import Image from "next/image";
 import { getCurrentUser, keepAlive, logoutAction } from "@/actions/auth";
 import IdleGuard from "@/components/admin/IdleGuard";
 import { can, homeFor, roleLabel, type Role } from "@/lib/roles";
-import AdminNav from "@/components/admin/AdminNav";
+import AdminNav, { type NavEntry } from "@/components/admin/AdminNav";
 import { prisma } from "@/lib/prisma";
 import { getGoLive } from "@/lib/golive";
 import { formatWibDate } from "@/lib/period";
 
-type Nav = { href: string; label: string; roles: Role[]; more?: true; match?: string[] };
+type Item = { href: string; label: string; roles: Role[]; match?: string[] };
+type Entry = Item | { label: string; adminLabel?: string; roles: Role[]; children: Item[] };
 
-// Daily pages stay in the bar; "more" items go under "Lainnya" to keep the menu short.
-const NAV: Nav[] = [
+const ALL: Role[] = ["admin", "produksi", "kasir", "gudang"];
+
+// Menu in the order the work flows: sell → produce → stock → money → settings. Groups open as a
+// dropdown; a group with one item for a role shows as a plain link. The POS button sits apart.
+const NAV: Entry[] = [
   { href: "/admin", label: "Dashboard", roles: ["admin"] },
-  { href: "/admin/orders", label: "Pesanan", roles: ["admin", "produksi", "kasir", "gudang"] },
-  { href: "/admin/customers", label: "Pelanggan", roles: ["admin", "produksi", "kasir"] },
-  { href: "/admin/stock", label: "Stok", roles: ["admin", "produksi", "kasir", "gudang"] },
+  {
+    label: "Penjualan",
+    roles: ALL,
+    children: [
+      { href: "/admin/orders", label: "Pesanan", roles: ALL },
+      { href: "/admin/quotation", label: "Quotation", roles: ["admin"] },
+      { href: "/admin/customers", label: "Pelanggan", roles: ["admin", "produksi", "kasir"] },
+      { href: "/admin/inquiries", label: "Permintaan Ekspor (RFQ)", roles: ["admin", "produksi"] },
+    ],
+  },
   { href: "/admin/production", label: "Produksi", roles: ["admin", "produksi", "gudang"] },
-  // Penjualan, Kas & Arus Kas and Laba Rugi are tabs of one menu (FinanceTabs).
-  { href: "/admin/cash", label: "Keuangan", roles: ["admin"], match: ["/admin/reports", "/admin/finance", "/admin/neraca", "/admin/piutang"] },
+  {
+    label: "Stok",
+    roles: ALL,
+    children: [
+      { href: "/admin/stock", label: "Stok barang", roles: ALL },
+      { href: "/admin/stock/opname", label: "Stock Opname", roles: ["admin", "produksi", "gudang"] },
+      { href: "/admin/stock/awal", label: "Stok Awal", roles: ["admin"] },
+    ],
+  },
+  {
+    label: "Keuangan",
+    roles: ["admin"],
+    children: [
+      { href: "/admin/cash", label: "Kas (catat & buku kas)", roles: ["admin"] },
+      { href: "/admin/piutang", label: "Piutang", roles: ["admin"] },
+      { href: "/admin/reports", label: "Laporan Penjualan", roles: ["admin"] },
+      { href: "/admin/finance", label: "Laba Rugi", roles: ["admin"] },
+      { href: "/admin/neraca", label: "Neraca", roles: ["admin"] },
+      { href: "/admin/cash/vendor", label: "Data Vendor", roles: ["admin"] },
+      { href: "/admin/cash/akun", label: "Akun Kas, Bank & QRIS", roles: ["admin"] },
+    ],
+  },
   { href: "/admin/cash", label: "Catat Kas", roles: ["produksi", "kasir", "gudang"] },
-  { href: "/admin/products", label: "Produk", roles: ["admin", "produksi"], more: true },
-  { href: "/admin/inquiries", label: "Penawaran Ekspor", roles: ["admin", "produksi"], more: true },
-  { href: "/admin/quotation", label: "Quotation", roles: ["admin"], more: true },
-  { href: "/admin/blog", label: "Blog", roles: ["admin"], more: true },
-  { href: "/admin/videos", label: "Video", roles: ["admin"], more: true },
-  { href: "/admin/users", label: "Tim", roles: ["admin"], more: true },
-  { href: "/admin/log", label: "Log Aktivitas", roles: ["admin"], more: true },
-  { href: "/admin/settings", label: "Pengaturan", roles: ["admin"], more: true },
-  { href: "/", label: "Lihat Website ↗", roles: ["admin", "produksi", "kasir", "gudang"], more: true },
+  {
+    label: "Lainnya",
+    adminLabel: "Pengaturan",
+    roles: ALL,
+    children: [
+      { href: "/admin/products", label: "Produk", roles: ["admin", "produksi"] },
+      { href: "/admin/users", label: "Tim", roles: ["admin"] },
+      { href: "/admin/log", label: "Log Aktivitas", roles: ["admin"] },
+      { href: "/admin/settings", label: "Pengaturan", roles: ["admin"] },
+      { href: "/admin/blog", label: "Blog", roles: ["admin"] },
+      { href: "/admin/videos", label: "Video", roles: ["admin"] },
+      { href: "/", label: "Lihat Website ↗", roles: ALL },
+    ],
+  },
 ];
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -38,7 +74,14 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   if (!user) return <div className="min-h-screen bg-gray-50">{children}</div>;
   // Each page view counts as activity: extend the session (it ends after 30 min idle).
   await keepAlive();
-  const items = NAV.filter((n) => n.roles.includes(user.role));
+  // What this role sees: groups keep only their allowed items; a single item becomes a plain link.
+  const entries = NAV.filter((n) => n.roles.includes(user.role)).flatMap((n): NavEntry[] => {
+    if (!("children" in n)) return [{ href: n.href, label: n.label, match: n.match }];
+    const children = n.children.filter((c) => c.roles.includes(user.role)).map(({ href, label, match }) => ({ href, label, match }));
+    if (children.length === 0) return [];
+    if (children.length === 1) return children;
+    return [{ label: user.role === "admin" && n.adminLabel ? n.adminLabel : n.label, children }];
+  });
   // POs waiting to be started: badge on Produksi, and a browser notification for the team.
   const newPos = can(user.role, "viewProduction")
     ? await prisma.productionOrder.count({ where: { status: "baru" } }).catch(() => 0)
@@ -54,8 +97,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             <span className="font-bold text-lg">Admin</span>
           </Link>
           <AdminNav
-            main={items.filter((n) => !n.more).map(({ href, label, match }) => ({ href, label, match }))}
-            more={items.filter((n) => n.more).map(({ href, label, match }) => ({ href, label, match }))}
+            entries={entries}
             recordHref={can(user.role, "recordManualOrders") ? "/admin/pos" : undefined}
             newPos={newPos}
             notifyPos={can(user.role, "workProduction")}

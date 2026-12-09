@@ -1,17 +1,17 @@
 import Link from "next/link";
 
-// One "Keuangan" menu with three tabs instead of three separate menus. Each tab says which
+// One "Keuangan" menu with tabs (same order as its dropdown) instead of separate menus. Each tab says which
 // question it answers, and the selected period carries over between tabs.
 const TABS = [
-  { key: "sales", href: "/admin/reports", label: "Penjualan", question: "Apa yang terjual, dan berapa yang belum dibayar?" },
   {
     key: "cash",
     href: "/admin/cash",
     label: "Kas & Arus Kas",
     question: "Berapa uang yang benar-benar masuk dan keluar, dan berapa saldonya?",
   },
-  { key: "profit", href: "/admin/finance", label: "Laba Rugi", question: "Usaha ini untung atau rugi?" },
   { key: "receivable", href: "/admin/piutang", label: "Piutang", question: "Siapa yang belum membayar, berapa, dan sudah berapa lama?" },
+  { key: "sales", href: "/admin/reports", label: "Penjualan", question: "Apa yang terjual, dan berapa yang belum dibayar?" },
+  { key: "profit", href: "/admin/finance", label: "Laba Rugi", question: "Usaha ini untung atau rugi?" },
   { key: "balance", href: "/admin/neraca", label: "Neraca", question: "Apa saja yang dimiliki usaha hari ini, dan dari mana asalnya?" },
 ] as const;
 
