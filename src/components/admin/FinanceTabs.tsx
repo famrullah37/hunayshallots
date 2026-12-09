@@ -11,6 +11,7 @@ const TABS = [
     question: "Berapa uang yang benar-benar masuk dan keluar, dan berapa saldonya?",
   },
   { key: "profit", href: "/admin/finance", label: "Laba Rugi", question: "Usaha ini untung atau rugi?" },
+  { key: "receivable", href: "/admin/piutang", label: "Piutang", question: "Siapa yang belum membayar, berapa, dan sudah berapa lama?" },
   { key: "balance", href: "/admin/neraca", label: "Neraca", question: "Apa saja yang dimiliki usaha hari ini, dan dari mana asalnya?" },
 ] as const;
 

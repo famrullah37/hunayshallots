@@ -16,6 +16,8 @@ export type DemandRow = {
   inProduction: number;
   /** Still to plan: ordered − stock − in production (never below 0). */
   shortage: number;
+  /** Trading goods (bought, not produced): the shortage is bought in Kas, not made with a PO. */
+  bought: boolean;
 };
 
 /**
@@ -29,7 +31,7 @@ export async function getOrderDemand(): Promise<DemandRow[]> {
     prisma.marketplaceOrder.findMany({ where: { status: "baru", channel: { not: "pos" } }, select: { items: true } }),
     fetchLocalOrders(),
     prisma.stockDeduction.findMany({ where: { channel: "bawanghunay" }, select: { orderRef: true } }),
-    prisma.product.findMany({ select: { id: true, slug: true, nameId: true, stock: true } }),
+    prisma.product.findMany({ select: { id: true, slug: true, nameId: true, stock: true, category: true } }),
     prisma.productionOrder.findMany({ where: { status: { in: ["baru", "dikerjakan"] } }, select: { productId: true, quantity: true } }),
   ]);
   const deducted = new Set(deductions.map((d) => d.orderRef));
@@ -62,7 +64,18 @@ export async function getOrderDemand(): Promise<DemandRow[]> {
       if (!p) return [];
       const inProduction = inProd.get(productId) ?? 0;
       const stock = Math.max(p.stock, 0);
-      return [{ productId, name: p.nameId, ordered: r.ordered, orders: r.orders, stock, inProduction, shortage: Math.max(r.ordered - stock - inProduction, 0) }];
+      return [
+        {
+          productId,
+          name: p.nameId,
+          ordered: r.ordered,
+          orders: r.orders,
+          stock,
+          inProduction,
+          shortage: Math.max(r.ordered - stock - inProduction, 0),
+          bought: p.category === "dagangan",
+        },
+      ];
     })
     .sort((a, b) => b.shortage - a.shortage || b.ordered - a.ordered);
 }

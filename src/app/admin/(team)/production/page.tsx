@@ -166,16 +166,22 @@ export default async function ProductionPage() {
                   <tr key={d.productId} className={d.shortage > 0 ? "bg-red-50/50" : ""}>
                     <td className="px-4 py-2 text-gray-900">
                       {d.name}
-                      <span className="block text-xs text-gray-400">{d.orders} pesanan</span>
+                      <span className="block text-xs text-gray-400">
+                        {d.orders} pesanan{d.bought ? " · barang dagangan (dibeli, bukan diproduksi)" : ""}
+                      </span>
                     </td>
                     <td className="px-4 py-2 text-right">{d.ordered}</td>
                     <td className="px-4 py-2 text-right">{d.stock}</td>
                     <td className="px-4 py-2 text-right">{d.inProduction || "—"}</td>
                     <td className={`px-4 py-2 text-right font-bold ${d.shortage > 0 ? "text-red-600" : "text-green-700"}`}>
-                      {d.shortage > 0 ? `${d.shortage} pcs` : "✓ cukup"}
+                      {d.shortage > 0 ? `${d.shortage} pcs${d.bought ? " dibeli" : ""}` : "✓ cukup"}
                     </td>
                     <td className="px-4 py-2 text-right">
-                      {canCreate && d.shortage > 0 && (
+                      {d.bought && d.shortage > 0 ? (
+                        <Link href="/admin/cash" className="px-3 py-1 rounded-lg border border-green-700 text-xs font-semibold text-green-700 hover:bg-green-50">
+                          Beli → catat di Kas
+                        </Link>
+                      ) : canCreate && d.shortage > 0 && (
                         <ActionForm action={createProductionOrder} className="inline">
                           <input type="hidden" name="productId" value={d.productId} />
                           <input type="hidden" name="quantity" value={d.shortage} />

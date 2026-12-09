@@ -18,7 +18,7 @@ const NAV: Nav[] = [
   { href: "/admin/stock", label: "Stok", roles: ["admin", "produksi", "kasir", "gudang"] },
   { href: "/admin/production", label: "Produksi", roles: ["admin", "produksi", "gudang"] },
   // Penjualan, Kas & Arus Kas and Laba Rugi are tabs of one menu (FinanceTabs).
-  { href: "/admin/cash", label: "Keuangan", roles: ["admin"], match: ["/admin/reports", "/admin/finance", "/admin/neraca"] },
+  { href: "/admin/cash", label: "Keuangan", roles: ["admin"], match: ["/admin/reports", "/admin/finance", "/admin/neraca", "/admin/piutang"] },
   { href: "/admin/cash", label: "Catat Kas", roles: ["produksi", "kasir", "gudang"] },
   { href: "/admin/products", label: "Produk", roles: ["admin", "produksi"], more: true },
   { href: "/admin/inquiries", label: "Penawaran Ekspor", roles: ["admin", "produksi"], more: true },
