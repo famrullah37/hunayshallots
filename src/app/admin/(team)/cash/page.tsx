@@ -14,9 +14,13 @@ import { formatIDR as rupiah } from "@/lib/currency";
 import { formatWibDate as fmt, resolvePeriod, toWibDate } from "@/lib/period";
 import { prisma } from "@/lib/prisma";
 
-/** Vendors from the vendor list, suggested in the entry form. */
+/** Active vendors from Data vendor, picked in the Pengeluaran table (with their details). */
 const recentVendors = async () =>
-  (await prisma.vendor.findMany({ where: { isActive: true }, select: { name: true }, orderBy: { name: "asc" } })).map((v) => v.name);
+  prisma.vendor.findMany({
+    where: { isActive: true },
+    select: { name: true, contactPerson: true, phone: true, paymentTerms: true, bankName: true, bankAccount: true, bankHolder: true },
+    orderBy: { name: "asc" },
+  });
 
 /** Products a Barang dagangan purchase can restock: sold on a website or at the POS. */
 const tradeProducts = async () =>

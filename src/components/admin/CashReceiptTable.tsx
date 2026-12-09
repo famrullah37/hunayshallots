@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { addCashRows } from "@/actions/cash";
 import { STOCK_KIND, TRADE_CATEGORY, categoriesFor, type CashType } from "@/lib/cash";
 import { formatIDR } from "@/lib/currency";
-import type { StockOption, TradeProduct } from "@/components/admin/CashEntryForm";
+import type { StockOption, TradeProduct, VendorOption } from "@/components/admin/CashEntryForm";
 
 const cell = "w-full border border-gray-300 rounded-md px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-green-500";
 const label = "block text-xs font-medium text-gray-500 mb-1";
@@ -41,7 +41,7 @@ export default function CashReceiptTable({
   materials: StockOption[];
   accounts: { id: string; name: string }[];
   defaultAccountId?: string;
-  vendors: string[];
+  vendors: VendorOption[];
   tradeProducts: TradeProduct[];
 }) {
   const router = useRouter();
@@ -52,9 +52,11 @@ export default function CashReceiptTable({
     defaultAccountId && accounts.some((a) => a.id === defaultAccountId) ? defaultAccountId : (accounts[0]?.id ?? ""),
   );
   const [receiptNo, setReceiptNo] = useState("");
+  const [newVendor, setNewVendor] = useState(false);
   const cats = categoriesFor(isAdmin)[type];
   const firstCategory = cats[0]?.name ?? "";
   const out = type === "out";
+  const picked = out && !newVendor ? vendors.find((v) => v.name === vendor) : undefined;
   const [rows, setRows] = useState<Row[]>([blank(1, firstCategory), blank(2, firstCategory), blank(3, firstCategory)]);
   const [nextKey, setNextKey] = useState(4);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -118,6 +120,7 @@ export default function CashReceiptTable({
       if (failed.length === 0) {
         setReceiptNo("");
         setVendor("");
+        setNewVendor(false);
         setMessage({ ok: true, text: `${saved} baris ${out ? "pengeluaran" : "pemasukan"} tersimpan.` });
       } else {
         setMessage({ ok: false, text: `${saved} baris tersimpan, ${failed.length} belum: lihat keterangan merah di barisnya.` });
@@ -180,18 +183,68 @@ export default function CashReceiptTable({
         </label>
         <label>
           <span className={label}>{out ? `Vendor / beli dari${needsVendor ? "" : " (opsional)"}` : "Diterima dari (opsional)"}</span>
-          <input
-            list={out ? "kas-vendors" : undefined}
-            value={vendor}
-            onChange={(e) => setVendor(e.target.value)}
-            placeholder={out ? "mis. Pak Slamet" : "mis. owner, koperasi"}
-            className={cell}
-          />
-          <datalist id="kas-vendors">
-            {vendors.map((v) => (
-              <option key={v} value={v} />
-            ))}
-          </datalist>
+          {out ? (
+            <>
+              {/* Picked from Data vendor, so the same vendor is never typed twice. The admin can add a new one. */}
+              {newVendor ? (
+                <span className="flex gap-1">
+                  <input
+                    autoFocus
+                    value={vendor}
+                    onChange={(e) => setVendor(e.target.value)}
+                    placeholder="nama usaha vendor baru"
+                    className={cell}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNewVendor(false);
+                      setVendor("");
+                    }}
+                    className="px-2 text-xs text-gray-500 hover:underline"
+                  >
+                    batal
+                  </button>
+                </span>
+              ) : (
+                <select
+                  value={vendor}
+                  onChange={(e) => {
+                    if (e.target.value === "__new") {
+                      setNewVendor(true);
+                      setVendor("");
+                    } else setVendor(e.target.value);
+                  }}
+                  className={cell}
+                >
+                  <option value="">— pilih vendor —</option>
+                  {vendors.map((v) => (
+                    <option key={v.name} value={v.name}>
+                      {v.name}
+                      {v.contactPerson ? ` (${v.contactPerson})` : ""}
+                    </option>
+                  ))}
+                  {isAdmin && <option value="__new">+ Vendor baru…</option>}
+                </select>
+              )}
+              {picked && (
+                <span className="mt-1 block text-xs text-gray-500">
+                  {[
+                    picked.paymentTerms,
+                    picked.bankAccount && `${picked.bankName ?? "Rek."} ${picked.bankAccount}${picked.bankHolder ? ` a.n. ${picked.bankHolder}` : ""}`,
+                    picked.phone,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              )}
+              {!isAdmin && vendors.length === 0 && (
+                <span className="mt-1 block text-xs text-amber-700">Belum ada vendor. Minta admin menambah di Data vendor.</span>
+              )}
+            </>
+          ) : (
+            <input value={vendor} onChange={(e) => setVendor(e.target.value)} placeholder="mis. owner, koperasi" className={cell} />
+          )}
         </label>
         <label>
           <span className={label}>{out ? "No. nota (opsional)" : "No. bukti (opsional)"}</span>

@@ -6,6 +6,17 @@ import CashReceiptTable from "@/components/admin/CashReceiptTable";
 /** Stock items a purchase can be added to (Bahan baku / Kemasan). */
 export type StockOption = { id: string; name: string; kind: string; unit: string };
 
+/** A vendor as picked in the Pengeluaran table (from Data vendor). */
+export type VendorOption = {
+  name: string;
+  contactPerson: string | null;
+  phone: string | null;
+  paymentTerms: string | null;
+  bankName: string | null;
+  bankAccount: string | null;
+  bankHolder: string | null;
+};
+
 /** Products a Barang dagangan purchase can restock (name + selling price). */
 export type TradeProduct = { name: string; price: number };
 
@@ -28,8 +39,8 @@ export default function CashEntryForm({
   /** Kas / bank accounts to pick from (none = the book is not split by account yet). */
   accounts?: { id: string; name: string }[];
   defaultAccountId?: string;
-  /** Vendors used before, suggested while typing. */
-  vendors?: string[];
+  /** Active vendors from Data vendor. */
+  vendors?: VendorOption[];
   tradeProducts?: TradeProduct[];
 }) {
   // Two tabs: money out (one vendor per receipt) and money in. Both stay mounted, so switching
