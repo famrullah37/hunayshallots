@@ -10,7 +10,7 @@ import {
 import { deleteFryingBatch, getFryingBatches } from "@/actions/materials";
 import { prisma } from "@/lib/prisma";
 import { can } from "@/lib/roles";
-import { FRY_YIELD, formatQty } from "@/lib/materials";
+import { FRY_YIELD, formatQty, showQty } from "@/lib/materials";
 import { formatWibDate, toWibDate } from "@/lib/period";
 import ActionForm from "@/components/admin/ActionForm";
 import DeleteButton from "@/components/admin/DeleteButton";
@@ -22,7 +22,7 @@ import FryingForm from "@/components/admin/FryingForm";
 
 export const dynamic = "force-dynamic";
 
-type StockItem = { id: string; name: string; unit: string; stock: number; minStock: number };
+type StockItem = { id: string; name: string; unit: string; stock: number; minStock: number; kind: string };
 
 /** Stock at a glance for the production team; "dipesan PO" = still needed by open POs. */
 function StockCard({
@@ -53,13 +53,13 @@ function StockCard({
           {items.map((m) => {
             const held = reserved[m.id] ?? 0;
             const low = m.stock <= 0 || (m.minStock > 0 && m.stock <= m.minStock) || m.stock - held < 0;
-            const note = [held > 0 && `dipesan PO ${formatQty(held)}, sisa ${formatQty(m.stock - held)}`, extra?.(m)].filter(Boolean).join(" · ");
+            const note = [held > 0 && `dipesan PO ${showQty(held, m.unit, m.kind)}, sisa ${showQty(m.stock - held, m.unit, m.kind)}`, extra?.(m)].filter(Boolean).join(" · ");
             return (
               <li key={m.id} className="text-sm">
                 <span className="flex justify-between gap-2">
                   <span className="text-gray-700">{m.name}</span>
                   <span className={`font-semibold whitespace-nowrap ${low ? "text-red-600" : "text-gray-900"}`}>
-                    {formatQty(m.stock)} {m.unit}
+                    {showQty(m.stock, m.unit, m.kind)}
                   </span>
                 </span>
                 {note && <span className="block text-xs text-gray-500">{note}</span>}
@@ -119,6 +119,28 @@ export default async function ProductionPage() {
           Resep kemasan per pcs →
         </Link>
       </div>
+      {/* The page is long: jump straight to the part needed. */}
+      <nav className="mb-3 flex flex-wrap gap-2 text-sm" aria-label="Bagian halaman">
+        {demand.length > 0 && (
+          <a href="#kebutuhan" className="rounded-full border border-gray-300 bg-white px-3 py-1 text-gray-700 hover:border-green-700">
+            Kebutuhan dari pesanan
+          </a>
+        )}
+        {canCreate && (
+          <a href="#buat-po" className="rounded-full border border-gray-300 bg-white px-3 py-1 text-gray-700 hover:border-green-700">
+            Buat PO
+          </a>
+        )}
+        <a href="#po-berjalan" className="rounded-full border border-gray-300 bg-white px-3 py-1 text-gray-700 hover:border-green-700">
+          PO berjalan ({open.length})
+        </a>
+        <a href="#goreng" className="rounded-full border border-green-700 bg-green-50 px-3 py-1 font-semibold text-green-800 hover:bg-green-100">
+          Catat Goreng
+        </a>
+        <a href="#riwayat-po" className="rounded-full border border-gray-300 bg-white px-3 py-1 text-gray-700 hover:border-green-700">
+          Riwayat PO
+        </a>
+      </nav>
       <p className="text-sm text-gray-500 mb-6">
         Alur: <strong>bahan baku</strong> digoreng menjadi <strong>hasil produksi</strong> (bawang goreng curah) → admin membuat{" "}
         <strong>PO</strong> untuk dikemas → produksi menandai selesai, stok produk jadi bertambah dan hasil produksi + kemasan
@@ -131,7 +153,7 @@ export default async function ProductionPage() {
           tab="bahan_baku"
           items={rawMaterials}
           reserved={reserved}
-          extra={(m) => (m.unit === "kg" && m.stock > 0 ? `≈ ${formatQty(m.stock * FRY_YIELD)} kg goreng` : null)}
+          extra={(m) => (m.unit === "kg" && m.stock > 0 ? `≈ ${formatQty(Math.round(m.stock * FRY_YIELD * 1000))} gr goreng` : null)}
         />
         <StockCard title="🍳 Hasil goreng (curah)" tab="hasil_produksi" items={outputs} reserved={reserved} />
         <StockCard
@@ -143,7 +165,7 @@ export default async function ProductionPage() {
       </div>
 
       {demand.length > 0 && (
-        <section className="mb-8">
+        <section id="kebutuhan" className="mb-8 scroll-mt-4">
           <h2 className="text-lg font-semibold text-gray-900 mb-1">Kebutuhan dari pesanan</h2>
           <p className="text-sm text-gray-500 mb-3">
             Pesanan yang sudah masuk tapi belum diproses (Baru / Dikonfirmasi). &quot;Perlu dibuat&quot; = dipesan − stok − PO yang
@@ -201,7 +223,7 @@ export default async function ProductionPage() {
       )}
 
       {canCreate && (
-        <section className="mb-8">
+        <section id="buat-po" className="mb-8 scroll-mt-4">
           <h2 className="text-lg font-semibold text-gray-900 mb-3">Buat PO pengemasan</h2>
           <ProductionOrderForm
             products={products.map((p) => ({ id: p.id, name: p.nameId, stock: p.stock }))}
@@ -212,7 +234,7 @@ export default async function ProductionPage() {
         </section>
       )}
 
-      <section className="mb-8">
+      <section id="po-berjalan" className="mb-8 scroll-mt-4">
         <h2 className="text-lg font-semibold text-gray-900 mb-3">PO berjalan ({open.length})</h2>
         {open.length === 0 ? (
           <div className="bg-white rounded-xl border border-gray-200 p-8 text-center text-gray-500">Tidak ada PO yang perlu dikerjakan.</div>
@@ -251,7 +273,7 @@ export default async function ProductionPage() {
                         const need = r.quantity * po.quantity;
                         return (
                           <li key={r.materialId} className={need > m.stock ? "text-red-600" : "text-gray-600"}>
-                            {m.name}: butuh {formatQty(need)} {m.unit}, stok {formatQty(m.stock)} {m.unit}
+                            {m.name}: butuh {showQty(need, m.unit, m.kind)}, stok {showQty(m.stock, m.unit, m.kind)}
                           </li>
                         );
                       })}
@@ -298,8 +320,8 @@ export default async function ProductionPage() {
         )}
       </section>
 
-      <section className="mb-8">
-        <h2 className="text-lg font-semibold text-gray-900 mb-1">Produksi goreng</h2>
+      <section id="goreng" className="mb-8 scroll-mt-4">
+        <h2 className="text-lg font-semibold text-gray-900 mb-1">Catat Goreng</h2>
         <p className="text-sm text-gray-500 mb-3">
           Catat bahan baku yang dipakai dan berat hasilnya. Stok bahan baku berkurang, stok hasil produksi bertambah.
         </p>
@@ -363,7 +385,7 @@ export default async function ProductionPage() {
                           return (
                             <span key={o.materialId} className="block">
                               <span className="font-semibold text-green-700">
-                                {formatQty(o.quantity)} {m?.unit} {m?.name}
+                                {m ? showQty(o.quantity, m.unit, m.kind) : formatQty(o.quantity)} {m?.name}
                               </span>
                               {b.outputs.length > 1 && outTotal > 0 && (
                                 <span className="text-xs text-gray-400"> · {Math.round((o.quantity / outTotal) * 100)}%</span>
@@ -395,7 +417,7 @@ export default async function ProductionPage() {
         )}
       </section>
 
-      <section>
+      <section id="riwayat-po" className="scroll-mt-4">
         <h2 className="text-lg font-semibold text-gray-900 mb-3">Riwayat PO</h2>
         {closed.length === 0 ? (
           <div className="bg-white rounded-xl border border-gray-200 p-8 text-center text-gray-500">Belum ada.</div>

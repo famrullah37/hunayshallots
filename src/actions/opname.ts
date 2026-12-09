@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, requirePermission } from "@/actions/auth";
-import { isMaterialKind, kindLabel, moveMaterial, parseQty, reverseMovements, roundQty } from "@/lib/materials";
+import { isMaterialKind, kindLabel, moveMaterial, parseQty, reverseMovements, roundQty, smallUnit } from "@/lib/materials";
 import { startOf, toWibDate } from "@/lib/period";
 import type { FormResult } from "@/actions/materials";
 
@@ -65,7 +65,11 @@ export async function getOpnameSheet(scope: OpnameScope) {
     where: { kind: scope, OR: [{ isActive: true }, { stock: { not: 0 } }] },
     orderBy: { name: "asc" },
   });
-  return materials.map((m) => ({ id: m.id, name: m.name, unit: m.unit, stock: m.stock }));
+  // Production output is counted in the small unit (gr), purchases in the stock unit (kg, pcs).
+  return materials.map((m) => {
+    const s = scope === "hasil_produksi" ? smallUnit(m.unit) : { unit: m.unit, factor: 1 };
+    return { id: m.id, name: m.name, unit: s.unit, stock: roundQty(m.stock * s.factor) };
+  });
 }
 
 /**
@@ -107,10 +111,23 @@ export async function saveOpname(scope: string, _prev: FormResult, formData: For
     } else {
       const materials = await tx.material.findMany({ where: { id: { in: [...counted.keys()] }, kind: scope } });
       for (const m of materials) {
-        const c = counted.get(m.id)!;
+        // Hasil produksi was counted in gr: convert to the stock unit (kg) for the movement.
+        const factor = scope === "hasil_produksi" ? smallUnit(m.unit).factor : 1;
+        const c = counted.get(m.id)! / factor;
         const diff = roundQty(c - m.stock);
         const itemNote = notes.get(m.id) ?? null;
-        items.push({ id: m.id, name: m.name, unit: m.unit, system: m.stock, counted: c, diff, unitValue: values.get(m.id) ?? null, note: itemNote });
+        const value = values.get(m.id);
+        // History in the unit it was counted in (gr for curah); value per that unit.
+        items.push({
+          id: m.id,
+          name: m.name,
+          unit: factor > 1 ? smallUnit(m.unit).unit : m.unit,
+          system: roundQty(m.stock * factor),
+          counted: roundQty(c * factor),
+          diff: roundQty(diff * factor),
+          unitValue: value == null ? null : value / factor,
+          note: itemNote,
+        });
         await moveMaterial(tx, {
           materialId: m.id,
           quantity: diff,

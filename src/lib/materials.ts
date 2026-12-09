@@ -56,6 +56,16 @@ const SMALL_UNITS: Record<string, { unit: string; factor: number }> = {
 };
 export const smallUnit = (unit: string) => SMALL_UNITS[unit.trim().toLowerCase()] ?? { unit, factor: 1 };
 
+/**
+ * Quantity as people read it: purchases (bahan baku, kemasan) in the stock unit (kg, liter, pcs),
+ * production output (hasil produksi: curah per grade) in the small unit (gr, ml).
+ */
+export function showQty(quantity: number, unit: string, kind?: string) {
+  if (kind !== "hasil_produksi") return `${formatQty(quantity)} ${unit}`;
+  const s = smallUnit(unit);
+  return `${formatQty(quantity * s.factor)} ${s.unit}`;
+}
+
 /** Usual frying yield: 4 kg bawang merah → 1 kg bawang goreng curah. */
 export const FRY_YIELD = 0.25;
 

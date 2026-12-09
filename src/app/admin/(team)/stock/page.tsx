@@ -2,7 +2,7 @@ import Link from "next/link";
 import { getProducts } from "@/actions/products";
 import { getFifoBatches, getMaterialMovements, getMaterials, saveMaterial, setMaterialActive } from "@/actions/materials";
 import { LOW_STOCK } from "@/lib/stock";
-import { MATERIAL_KINDS, MOVEMENT_REASONS, formatQty, isMaterialKind, type MaterialKind } from "@/lib/materials";
+import { MATERIAL_KINDS, MOVEMENT_REASONS, formatQty, isMaterialKind, showQty, type MaterialKind } from "@/lib/materials";
 import { formatWibDate, toWibDate } from "@/lib/period";
 import StockAlert from "@/components/admin/StockAlert";
 import ActionForm from "@/components/admin/ActionForm";
@@ -139,7 +139,7 @@ async function ProductStock({ canEdit }: { canEdit: boolean }) {
 
 const KIND_INTRO: Record<MaterialKind, string> = {
   bahan_baku:
-    "Bahan sebelum diolah. Bertambah otomatis saat pembelian Bahan baku dicatat di Kas (barang baru langsung dibuat), berkurang saat dicatat di Produksi Goreng. FIFO: batch paling lama dipakai dulu.",
+    "Bahan sebelum diolah. Bertambah saat pembelian Bahan baku dicatat di Kas → Pengeluaran (barang baru dibuat oleh admin), berkurang saat dicatat di Produksi → Catat Goreng. FIFO: batch paling lama dipakai dulu.",
   hasil_produksi:
     "Bawang goreng hasil produksi yang belum dikemas, satu barang per grade (Grade A / B / C). Bertambah dari Catat Goreng, berkurang saat PO Produksi (pengemasan) selesai sesuai resep.",
   kemasan:
@@ -171,7 +171,7 @@ async function MaterialStock({
 
       {low.length > 0 && (
         <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-          Perlu dicek / dibeli: {low.map((m) => `${m.name} (${formatQty(m.stock)} ${m.unit})`).join(", ")}
+          Perlu dicek / dibeli: {low.map((m) => `${m.name} (${showQty(m.stock, m.unit, kind)})`).join(", ")}
         </div>
       )}
 
@@ -198,7 +198,7 @@ async function MaterialStock({
                     <td className="px-4 py-3 align-top">
                       <p className="font-medium text-gray-900">{m.name}</p>
                       <p className="text-xs text-gray-400">
-                        {m.minStock > 0 ? `min. ${formatQty(m.minStock)} ${m.unit}` : "tanpa batas minimum"}
+                        {m.minStock > 0 ? `min. ${showQty(m.minStock, m.unit, kind)}` : "tanpa batas minimum"}
                         {!m.isActive && " · Nonaktif"}
                       </p>
                       {canManage && (
@@ -219,14 +219,14 @@ async function MaterialStock({
                       <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${badge.className}`}>{badge.text}</span>
                     </td>
                     <td className="px-4 py-3 align-top text-right font-semibold text-gray-900 whitespace-nowrap">
-                      {formatQty(m.stock)} {m.unit}
+                      {showQty(m.stock, m.unit, kind)}
                       {(batches.get(m.id)?.length ?? 0) > 1 || batches.get(m.id)?.[0]?.vendor ? (
                         <ol className="mt-1 space-y-0.5 text-left text-xs font-normal text-gray-500">
                           {batches.get(m.id)!.map((b, i) => (
                             <li key={i} className={i === 0 ? "text-amber-700 font-medium" : ""}>
                               {i === 0 ? "▶ pakai dulu: " : ""}
-                              {formatWibDate(toWibDate(b.date))} · {formatQty(b.remaining)}
-                              {b.remaining < b.quantity ? `/${formatQty(b.quantity)}` : ""} {m.unit}
+                              {formatWibDate(toWibDate(b.date))} · {showQty(b.remaining, m.unit, kind)}
+                              {b.remaining < b.quantity ? ` dari ${showQty(b.quantity, m.unit, kind)}` : ""}
                               {b.vendor ? ` · ${b.vendor}` : ""}
                               {showPrice && b.unitPrice ? ` · Rp ${b.unitPrice.toLocaleString("id-ID")}` : ""}
                             </li>
@@ -243,7 +243,7 @@ async function MaterialStock({
                             </Link>
                           )}
                           {kind === "hasil_produksi" && (
-                            <Link href="/admin/production" className="px-3 py-1 rounded-lg border border-green-700 text-xs font-semibold text-green-700 hover:bg-green-50">
+                            <Link href="/admin/production#goreng" className="px-3 py-1 rounded-lg border border-green-700 text-xs font-semibold text-green-700 hover:bg-green-50">
                               + Catat Goreng
                             </Link>
                           )}
@@ -297,7 +297,7 @@ async function MaterialStock({
                     <td className="px-4 py-2 text-gray-600">{[mv.note, mv.createdBy && `oleh ${mv.createdBy}`].filter(Boolean).join(" · ")}</td>
                     <td className={`px-4 py-2 text-right font-semibold whitespace-nowrap ${mv.quantity < 0 ? "text-red-600" : "text-green-700"}`}>
                       {mv.quantity > 0 ? "+" : ""}
-                      {formatQty(mv.quantity)} {m?.unit}
+                      {m ? showQty(mv.quantity, m.unit, m.kind) : formatQty(mv.quantity)}
                     </td>
                   </tr>
                 );

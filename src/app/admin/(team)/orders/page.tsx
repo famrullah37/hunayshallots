@@ -112,7 +112,7 @@ export default async function AdminOrdersPage({
       <>
       {waitingStock(e) && (
         <Link
-          href="/admin/production"
+          href="/admin/production#kebutuhan"
           className="text-xs font-semibold text-amber-800 bg-amber-100 rounded-full px-2 py-1 hover:underline"
           title="Stok belum cukup: lihat Kebutuhan dari pesanan di Produksi"
         >
@@ -209,7 +209,7 @@ export default async function AdminOrdersPage({
 
       {info && (
         <div role="status" className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-          ⏳ {info.slice(0, 400)} Lihat <Link href="/admin/production" className="underline">Produksi → Kebutuhan dari pesanan</Link>.
+          ⏳ {info.slice(0, 400)} Lihat <Link href="/admin/production#kebutuhan" className="underline">Produksi → Kebutuhan dari pesanan</Link>.
         </div>
       )}
       {isLocalOrdersEnabled && localOrders === null && (

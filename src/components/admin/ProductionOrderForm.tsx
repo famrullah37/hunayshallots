@@ -4,7 +4,7 @@ import { useState } from "react";
 import ActionForm from "@/components/admin/ActionForm";
 import SubmitButton from "@/components/admin/SubmitButton";
 import { createProductionOrder } from "@/actions/production";
-import { FRY_YIELD, formatQty } from "@/lib/materials";
+import { FRY_YIELD, formatQty, showQty } from "@/lib/materials";
 
 type Option = { id: string; name: string; stock: number };
 /** reserved = already promised to open POs (baru / dikerjakan). */
@@ -143,14 +143,19 @@ function Fields({
                       <tr key={m.id} className={short ? "text-red-700 font-medium" : "text-gray-700"}>
                         <td className="py-0.5">{m.name}</td>
                         <td className="py-0.5 text-right whitespace-nowrap">
-                          {formatQty(need)} {m.unit}
+                          {showQty(need, m.unit, m.kind)}
                         </td>
                         <td className="py-0.5 text-right whitespace-nowrap">
-                          {formatQty(free)} {m.unit}
-                          {m.reserved > 0 && <span className="text-gray-400"> (stok {formatQty(m.stock)}, dipesan PO lain {formatQty(m.reserved)})</span>}
+                          {showQty(free, m.unit, m.kind)}
+                          {m.reserved > 0 && (
+                            <span className="text-gray-400">
+                              {" "}
+                              (stok {showQty(m.stock, m.unit, m.kind)}, dipesan PO lain {showQty(m.reserved, m.unit, m.kind)})
+                            </span>
+                          )}
                         </td>
                         <td className="py-0.5 text-right whitespace-nowrap">
-                          {short ? `kurang ${formatQty(need - free)}` : "✓"}
+                          {short ? `kurang ${showQty(need - free, m.unit, m.kind)}` : "✓"}
                           {short && m.kind === "hasil_produksi" && (
                             <span className="block font-normal text-gray-500">
                               ≈ goreng {formatQty((need - free) / FRY_YIELD)} {m.unit} bawang merah
