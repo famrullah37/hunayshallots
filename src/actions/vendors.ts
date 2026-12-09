@@ -5,13 +5,19 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/actions/auth";
 import { toWibDate } from "@/lib/period";
+import { phoneKey, vendorKey } from "@/lib/vendor";
 
 export type FormResult = { ok: boolean; message: string } | null;
 
 export type VendorRow = {
   id: string;
   name: string;
+  contactPerson: string | null;
   phone: string | null;
+  bankName: string | null;
+  bankAccount: string | null;
+  bankHolder: string | null;
+  paymentTerms: string | null;
   address: string | null;
   supplies: string | null;
   note: string | null;
@@ -86,13 +92,28 @@ export async function saveVendor(_prev: FormResult, formData: FormData): Promise
   const id = String(formData.get("id") ?? "");
   const text = (k: string, max: number) => String(formData.get(k) ?? "").trim().replace(/\s+/g, " ").slice(0, max) || null;
   const name = text("name", 100);
-  if (!name) return { ok: false, message: "Isi nama vendornya." };
-  const same = await prisma.vendor.findFirst({
-    where: { name: { equals: name, mode: "insensitive" }, ...(id ? { NOT: { id } } : {}) },
-    select: { id: true },
-  });
-  if (same) return { ok: false, message: `Vendor "${name}" sudah ada.` };
-  const data = { name, phone: text("phone", 30), address: text("address", 200), supplies: text("supplies", 200), note: text("note", 300) };
+  if (!name) return { ok: false, message: "Isi nama usaha / vendornya." };
+  const phone = text("phone", 30);
+  const bankAccount = String(formData.get("bankAccount") ?? "").replace(/[\s.-]/g, "");
+  if (bankAccount && !/^\d{4,30}$/.test(bankAccount)) return { ok: false, message: "No. rekening vendor hanya boleh berisi angka." };
+  // No double vendors: same name (case, dots, spaces ignored) or the same phone number.
+  const others = await prisma.vendor.findMany({ where: id ? { NOT: { id } } : {}, select: { name: true, phone: true } });
+  const sameName = others.find((o) => vendorKey(o.name) === vendorKey(name));
+  if (sameName) return { ok: false, message: `Vendor "${sameName.name}" sudah ada. Pakai yang itu, atau bedakan namanya.` };
+  const sameHp = phone && phoneKey(phone).length >= 8 ? others.find((o) => phoneKey(o.phone) === phoneKey(phone)) : undefined;
+  if (sameHp) return { ok: false, message: `No. HP ${phone} sudah dipakai vendor "${sameHp.name}".` };
+  const data = {
+    name,
+    contactPerson: text("contactPerson", 100),
+    phone,
+    address: text("address", 200),
+    supplies: text("supplies", 200),
+    bankName: text("bankName", 60),
+    bankAccount: bankAccount || null,
+    bankHolder: text("bankHolder", 100),
+    paymentTerms: text("paymentTerms", 100),
+    note: text("note", 300),
+  };
   if (id) {
     await prisma.$transaction([
       prisma.vendor.updateMany({ where: { id }, data }),

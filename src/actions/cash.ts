@@ -1,5 +1,6 @@
 "use server";
 
+import { vendorKey } from "@/lib/vendor";
 import { clampStart, reportStart } from "@/lib/golive";
 import { logActivity } from "@/lib/activity";
 import { revalidatePath } from "next/cache";
@@ -235,13 +236,18 @@ export async function addCashEntry(_prev: CashEntryState, formData: FormData): P
     ? (await prisma.account.findFirst({ where: { id: accountIdRaw, isActive: true }, select: { id: true } }))?.id
     : ((await getAccountDefaults()).manual ?? null);
   if (accountId === undefined) return { ok: false, message: "Akun tidak ditemukan." };
+  // Vendors are only for money out. Same vendor = same name ignoring case, dots and spaces;
+  // only the admin adds a new one (staff pick from the list, so no double entries).
+  const vendorMatch =
+    type === "out" && vendor
+      ? (await prisma.vendor.findMany({ select: { id: true, name: true } })).find((v) => vendorKey(v.name) === vendorKey(vendor))
+      : undefined;
+  if (type === "out" && vendor && !vendorMatch && !isAdmin)
+    return { ok: false, message: `Vendor "${vendor}" belum terdaftar. Pilih dari daftar, atau minta admin menambahkannya.` };
   await prisma.$transaction(async (tx) => {
-    // Link the vendor (case-insensitive); a new name is added to the vendor list.
-    let vendorId: string | null = null;
-    if (vendor) {
-      const found = await tx.vendor.findFirst({ where: { name: { equals: vendor, mode: "insensitive" } }, select: { id: true } });
-      vendorId = found?.id ?? (await tx.vendor.create({ data: { name: vendor, supplies: item }, select: { id: true } })).id;
-    }
+    let vendorId: string | null = vendorMatch?.id ?? null;
+    if (type === "out" && vendor && !vendorMatch)
+      vendorId = (await tx.vendor.create({ data: { name: vendor, supplies: item }, select: { id: true } })).id;
     if (newProduct) {
       const base = newProduct.name.toLowerCase().replace(/[^a-z0-9\s-]/g, "").trim().replace(/\s+/g, "-") || "barang";
       const taken = await tx.product.findUnique({ where: { slug: base }, select: { id: true } });

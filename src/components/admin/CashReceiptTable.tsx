@@ -15,7 +15,7 @@ type Row = { key: number; category: string; item: string; qty: string; unit: str
 const num = (v: string) => Number(v.replace(/\./g, "").replace(",", ".")) || 0;
 const digits = (v: string) => v.replace(/\D/g, "");
 const isGoodsCategory = (type: CashType, category: string) => type === "out" && (category in STOCK_KIND || category === TRADE_CATEGORY);
-const unitFor = (category: string) => (STOCK_KIND[category] === "bahan_baku" ? "kg" : "pcs");
+const unitFor = (category: string) => (STOCK_KIND[category] === "bahan_baku" ? "kg" : STOCK_KIND[category] || category === TRADE_CATEGORY ? "pcs" : "");
 const blank = (key: number, category: string): Row => ({ key, category, item: "", qty: "", unit: unitFor(category), price: "" });
 
 /**
@@ -62,7 +62,9 @@ export default function CashReceiptTable({
   const isGoods = (r: Row) => isGoodsCategory(type, r.category);
   const set = (key: number, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch, error: undefined } : r)));
   const filled = rows.filter((r) => r.item.trim() || num(r.qty) || num(r.price));
-  const lineTotal = (r: Row) => Math.round((isGoods(r) ? num(r.qty || "1") : 1) * num(r.price));
+  // Goods rows are always quantity × price; other rows only when a quantity is typed.
+  const perUnit = (r: Row) => isGoods(r) || num(r.qty) > 0;
+  const lineTotal = (r: Row) => Math.round((perUnit(r) ? num(r.qty || "1") : 1) * num(r.price));
   const total = filled.reduce((t, r) => t + lineTotal(r), 0);
   const needsVendor = filled.some(isGoods);
 
@@ -82,8 +84,20 @@ export default function CashReceiptTable({
     start(async () => {
       const results = await addCashRows(
         sent.map((r) =>
-          isGoods(r)
-            ? { date, type, category: r.category, item: r.item, quantity: String(num(r.qty || "1")), unit: r.unit, unitPrice: digits(r.price), accountId, vendor, note: ref, byUnit: true }
+          perUnit(r)
+            ? {
+                date,
+                type,
+                category: r.category,
+                item: r.item,
+                quantity: String(num(r.qty || "1")),
+                unit: r.unit || "pcs",
+                unitPrice: digits(r.price),
+                accountId,
+                vendor,
+                note: ref,
+                byUnit: true,
+              }
             : { date, type, category: r.category, amount: digits(r.price), accountId, vendor, note: [r.item.trim(), ref].filter(Boolean).join(" · "), byUnit: false },
         ),
       );
@@ -133,11 +147,12 @@ export default function CashReceiptTable({
             <>
               <li>Satu nota = satu vendor: isi tanggal, akun, vendor dan no. nota sekali di atas, lalu satu baris per barang / biaya.</li>
               <li>Bahan baku, Kemasan, Barang dagangan: isi nama barang, jumlah, harga per satuan. Stok langsung bertambah.</li>
-              <li>Biaya lain (gaji, ongkir, listrik): isi keterangan dan jumlah uang di kolom Harga / jumlah.</li>
+              <li>Biaya lain (gaji, ongkir, listrik): isi keterangan dan jumlah uang di kolom Harga / jumlah. Jumlah dan Satuan boleh diisi (mis. 3 paket × 10.000).</li>
             </>
           ) : (
             <>
               <li>Uang yang diterima di luar pesanan: modal, pinjaman cair, penjualan yang tidak lewat menu Pesanan.</li>
+              <li>Penjualan per satuan: isi Jumlah, Satuan dan Harga per satuan (mis. 10 kg × 35.000). Tanpa Jumlah, kolom Harga = total uang.</li>
               <li>Penjualan dari pesanan dan POS tercatat otomatis, tidak perlu diisi di sini.</li>
             </>
           )}
@@ -184,16 +199,21 @@ export default function CashReceiptTable({
         </label>
       </div>
 
+      <datalist id="kas-units">
+        {["kg", "gram", "liter", "pcs", "pak", "dus", "karung", "toples", "pouch"].map((u) => (
+          <option key={u} value={u} />
+        ))}
+      </datalist>
       <div className="overflow-x-auto">
         <table className="w-full text-sm min-w-[820px]">
           <thead className="bg-gray-50 text-gray-600 text-left">
             <tr>
               <th className="px-2 py-2 font-medium w-8">#</th>
               <th className="px-2 py-2 font-medium w-40">Kategori</th>
-              <th className="px-2 py-2 font-medium">{out ? "Nama barang / keterangan" : "Keterangan"}</th>
-              {out && <th className="px-2 py-2 font-medium w-20">Jumlah</th>}
-              {out && <th className="px-2 py-2 font-medium w-20">Satuan</th>}
-              <th className="px-2 py-2 font-medium w-36">{out ? "Harga / jumlah (Rp)" : "Jumlah (Rp)"}</th>
+              <th className="px-2 py-2 font-medium">{out ? "Nama barang / keterangan" : "Barang / keterangan"}</th>
+              <th className="px-2 py-2 font-medium w-20">Jumlah</th>
+              <th className="px-2 py-2 font-medium w-20">Satuan</th>
+              <th className="px-2 py-2 font-medium w-36">Harga / jumlah (Rp)</th>
               <th className="px-2 py-2 font-medium w-32 text-right">Total</th>
               <th className="w-8" />
             </tr>
@@ -228,7 +248,7 @@ export default function CashReceiptTable({
                         const m = materials.find((x) => x.kind === STOCK_KIND[r.category] && x.name.toLowerCase() === e.target.value.trim().toLowerCase());
                         set(r.key, { item: e.target.value, ...(m ? { unit: m.unit } : {}) });
                       }}
-                      placeholder={goods ? "pilih / ketik barang" : out ? "keterangan (mis. upah 3 orang)" : "keterangan (mis. setoran modal)"}
+                      placeholder={goods ? "pilih / ketik barang" : out ? "keterangan (mis. upah 3 orang)" : "mis. bawang goreng curah, setoran modal"}
                       className={cell}
                       aria-label={`Nama barang atau keterangan baris ${i + 1}`}
                     />
@@ -241,36 +261,32 @@ export default function CashReceiptTable({
                     )}
                     {r.error && <p className="mt-1 text-xs text-red-600">{r.error}</p>}
                   </td>
-                  {out && (
                   <td className="px-2 py-1.5">
-                    {goods ? (
-                      <input inputMode="decimal" value={r.qty} onChange={(e) => set(r.key, { qty: e.target.value })} placeholder="1" className={cell} aria-label={`Jumlah baris ${i + 1}`} />
-                    ) : (
-                      <span className="text-xs text-gray-300">—</span>
-                    )}
+                    <input
+                      inputMode="decimal"
+                      value={r.qty}
+                      onChange={(e) => set(r.key, { qty: e.target.value })}
+                      placeholder={goods ? "1" : "opsional"}
+                      className={cell}
+                      aria-label={`Jumlah baris ${i + 1}`}
+                    />
                   </td>
-                  )}
-                  {out && (
                   <td className="px-2 py-1.5">
-                    {goods ? (
-                      <input
-                        value={material ? material.unit : r.category === TRADE_CATEGORY ? "pcs" : r.unit}
-                        readOnly={Boolean(material) || r.category === TRADE_CATEGORY}
-                        onChange={(e) => set(r.key, { unit: e.target.value })}
-                        className={`${cell} ${material ? "bg-gray-50" : ""}`}
-                        aria-label={`Satuan baris ${i + 1}`}
-                      />
-                    ) : (
-                      <span className="text-xs text-gray-300">—</span>
-                    )}
+                    <input
+                      list="kas-units"
+                      value={material ? material.unit : r.category === TRADE_CATEGORY ? "pcs" : r.unit}
+                      readOnly={Boolean(material) || r.category === TRADE_CATEGORY}
+                      onChange={(e) => set(r.key, { unit: e.target.value })}
+                      className={`${cell} ${material ? "bg-gray-50" : ""}`}
+                      aria-label={`Satuan baris ${i + 1}`}
+                    />
                   </td>
-                  )}
                   <td className="px-2 py-1.5">
                     <input
                       inputMode="numeric"
                       value={digits(r.price) ? Number(digits(r.price)).toLocaleString("id-ID") : ""}
                       onChange={(e) => set(r.key, { price: e.target.value })}
-                      placeholder={goods ? "harga / satuan" : "jumlah uang"}
+                      placeholder={perUnit(r) ? "harga / satuan" : "jumlah uang"}
                       className={cell}
                       aria-label={`Harga atau jumlah baris ${i + 1}`}
                     />
@@ -295,7 +311,7 @@ export default function CashReceiptTable({
           </tbody>
           <tfoot>
             <tr className="bg-gray-50">
-              <td colSpan={out ? 6 : 4} className="px-2 py-2">
+              <td colSpan={6} className="px-2 py-2">
                 <button
                   type="button"
                   onClick={() => {

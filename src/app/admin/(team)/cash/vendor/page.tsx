@@ -42,7 +42,7 @@ export default async function VendorsPage() {
                   <span className="font-semibold text-gray-900">{v.name}</span>
                   {!v.isActive && <span className="ml-2 text-xs text-gray-400">Nonaktif</span>}
                   <span className="block text-sm text-gray-500">
-                    {[v.phone, v.supplies || v.items.join(", "), v.address].filter(Boolean).join(" · ") || "Belum ada detail"}
+                    {[v.contactPerson && `PJ ${v.contactPerson}`, v.phone, v.supplies || v.items.join(", "), v.paymentTerms].filter(Boolean).join(" · ") || "Belum ada detail"}
                   </span>
                 </span>
                 <span className="text-right text-sm">
@@ -57,6 +57,17 @@ export default async function VendorsPage() {
                   <a href={waLink(v.phone)} target="_blank" rel="noopener noreferrer" className="mb-3 inline-block text-sm text-green-700 hover:underline">
                     Chat WhatsApp →
                   </a>
+                )}
+                {(v.bankAccount || v.address) && (
+                  <p className="mb-3 text-sm text-gray-600">
+                    {v.bankAccount && (
+                      <span className="mr-4">
+                        Rekening: <strong className="font-mono">{[v.bankName, v.bankAccount].filter(Boolean).join(" ")}</strong>
+                        {v.bankHolder ? ` a.n. ${v.bankHolder}` : ""}
+                      </span>
+                    )}
+                    {v.address && <span>Alamat: {v.address}</span>}
+                  </p>
                 )}
                 <h3 className="text-sm font-semibold text-gray-800 mb-2">Riwayat pembelian</h3>
                 {v.receipts.length === 0 ? (
@@ -136,8 +147,12 @@ function VendorForm({ vendor }: { vendor?: VendorRow }) {
       {vendor && <input type="hidden" name="id" value={vendor.id} />}
       <div className="grid gap-3 sm:grid-cols-2">
         <label>
-          <span className={label}>Nama vendor</span>
-          <input name="name" required maxLength={100} defaultValue={vendor?.name} placeholder="mis. Pak Slamet, Toko Makmur" className={field} />
+          <span className={label}>Nama usaha / perusahaan</span>
+          <input name="name" required maxLength={100} defaultValue={vendor?.name} placeholder="mis. UD Makmur Jaya" className={field} />
+        </label>
+        <label>
+          <span className={label}>Penanggung jawab (PJ)</span>
+          <input name="contactPerson" maxLength={100} defaultValue={vendor?.contactPerson ?? ""} placeholder="mis. Pak Slamet" className={field} />
         </label>
         <label>
           <span className={label}>No. HP / WhatsApp</span>
@@ -147,15 +162,41 @@ function VendorForm({ vendor }: { vendor?: VendorRow }) {
           <span className={label}>Menjual apa</span>
           <input name="supplies" maxLength={200} defaultValue={vendor?.supplies ?? ""} placeholder="mis. bawang merah, bawang putih" className={field} />
         </label>
-        <label>
+        <label className="sm:col-span-2">
           <span className={label}>Alamat</span>
-          <input name="address" maxLength={200} defaultValue={vendor?.address ?? ""} placeholder="mis. Pasar Dringu" className={field} />
+          <input name="address" maxLength={200} defaultValue={vendor?.address ?? ""} placeholder="mis. Pasar Dringu, Probolinggo" className={field} />
+        </label>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-4">
+        <label>
+          <span className={label}>Bank</span>
+          <input name="bankName" maxLength={60} defaultValue={vendor?.bankName ?? ""} placeholder="mis. BRI" className={field} />
+        </label>
+        <label>
+          <span className={label}>No. rekening</span>
+          <input name="bankAccount" inputMode="numeric" maxLength={30} defaultValue={vendor?.bankAccount ?? ""} placeholder="angka saja" className={field} />
+        </label>
+        <label>
+          <span className={label}>Atas nama</span>
+          <input name="bankHolder" maxLength={100} defaultValue={vendor?.bankHolder ?? ""} className={field} />
+        </label>
+        <label>
+          <span className={label}>Syarat bayar</span>
+          <input name="paymentTerms" list="vendor-terms" maxLength={100} defaultValue={vendor?.paymentTerms ?? ""} placeholder="mis. Tunai" className={field} />
+          <datalist id="vendor-terms">
+            <option value="Tunai" />
+            <option value="Transfer saat barang datang" />
+            <option value="Tempo 7 hari" />
+            <option value="Tempo 14 hari" />
+            <option value="Tempo 30 hari" />
+          </datalist>
         </label>
       </div>
       <label className="block">
         <span className={label}>Catatan (opsional)</span>
-        <input name="note" maxLength={300} defaultValue={vendor?.note ?? ""} placeholder="mis. kirim tiap Senin, bisa tempo 1 minggu" className={field} />
+        <input name="note" maxLength={300} defaultValue={vendor?.note ?? ""} placeholder="mis. kirim tiap Senin, kualitas bawang bagus" className={field} />
       </label>
+      <p className="text-xs text-gray-500">Nama usaha dan no. HP yang sudah dipakai vendor lain ditolak, supaya tidak ada data ganda.</p>
       <SubmitButton className="bg-green-700 hover:bg-green-800 text-white font-semibold rounded-lg px-5 py-2 text-sm transition disabled:opacity-60">
         {vendor ? "Simpan" : "Tambah vendor"}
       </SubmitButton>

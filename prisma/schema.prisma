@@ -375,8 +375,13 @@ model AccountTransfer {
 // Suppliers (bawang merah, minyak, kemasan, ...). Managed in /admin/cash/vendor; a purchase
 // with a vendor name not in the list adds it automatically.
 model Vendor {
-  id        String   @id @default(cuid())
-  name      String
+  id            String   @id @default(cuid())
+  name          String // business / company name, e.g. "UD Makmur Jaya"
+  contactPerson String?  @map("contact_person") // PJ, e.g. "Pak Slamet"
+  bankName      String?  @map("bank_name")
+  bankAccount   String?  @map("bank_account") // digits only
+  bankHolder    String?  @map("bank_holder")
+  paymentTerms  String?  @map("payment_terms") // "Tunai", "Tempo 14 hari"
   phone     String?
   address   String?
   supplies  String? // what they usually sell, e.g. "bawang merah, bawang putih"
