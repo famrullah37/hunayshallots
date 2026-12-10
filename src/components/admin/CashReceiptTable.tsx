@@ -10,7 +10,8 @@ import type { StockOption, TradeProduct, VendorOption } from "@/components/admin
 const cell = "w-full border border-gray-300 rounded-md px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-green-500";
 const label = "block text-xs font-medium text-gray-500 mb-1";
 
-type Row = { key: number; category: string; item: string; qty: string; unit: string; price: string; error?: string };
+/** custom = the admin is typing a new bahan / kemasan name instead of picking one. */
+type Row = { key: number; category: string; item: string; qty: string; unit: string; price: string; custom?: boolean; error?: string };
 
 const num = (v: string) => Number(v.replace(/\./g, "").replace(",", ".")) || 0;
 const digits = (v: string) => v.replace(/\D/g, "");
@@ -282,7 +283,7 @@ export default function CashReceiptTable({
                   <td className="px-2 py-1.5">
                     <select
                       value={r.category}
-                      onChange={(e) => set(r.key, { category: e.target.value, unit: unitFor(e.target.value) })}
+                      onChange={(e) => set(r.key, { category: e.target.value, unit: unitFor(e.target.value), item: "", custom: false })}
                       className={cell}
                       aria-label={`Kategori baris ${i + 1}`}
                     >
@@ -294,23 +295,44 @@ export default function CashReceiptTable({
                     </select>
                   </td>
                   <td className="px-2 py-1.5">
-                    <input
-                      list={goods ? `kas-items-${r.key}` : undefined}
-                      value={r.item}
-                      onChange={(e) => {
-                        const m = materials.find((x) => x.kind === STOCK_KIND[r.category] && x.name.toLowerCase() === e.target.value.trim().toLowerCase());
-                        set(r.key, { item: e.target.value, ...(m ? { unit: m.unit } : {}) });
-                      }}
-                      placeholder={goods ? "pilih / ketik barang" : out ? "keterangan (mis. upah 3 orang)" : "mis. bawang goreng curah, setoran modal"}
-                      className={cell}
-                      aria-label={`Nama barang atau keterangan baris ${i + 1}`}
-                    />
-                    {goods && (
-                      <datalist id={`kas-items-${r.key}`}>
+                    {goods && !r.custom ? (
+                      // Picked from the list, so the name is exactly the product / stock item's name.
+                      <select
+                        value={r.item}
+                        onChange={(e) => {
+                          if (e.target.value === "__new") return set(r.key, { custom: true, item: "" });
+                          const m = materials.find((x) => x.kind === STOCK_KIND[r.category] && x.name === e.target.value);
+                          set(r.key, { item: e.target.value, ...(m ? { unit: m.unit } : {}) });
+                        }}
+                        className={cell}
+                        aria-label={`Barang baris ${i + 1}`}
+                      >
+                        <option value="">{r.category === TRADE_CATEGORY ? "— pilih produk —" : "— pilih barang —"}</option>
                         {options(r).map((o) => (
-                          <option key={o} value={o} />
+                          <option key={o} value={o}>
+                            {o}
+                          </option>
                         ))}
-                      </datalist>
+                        {isAdmin && r.category !== TRADE_CATEGORY && <option value="__new">+ Barang baru…</option>}
+                      </select>
+                    ) : (
+                      <span className="flex gap-1">
+                        <input
+                          value={r.item}
+                          onChange={(e) => set(r.key, { item: e.target.value })}
+                          placeholder={goods ? "nama barang baru" : out ? "keterangan (mis. upah 3 orang)" : "mis. bawang goreng curah, setoran modal"}
+                          className={cell}
+                          aria-label={`Nama barang atau keterangan baris ${i + 1}`}
+                        />
+                        {goods && (
+                          <button type="button" onClick={() => set(r.key, { custom: false, item: "" })} className="px-1 text-xs text-gray-500 hover:underline">
+                            batal
+                          </button>
+                        )}
+                      </span>
+                    )}
+                    {goods && r.category === TRADE_CATEGORY && options(r).length === 0 && (
+                      <p className="mt-1 text-xs text-amber-700">Belum ada produk. Admin menambahkannya di Pengaturan → Produk.</p>
                     )}
                     {r.error && <p className="mt-1 text-xs text-red-600">{r.error}</p>}
                   </td>
