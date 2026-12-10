@@ -8,11 +8,10 @@ import { logActivity } from "@/lib/activity";
 import { verifyPassword } from "@/lib/password";
 import { GO_LIVE_KEY, TRIAL_RESET_KEY, getGoLive } from "@/lib/golive";
 import { formatWibDate, isDate, toWibDate } from "@/lib/period";
+import { clearLocalOrders, isLocalOrdersEnabled } from "@/lib/bawanghunay";
 
 export type FormResult = { ok: boolean; message: string } | null;
 
-// Hand-entered channels: their orders are trial data. Website orders are real and are kept.
-const MANUAL_CHANNELS = ["tiktok", "shopee", "instagram", "reseller", "pos"];
 
 function refreshAll() {
   revalidatePath("/admin", "layout");
@@ -37,11 +36,12 @@ export async function saveGoLiveDate(_prev: FormResult, formData: FormData): Pro
 /** How many trial rows a reset would remove (shown before confirming). */
 export async function getResetPreview() {
   await requireAdmin();
-  const [cash, transfers, manualOrders, payments, closings, movements, pos, opnames, openings, logs, materials, products, shipments, quotations] = await Promise.all([
+  const [cash, transfers, manualOrders, webOrders, payments, closings, movements, pos, opnames, openings, logs, materials, shipments, quotations, deductions] = await Promise.all([
     prisma.cashEntry.count(),
     prisma.accountTransfer.count(),
     prisma.marketplaceOrder.count(),
-    prisma.orderPayment.count({ where: { channel: { in: MANUAL_CHANNELS } } }),
+    prisma.order.count(),
+    prisma.orderPayment.count(),
     prisma.cashClosing.count(),
     prisma.materialMovement.count(),
     prisma.productionOrder.count(),
@@ -49,31 +49,34 @@ export async function getResetPreview() {
     prisma.stockOpening.count(),
     prisma.activityLog.count(),
     prisma.material.count({ where: { stock: { not: 0 } } }),
-    prisma.product.count({ where: { stock: { not: 0 } } }),
-    prisma.shipment.count({ where: { channel: { in: MANUAL_CHANNELS } } }),
+    prisma.shipment.count(),
     prisma.quotation.count(),
+    prisma.stockDeduction.count(),
   ]);
   return [
     { label: "Transaksi kas (catat kas, pembelian)", n: cash },
     { label: "Pindah dana antar akun", n: transfers },
     { label: "Pesanan TikTok / Shopee / Instagram / Reseller / POS", n: manualOrders },
-    { label: "No. resi pesanan tersebut", n: shipments },
+    { label: "Pesanan website hunayshallots.com", n: webOrders },
+    { label: "No. resi semua pesanan", n: shipments },
+    { label: "Catatan potong stok pesanan", n: deductions },
     { label: "Quotation", n: quotations },
-    { label: "Tanda lunas pesanan manual & POS", n: payments },
+    { label: "Tanda lunas semua pesanan (saldo akun jadi 0)", n: payments },
     { label: "Tutup kasir", n: closings },
     { label: "Riwayat stok bahan (beli, goreng, kemas, opname)", n: movements },
     { label: "PO Produksi", n: pos },
     { label: "Stock opname", n: opnames },
     { label: "Stok awal", n: openings },
     { label: "Log aktivitas", n: logs },
-    { label: "Bahan / kemasan / curah yang stoknya diset 0", n: materials },
-    { label: "Produk yang stoknya diset 0", n: products },
+    { label: "Bahan baku / kemasan / curah yang stoknya diset 0", n: materials },
   ];
 }
 
 /**
- * Delete all trial transactions before go-live. Master data (products, prices, HPP, materials,
- * recipes, vendors, accounts, team, settings, website content) stays; website orders stay.
+ * Delete all trial transactions before go-live: every order (manual, POS, hunayshallots.com and
+ * bawanghunay.com), cash, payments (account balances become 0) and material stock (set to 0).
+ * Product stock and master data (products, prices, HPP, materials, recipes, vendors, accounts,
+ * team, settings, website content, inquiries) stay.
  * Only before the go-live date, and only with the word RESET plus the admin's own password.
  */
 export async function resetTrialData(_prev: FormResult, formData: FormData): Promise<FormResult> {
@@ -94,15 +97,19 @@ export async function resetTrialData(_prev: FormResult, formData: FormData): Pro
   }
   if (!passwordOk) return { ok: false, message: "Password salah." };
 
-  const manualIds = (await prisma.marketplaceOrder.findMany({ select: { id: true } })).map((o) => o.id);
+  // bawanghunay.com keeps its orders in its own storage: clear those first, stop if it fails.
+  if (isLocalOrdersEnabled && !(await clearLocalOrders())) {
+    return { ok: false, message: "Pesanan bawanghunay.com gagal dihapus (tidak terhubung). Reset dibatalkan, coba lagi." };
+  }
   await prisma.$transaction([
     prisma.cashEntry.deleteMany(),
     prisma.accountTransfer.deleteMany(),
-    prisma.orderPayment.deleteMany({ where: { channel: { in: MANUAL_CHANNELS } } }),
-    prisma.stockDeduction.deleteMany({ where: { channel: { in: MANUAL_CHANNELS }, orderRef: { in: manualIds } } }),
-    prisma.shipment.deleteMany({ where: { channel: { in: MANUAL_CHANNELS } } }),
+    prisma.orderPayment.deleteMany(),
+    prisma.stockDeduction.deleteMany(),
+    prisma.shipment.deleteMany(),
     prisma.quotation.deleteMany(),
     prisma.marketplaceOrder.deleteMany(),
+    prisma.order.deleteMany(),
     prisma.cashClosing.deleteMany(),
     prisma.materialMovement.deleteMany(),
     prisma.productionOrder.deleteMany(),
@@ -110,7 +117,6 @@ export async function resetTrialData(_prev: FormResult, formData: FormData): Pro
     prisma.stockOpening.deleteMany(),
     prisma.activityLog.deleteMany(),
     prisma.material.updateMany({ data: { stock: 0 } }),
-    prisma.product.updateMany({ data: { stock: 0 } }),
     prisma.siteSettings.upsert({
       where: { key: TRIAL_RESET_KEY },
       update: { value: new Date().toISOString() },
@@ -118,6 +124,6 @@ export async function resetTrialData(_prev: FormResult, formData: FormData): Pro
     }),
   ]);
   refreshAll();
-  await logActivity("sistem", "reset data uji coba", `Semua transaksi uji coba dihapus, stok diset 0 (sebelum go-live ${g.date})`, null, user);
-  return { ok: true, message: `Data uji coba dihapus pada ${formatWibDate(toWibDate(new Date()))}. Langkah berikutnya: isi Stok Awal dan Modal / saldo awal.` };
+  await logActivity("sistem", "reset data uji coba", `Semua pesanan & transaksi uji coba dihapus, saldo akun 0, stok bahan 0, stok produk tetap (sebelum go-live ${g.date})`, null, user);
+  return { ok: true, message: `Data uji coba dihapus pada ${formatWibDate(toWibDate(new Date()))}. Stok produk tetap. Langkah berikutnya: isi Stok Awal bahan dan catat Modal / saldo awal di Kas.` };
 }

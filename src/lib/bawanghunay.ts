@@ -62,3 +62,14 @@ export async function setLocalOrderStatus(id: string, status: string, handledBy:
     return false;
   }
 }
+
+/** Delete every bawanghunay.com order (trial reset before go-live). */
+export async function clearLocalOrders(): Promise<boolean> {
+  if (!isLocalOrdersEnabled) return false;
+  try {
+    const res = await request({ method: "DELETE", body: JSON.stringify({ confirm: "RESET" }) });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}

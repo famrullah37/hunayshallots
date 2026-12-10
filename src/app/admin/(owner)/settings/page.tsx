@@ -37,9 +37,10 @@ export default async function SettingsPage() {
           <details className="mt-6 rounded-lg border border-red-200 bg-red-50/50 p-4">
             <summary className="cursor-pointer text-sm font-semibold text-red-700">Reset data uji coba…</summary>
             <p className="mt-3 text-sm text-gray-700">
-              Menghapus semua transaksi uji coba dan mengosongkan stok. <strong>Tetap disimpan:</strong> produk, harga, HPP, bahan,
-              kemasan, resep, vendor, akun kas/bank, tim, pengaturan, konten website, dan pesanan website (hunayshallots.com,
-              bawanghunay.com). Hanya bisa dipakai sebelum tanggal go-live.
+              Menghapus semua pesanan (TikTok, Shopee, Instagram, reseller, POS, hunayshallots.com, bawanghunay.com) dan semua
+              transaksi uji coba; saldo akun kas/bank jadi 0 dan stok bahan baku / kemasan / curah jadi 0.{" "}
+              <strong>Tetap disimpan:</strong> produk beserta stoknya, harga, HPP, data bahan, resep, vendor, akun kas/bank, tim,
+              pengaturan, konten website, dan permintaan penawaran (RFQ). Hanya bisa dipakai sebelum tanggal go-live.
               {goLive.resetAt && ` Terakhir direset ${formatWibDate(toWibDate(new Date(goLive.resetAt)))}.`}
             </p>
             <ul className="mt-3 grid gap-1 text-sm sm:grid-cols-2">
@@ -65,7 +66,7 @@ export default async function SettingsPage() {
                 Hapus data uji coba
               </SubmitButton>
             </ActionForm>
-            <p className="mt-3 text-xs text-gray-500">Setelah reset: isi Stok Awal (menu Stok) dan catat Modal / saldo awal di Kas.</p>
+            <p className="mt-3 text-xs text-gray-500">Setelah reset: isi Stok Awal bahan (menu Stok) dan catat Modal / saldo awal di Kas.</p>
           </details>
         )}
       </div>
