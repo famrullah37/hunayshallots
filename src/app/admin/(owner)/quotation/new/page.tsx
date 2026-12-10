@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/actions/auth";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import QuotationForm from "@/components/admin/QuotationForm";
@@ -8,6 +9,8 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Buat Quotation | Hunay Admin" };
 
 export default async function NewQuotationPage() {
+  // Checked here too, not only in the (owner) layout: a page must not rely on its layout for auth.
+  await requireAdmin();
   const products = await prisma.product.findMany({
     where: { OR: [{ isActive: true }, { showInPos: true }] },
     select: { id: true, nameId: true, price: true, stock: true },

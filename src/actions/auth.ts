@@ -7,6 +7,7 @@ import { redis } from "@/lib/redis";
 import { prisma } from "@/lib/prisma";
 import { verifyPassword } from "@/lib/password";
 import crypto from "crypto";
+import { clientIp } from "@/lib/client-ip";
 import { can, homeFor, isRole, type Permission, type Role } from "@/lib/roles";
 
 const COOKIE_NAME = "admin_token";
@@ -58,7 +59,7 @@ export async function loginAction(formData: FormData) {
   // lock the real admin out with a few wrong guesses. If Redis is unreachable,
   // skip rate limiting rather than crashing the whole login flow.
   const h = await headers();
-  const ip = (h.get("x-forwarded-for") || h.get("x-real-ip") || "unknown").split(",")[0].trim();
+  const ip = clientIp(h);
   const rateLimitKey = getRateLimitKey(ip);
   try {
     const attempts = await redis.incr(rateLimitKey);

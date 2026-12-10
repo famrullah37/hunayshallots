@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/actions/auth";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { LOG_MODULES } from "@/lib/activity";
@@ -17,6 +18,8 @@ export default async function ActivityLogPage({
 }: {
   searchParams: Promise<{ modul?: string; orang?: string; q?: string; hal?: string }>;
 }) {
+  // Checked here too, not only in the (owner) layout: a page must not rely on its layout for auth.
+  await requireAdmin();
   const { modul, orang, q, hal } = await searchParams;
   const page = Math.max(1, Number(hal) || 1);
   const where = {

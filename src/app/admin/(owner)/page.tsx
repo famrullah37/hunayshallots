@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/actions/auth";
 import Link from "next/link";
 import { getSalesBetween } from "@/actions/sales";
 import { getProductCosts } from "@/actions/costs";
@@ -20,6 +21,8 @@ const DAYS = 14;
  * 14 days. Every number links to the page it comes from.
  */
 export default async function AdminDashboard() {
+  // Checked here too, not only in the (owner) layout: a page must not rely on its layout for auth.
+  await requireAdmin();
   const today = toWibDate(new Date());
   const monthStart = `${today.slice(0, 7)}-01`;
   const end = startOf(addDays(today, 1));

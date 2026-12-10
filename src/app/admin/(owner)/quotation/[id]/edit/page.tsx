@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/actions/auth";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
@@ -10,6 +11,8 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Ubah Quotation | Hunay Admin" };
 
 export default async function EditQuotationPage({ params }: { params: Promise<{ id: string }> }) {
+  // Checked here too, not only in the (owner) layout: a page must not rely on its layout for auth.
+  await requireAdmin();
   const { id } = await params;
   const q = await getQuotation(id);
   if (!q || q.status === "diterima") notFound();

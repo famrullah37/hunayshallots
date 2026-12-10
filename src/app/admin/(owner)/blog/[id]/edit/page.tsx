@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/actions/auth";
 import { prisma } from "@/lib/prisma";
 import { updatePost } from "@/actions/blog";
 import BlogForm from "@/components/admin/BlogForm";
@@ -8,6 +9,8 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Edit Artikel | Hunay Admin" };
 
 export default async function EditBlogPage({ params }: { params: Promise<{ id: string }> }) {
+  // Checked here too, not only in the (owner) layout: a page must not rely on its layout for auth.
+  await requireAdmin();
   const { id } = await params;
   const post = await prisma.blogPost.findUnique({ where: { id } });
   if (!post) notFound();

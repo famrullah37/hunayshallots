@@ -1,3 +1,4 @@
+import { jsonLd } from "@/lib/json-ld";
 import Link from "next/link";
 import Image from "next/image";
 import Header from "@/components/Header";
@@ -76,7 +77,7 @@ export default function WholesaleLocalized({ copy }: { copy: WholesaleCopy }) {
   return (
     <div className="min-h-screen bg-white">
       {wholesaleSchemas(copy).map((s, i) => (
-        <script key={i} type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(s) }} />
+        <script key={i} type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(s) }} />
       ))}
       <Header />
 

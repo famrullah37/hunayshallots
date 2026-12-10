@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import { getProducts } from "@/actions/products";
-import { withExportPrice } from "@/lib/exportPrice";
+import { publicProduct } from "@/lib/exportPrice";
 
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const category = searchParams.get("category");
   const exclude = searchParams.get("exclude");
 
-  const products = (await getProducts(true).catch(() => [])).map((p) => withExportPrice(p));
+  const products = (await getProducts(true).catch(() => [])).map((p) => publicProduct(p));
 
   let result = products;
   if (category) result = result.filter((p) => p.category === category);

@@ -1,3 +1,4 @@
+import { jsonLd } from "@/lib/json-ld";
 import type { Metadata } from "next";
 import { Quicksand, Nunito } from "next/font/google";
 import { LanguageProvider } from "@/contexts/LanguageContext";
@@ -218,9 +219,9 @@ export default function RootLayout({
           data-website-id="4b355a33-ad7e-4000-84ed-954c780a48f6"
           strategy="afterInteractive"
         />
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteSchema) }} />
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationSchema) }} />
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(definedTermSchema) }} />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(websiteSchema) }} />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(organizationSchema) }} />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(definedTermSchema) }} />
       </head>
       <body className={`${quicksand.variable} ${nunito.variable} antialiased`}>
         <LanguageProvider>

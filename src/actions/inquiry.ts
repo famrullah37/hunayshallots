@@ -1,6 +1,7 @@
 "use server";
 
 import { headers } from "next/headers";
+import { clientIp } from "@/lib/client-ip";
 import { prisma } from "@/lib/prisma";
 import { redis } from "@/lib/redis";
 import { requireTeam } from "@/actions/auth";
@@ -41,7 +42,7 @@ export async function submitInquiry(_prev: InquiryState, formData: FormData): Pr
   // Rate limit per IP. If Redis is down, accept the inquiry rather than lose a lead.
   try {
     const h = await headers();
-    const ip = (h.get("x-forwarded-for") || h.get("x-real-ip") || "unknown").split(",")[0].trim();
+    const ip = clientIp(h);
     const key = `ratelimit:inquiry:${ip}`;
     const count = await redis.incr(key);
     if (count === 1) await redis.expire(key, 60 * 60);

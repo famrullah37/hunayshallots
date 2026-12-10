@@ -1,3 +1,4 @@
+import { jsonLd } from "@/lib/json-ld";
 import { getPostBySlug, getPosts } from "@/actions/blog";
 import Image from "next/image";
 import { cache } from "react";
@@ -126,8 +127,8 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
 
   return (
     <div className="min-h-screen bg-white">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(articleSchema) }} />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(articleSchema) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(breadcrumbSchema) }} />
       <Header />
 
       <main className="container mx-auto px-4 pt-32 pb-20 max-w-3xl">

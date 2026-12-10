@@ -5,6 +5,9 @@ import { toWibDate } from "@/lib/period";
 import { markPaidWhenDone } from "@/lib/payments-server";
 import { logActivity } from "@/lib/activity";
 import { headers } from "next/headers";
+import { clientIp } from "@/lib/client-ip";
+import { withExportPrice } from "@/lib/exportPrice";
+import { shippingWeight } from "@/lib/shipping";
 import { prisma } from "@/lib/prisma";
 import { redis } from "@/lib/redis";
 import { requirePermission } from "@/actions/auth";
@@ -54,20 +57,31 @@ export async function submitOrder(input: OrderInput): Promise<{ ok: boolean }> {
   const state = clean(input.state, 80);
   const postalCode = clean(input.postalCode, 12);
   const notes = clean(input.notes, 1000);
-  const items = (Array.isArray(input.items) ? input.items : []).slice(0, 50).map((i) => ({
+  const wanted = (Array.isArray(input.items) ? input.items : []).slice(0, 50).map((i) => ({
     id: clean(i.id, 60),
-    name: clean(i.name, 160),
     quantity: toInt(i.quantity, 999),
-    price: toInt(i.price),
-    weight: toInt(i.weight, 100_000),
-  }));
+  })).filter((i) => i.id && i.quantity > 0);
 
-  if (!customerName || !whatsapp || !address || !country || items.length === 0) return { ok: false };
+  if (!customerName || !whatsapp || !address || !country || wanted.length === 0) return { ok: false };
+
+  // Name, price and weight come from the database, never from the browser: the cart could be
+  // edited to send any price, and these numbers feed sales reports and receivables.
+  const products = await prisma.product
+    .findMany({ where: { id: { in: wanted.map((i) => i.id) }, isActive: true } })
+    .catch(() => []);
+  const byId = new Map(products.map((p) => [p.id, withExportPrice(p)]));
+  const items = wanted.flatMap((i) => {
+    const p = byId.get(i.id);
+    return p ? [{ id: p.id, name: p.nameEn, quantity: i.quantity, price: p.price, weight: shippingWeight(p) }] : [];
+  });
+  if (items.length === 0) return { ok: false };
+  const totalWeight = items.reduce((sum, i) => sum + i.weight * i.quantity, 0);
+  const subtotal = items.reduce((sum, i) => sum + i.price * i.quantity, 0);
 
   // Rate limit per IP. If Redis is down, keep the order rather than lose it.
   try {
     const h = await headers();
-    const ip = (h.get("x-forwarded-for") || h.get("x-real-ip") || "unknown").split(",")[0].trim();
+    const ip = clientIp(h);
     const key = `ratelimit:order:${ip}`;
     const count = await redis.incr(key);
     if (count === 1) await redis.expire(key, 60 * 60);
@@ -97,8 +111,8 @@ export async function submitOrder(input: OrderInput): Promise<{ ok: boolean }> {
           country,
           notes: notes || null,
           items,
-          totalWeight: toInt(input.totalWeight),
-          subtotal: toInt(input.subtotal),
+          totalWeight,
+          subtotal,
           shippingEstimate: input.shippingEstimate == null ? null : toInt(input.shippingEstimate),
         },
       });

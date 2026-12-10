@@ -1,10 +1,11 @@
+import { jsonLd } from "@/lib/json-ld";
 import type { Metadata } from "next";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import WhatsAppFloat from "@/components/WhatsAppFloat";
 import ProductCatalog from "@/components/ProductCatalog";
 import { getProducts } from "@/actions/products";
-import { withExportPrice } from "@/lib/exportPrice";
+import { publicProduct } from "@/lib/exportPrice";
 
 const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://hunayshallots.com";
 
@@ -29,7 +30,7 @@ export const metadata: Metadata = {
 };
 
 export default async function ProdukPage() {
-  const products = (await getProducts(true).catch(() => [])).map((p) => withExportPrice(p));
+  const products = (await getProducts(true).catch(() => [])).map((p) => publicProduct(p));
 
   const breadcrumbSchema = {
     "@context": "https://schema.org",
@@ -57,12 +58,12 @@ export default async function ProdukPage() {
     <div className="min-h-screen bg-gray-50">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }}
+        dangerouslySetInnerHTML={{ __html: jsonLd(breadcrumbSchema) }}
       />
       {itemListSchema && (
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(itemListSchema) }}
+          dangerouslySetInnerHTML={{ __html: jsonLd(itemListSchema) }}
         />
       )}
       <Header />
