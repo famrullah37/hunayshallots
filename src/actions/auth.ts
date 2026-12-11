@@ -52,8 +52,9 @@ function getActiveKey(token: string) {
 }
 
 export async function loginAction(formData: FormData) {
-  const username = String(formData.get("username") ?? "").trim();
-  const password = String(formData.get("password") ?? "");
+  // Capped: hashing a megabyte-long "password" would tie up the server (scrypt is slow on purpose).
+  const username = String(formData.get("username") ?? "").trim().slice(0, 64);
+  const password = String(formData.get("password") ?? "").slice(0, 200);
 
   // Rate limiting: max 5 attempts per 15 min per IP. A single shared key let anyone
   // lock the real admin out with a few wrong guesses. If Redis is unreachable,

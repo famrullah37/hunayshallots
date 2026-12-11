@@ -111,13 +111,15 @@ export default async function AdminProductsPage() {
                       >
                         Edit
                       </Link>
-                      <DeleteButton
-                        action={async () => { "use server"; await deleteProduct(product.id); }}
-                        confirmMessage={`Hapus produk "${product.nameId}"? Tindakan ini tidak bisa dibatalkan.`}
-                        className="text-red-500 hover:underline"
-                      >
-                        Hapus
-                      </DeleteButton>
+                      {isAdmin && (
+                        <DeleteButton
+                          action={deleteProduct.bind(null, product.id)}
+                          confirmMessage={`Hapus produk "${product.nameId}"? Tindakan ini tidak bisa dibatalkan.`}
+                          className="text-red-500 hover:underline"
+                        >
+                          Hapus
+                        </DeleteButton>
+                      )}
                     </div>
                   </td>
                 </tr>

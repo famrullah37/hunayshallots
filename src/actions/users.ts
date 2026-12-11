@@ -34,6 +34,7 @@ export async function createUser(_prev: UserFormState, formData: FormData): Prom
     return { ok: false, error: "Username ini dipakai akun admin utama." };
   }
   if (password.length < MIN_PASSWORD) return { ok: false, error: `Password minimal ${MIN_PASSWORD} karakter.` };
+  if (password.length > 200) return { ok: false, error: "Password maksimal 200 karakter." };
 
   const exists = await prisma.adminUser.findUnique({ where: { username } });
   if (exists) return { ok: false, error: "Username sudah dipakai." };
@@ -57,6 +58,7 @@ export async function resetUserPassword(id: string, _prev: UserFormState, formDa
   await requireAdmin();
   const password = String(formData.get("password") ?? "");
   if (password.length < MIN_PASSWORD) return { ok: false, error: `Password minimal ${MIN_PASSWORD} karakter.` };
+  if (password.length > 200) return { ok: false, error: "Password maksimal 200 karakter." };
   const u = await prisma.adminUser.update({ where: { id }, data: { passwordHash: await hashPassword(password) } });
   await logActivity("tim", "reset password", `${u.name} (${u.username})`, id);
   return { ok: true };

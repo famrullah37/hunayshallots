@@ -187,6 +187,13 @@ export async function createPosSale(
   if (items.length === 0) return { ok: false, error: "Keranjang masih kosong" };
   const total = items.reduce((sum, i) => sum + i.price * i.quantity, 0);
   if (total > 2_000_000_000) return { ok: false, error: "Total terlalu besar" };
+  // The cashier may change a price (discount), but every change is written on the sale and in the
+  // activity log, so a sale below the list price can always be traced.
+  const changed = items.flatMap((i) => {
+    const listed = products.find((p) => p.id === i.productId)?.price;
+    return listed !== undefined && listed !== i.price ? [`${i.name} ${formatIDR(listed)} → ${formatIDR(i.price)}`] : [];
+  });
+  const priceNote = changed.length ? `Harga diubah kasir: ${changed.join("; ")}` : null;
 
   const cashReceived = paymentMethod === "tunai" && input.cashReceived ? toInt(input.cashReceived) : null;
   if (cashReceived !== null && cashReceived < total) return { ok: false, error: "Uang diterima kurang dari total" };
@@ -207,7 +214,10 @@ export async function createPosSale(
         customerPhone: String(input.customerPhone ?? "").trim().slice(0, 30) || null,
         items,
         total,
-        notes: cashReceived !== null ? `Tunai diterima ${formatIDR(cashReceived)}, kembalian ${formatIDR(change!)}` : null,
+        notes:
+          [cashReceived !== null ? `Tunai diterima ${formatIDR(cashReceived)}, kembalian ${formatIDR(change!)}` : null, priceNote]
+            .filter(Boolean)
+            .join(" · ") || null,
         status,
         handledBy: user.name,
       },
@@ -228,7 +238,13 @@ export async function createPosSale(
   revalidatePath("/admin/cash");
   revalidatePath("/admin/customers");
   revalidatePath("/admin/pos");
-  await logActivity("pos", "penjualan", `${receiptNo} · ${formatIDR(total)} ${paymentMethod} · ${items.map((i) => `${i.quantity}× ${i.name}`).join(", ")}`, order.id, user);
+  await logActivity(
+    "pos",
+    priceNote ? "penjualan (harga diubah)" : "penjualan",
+    `${receiptNo} · ${formatIDR(total)} ${paymentMethod} · ${items.map((i) => `${i.quantity}× ${i.name}`).join(", ")}${priceNote ? ` · ${priceNote}` : ""}`,
+    order.id,
+    user,
+  );
 
   return {
     ok: true,

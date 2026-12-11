@@ -219,10 +219,15 @@ export async function getFryingBatches(take = 15): Promise<FryingBatch[]> {
   });
 }
 
-export async function deleteFryingBatch(refId: string) {
+export async function deleteFryingBatch(refId: string): Promise<string | void> {
   await requireAdmin();
   const rows = await prisma.materialMovement.findMany({ where: { refType: "goreng", refId } });
-  await prisma.$transaction((tx) => reverseMovements(tx, "goreng", refId));
+  try {
+    await prisma.$transaction((tx) => reverseMovements(tx, "goreng", refId));
+  } catch (e) {
+    if (isStockShortage(e)) return e.message;
+    throw e;
+  }
   refresh();
   const out = rows.filter((r) => r.quantity > 0);
   if (out.length)

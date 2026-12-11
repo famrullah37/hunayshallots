@@ -1,6 +1,7 @@
 "use server";
 
 import { clampStart, reportStart } from "@/lib/golive";
+import { isStockShortage, takeBackProductStock } from "@/lib/stock";
 import { logActivity } from "@/lib/activity";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
@@ -175,20 +176,25 @@ export async function getOpnames(take = 20) {
 }
 
 /** Undo a stock take: stock goes back by the differences it made. */
-export async function deleteOpname(id: string) {
+export async function deleteOpname(id: string): Promise<string | void> {
   await requireAdmin();
-  const undone = await prisma.$transaction(async (tx) => {
-    const op = await tx.stockOpname.findUnique({ where: { id } });
-    if (!op) return null;
-    if (op.scope === "produk") {
-      for (const i of op.items as OpnameItem[])
-        if (i.diff) await tx.product.updateMany({ where: { id: i.id }, data: { stock: { decrement: i.diff } } });
-    } else {
-      await reverseMovements(tx, "opname", id);
-    }
-    await tx.stockOpname.delete({ where: { id } });
-    return op;
-  });
+  let undone;
+  try {
+    undone = await prisma.$transaction(async (tx) => {
+      const op = await tx.stockOpname.findUnique({ where: { id } });
+      if (!op) return null;
+      if (op.scope === "produk") {
+        for (const i of op.items as OpnameItem[]) if (i.diff) await takeBackProductStock(tx, i.id, i.diff);
+      } else {
+        await reverseMovements(tx, "opname", id);
+      }
+      await tx.stockOpname.delete({ where: { id } });
+      return op;
+    });
+  } catch (e) {
+    if (isStockShortage(e)) return e.message;
+    throw e;
+  }
   refresh();
   if (undone) await logActivity("opname", "batal opname", `${scopeLabel(undone.scope)} tanggal ${toWibDate(undone.date)} (stok dikembalikan)`, id);
 }

@@ -1,6 +1,7 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
+import { isStockShortage, takeBackProductStock } from "@/lib/stock";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/actions/auth";
@@ -122,19 +123,25 @@ export async function getOpenings() {
 }
 
 /** Undo opening stock: the stock it added comes back out. */
-export async function deleteOpening(id: string) {
+export async function deleteOpening(id: string): Promise<string | void> {
   await requireAdmin();
-  const op = await prisma.$transaction(async (tx) => {
-    const op = await tx.stockOpening.findUnique({ where: { id } });
-    if (!op) return null;
-    if (op.scope === "produk") {
-      for (const i of op.items as OpeningItem[]) await tx.product.updateMany({ where: { id: i.id }, data: { stock: { decrement: i.quantity } } });
-    } else {
-      await reverseMovements(tx, "awal", id);
-    }
-    await tx.stockOpening.delete({ where: { id } });
-    return op;
-  });
+  let op;
+  try {
+    op = await prisma.$transaction(async (tx) => {
+      const op = await tx.stockOpening.findUnique({ where: { id } });
+      if (!op) return null;
+      if (op.scope === "produk") {
+        for (const i of op.items as OpeningItem[]) await takeBackProductStock(tx, i.id, i.quantity);
+      } else {
+        await reverseMovements(tx, "awal", id);
+      }
+      await tx.stockOpening.delete({ where: { id } });
+      return op;
+    });
+  } catch (e) {
+    if (isStockShortage(e)) return e.message;
+    throw e;
+  }
   refresh();
   if (op) await logActivity("stok", "batal stok awal", `${scopeLabel(op.scope)} senilai ${formatIDR(op.totalValue)} (stok dikurangi lagi)`, id);
 }

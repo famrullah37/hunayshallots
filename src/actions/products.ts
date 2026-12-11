@@ -4,7 +4,7 @@ import { logActivity } from "@/lib/activity";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireTeam } from "@/actions/auth";
+import { requireAdmin, requireTeam } from "@/actions/auth";
 import { saveProductCost } from "@/actions/costs";
 
 function toSlug(text: string) {
@@ -16,10 +16,49 @@ function toSlug(text: string) {
     .replace(/-+/g, "-");
 }
 
-/** Empty field → null (export price falls back to the retail price). */
-function optionalInt(value: FormDataEntryValue | null) {
+/** Empty field → null (export price falls back to the retail price). Negative or absurd → null. */
+function optionalInt(value: FormDataEntryValue | null, max = 1_000_000_000) {
   const n = parseInt(String(value ?? ""), 10);
-  return Number.isNaN(n) ? null : n;
+  return Number.isNaN(n) || n < 0 || n > max ? null : n;
+}
+
+const CATEGORIES = ["bawang-putih", "bawang-merah", "sambal", "dagangan"];
+const text = (formData: FormData, key: string, max: number) => String(formData.get(key) ?? "").trim().slice(0, max);
+
+/**
+ * Product fields from the form, checked: names required, prices and weights whole numbers
+ * from 0, a known category, and an image that is a web address or a path on this site.
+ * Throws with a readable message (the form shows the error page) instead of saving bad data.
+ */
+function readProduct(formData: FormData) {
+  const nameId = text(formData, "nameId", 160);
+  const nameEn = text(formData, "nameEn", 160);
+  const price = parseInt(String(formData.get("price") ?? ""), 10);
+  const weight = parseInt(String(formData.get("weight") || "0"), 10);
+  const category = String(formData.get("category") ?? "");
+  const imageUrl = text(formData, "imageUrl", 500);
+  if (!nameId || !nameEn) throw new Error("Nama produk (Indonesia dan Inggris) wajib diisi.");
+  if (!Number.isFinite(price) || price < 0 || price > 1_000_000_000) throw new Error("Harga tidak valid.");
+  if (!Number.isFinite(weight) || weight < 0 || weight > 1_000_000) throw new Error("Berat tidak valid.");
+  if (!CATEGORIES.includes(category)) throw new Error("Kategori tidak dikenal.");
+  if (imageUrl && !/^(https:\/\/|\/(?!\/))/.test(imageUrl)) throw new Error("Alamat gambar harus diawali https:// atau /.");
+  return {
+    nameId,
+    nameEn,
+    descriptionId: text(formData, "descriptionId", 5000) || null,
+    descriptionEn: text(formData, "descriptionEn", 5000) || null,
+    price,
+    exportPrice: optionalInt(formData.get("exportPrice")),
+    weight,
+    grossWeight: optionalInt(formData.get("grossWeight"), 1_000_000),
+    category,
+    imageUrl: imageUrl || null,
+    whatsappText: text(formData, "whatsappText", 1000) || null,
+    keywords: text(formData, "keywords", 500) || null,
+    isActive: formData.get("isActive") === "true",
+    showInPos: formData.get("showInPos") === "true",
+    sortOrder: Math.max(-100_000, Math.min(100_000, parseInt(String(formData.get("sortOrder") || "0"), 10) || 0)),
+  };
 }
 
 async function uniqueSlug(base: string, excludeId?: string) {
@@ -31,28 +70,9 @@ async function uniqueSlug(base: string, excludeId?: string) {
 
 export async function createProduct(formData: FormData) {
   const user = await requireTeam();
-  const nameEn = formData.get("nameEn") as string;
-  const slug = await uniqueSlug(nameEn);
-  const product = await prisma.product.create({
-    data: {
-      slug,
-      nameId: formData.get("nameId") as string,
-      nameEn,
-      descriptionId: (formData.get("descriptionId") as string) || null,
-      descriptionEn: (formData.get("descriptionEn") as string) || null,
-      price: parseInt(formData.get("price") as string, 10),
-      exportPrice: optionalInt(formData.get("exportPrice")),
-      weight: parseInt((formData.get("weight") as string) || "0", 10),
-      grossWeight: optionalInt(formData.get("grossWeight")),
-      category: formData.get("category") as string,
-      imageUrl: (formData.get("imageUrl") as string) || null,
-      whatsappText: (formData.get("whatsappText") as string) || null,
-      keywords: (formData.get("keywords") as string) || null,
-      isActive: formData.get("isActive") === "true",
-      showInPos: formData.get("showInPos") === "true",
-      sortOrder: parseInt((formData.get("sortOrder") as string) || "0", 10),
-    },
-  });
+  const data = readProduct(formData);
+  const slug = await uniqueSlug(data.nameEn);
+  const product = await prisma.product.create({ data: { slug, ...data } });
   // HPP field is only rendered for the admin.
   if (user.role === "admin" && formData.has("costPrice")) await saveProductCost(product.id, formData.get("costPrice"));
   await logActivity("produk", "tambah produk", `${product.nameId} · harga ${product.price.toLocaleString("id-ID")}`, product.id, user);
@@ -65,26 +85,7 @@ export async function createProduct(formData: FormData) {
 export async function updateProduct(id: string, formData: FormData) {
   const user = await requireTeam();
   const before = await prisma.product.findUnique({ where: { id }, select: { price: true, isActive: true, showInPos: true } });
-  const after = await prisma.product.update({
-    where: { id },
-    data: {
-      nameId: formData.get("nameId") as string,
-      nameEn: formData.get("nameEn") as string,
-      descriptionId: (formData.get("descriptionId") as string) || null,
-      descriptionEn: (formData.get("descriptionEn") as string) || null,
-      price: parseInt(formData.get("price") as string, 10),
-      exportPrice: optionalInt(formData.get("exportPrice")),
-      weight: parseInt((formData.get("weight") as string) || "0", 10),
-      grossWeight: optionalInt(formData.get("grossWeight")),
-      category: formData.get("category") as string,
-      imageUrl: (formData.get("imageUrl") as string) || null,
-      whatsappText: (formData.get("whatsappText") as string) || null,
-      keywords: (formData.get("keywords") as string) || null,
-      isActive: formData.get("isActive") === "true",
-      showInPos: formData.get("showInPos") === "true",
-      sortOrder: parseInt((formData.get("sortOrder") as string) || "0", 10),
-    },
-  });
+  const after = await prisma.product.update({ where: { id }, data: readProduct(formData) });
   if (user.role === "admin" && formData.has("costPrice")) await saveProductCost(id, formData.get("costPrice"));
   const changes = [
     before && before.price !== after.price && `harga ${before.price.toLocaleString("id-ID")} → ${after.price.toLocaleString("id-ID")}`,
@@ -98,8 +99,15 @@ export async function updateProduct(id: string, formData: FormData) {
   redirect("/admin/products");
 }
 
-export async function deleteProduct(id: string) {
-  await requireTeam();
+/** Admin only, and only when nothing is in stock: otherwise hide it (untick website / POS). */
+export async function deleteProduct(id: string): Promise<string | void> {
+  await requireAdmin();
+  const product = await prisma.product.findUnique({ where: { id }, select: { stock: true, nameId: true } });
+  if (!product) return;
+  if (product.stock > 0)
+    return `${product.nameId} masih punya stok ${product.stock} pcs. Habiskan atau koreksi lewat Stock Opname dulu, atau sembunyikan saja (hapus centang Website dan POS).`;
+  const openPo = await prisma.productionOrder.count({ where: { productId: id, status: { in: ["baru", "dikerjakan"] } } });
+  if (openPo) return `${product.nameId} masih punya ${openPo} PO yang belum selesai.`;
   const gone = await prisma.product.delete({ where: { id } });
   await logActivity("produk", "hapus produk", `${gone.nameId} (stok terakhir ${gone.stock})`, id);
   await prisma.productCost.deleteMany({ where: { productId: id } });

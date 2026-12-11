@@ -1,6 +1,7 @@
 "use server";
 
 import { vendorKey } from "@/lib/vendor";
+import { isStockShortage, takeBackProductStock } from "@/lib/stock";
 import { clampStart, reportStart } from "@/lib/golive";
 import { logActivity } from "@/lib/activity";
 import { revalidatePath } from "next/cache";
@@ -328,17 +329,21 @@ export async function addCashEntry(_prev: CashEntryState, formData: FormData): P
   };
 }
 
-export async function deleteCashEntry(id: string) {
+export async function deleteCashEntry(id: string): Promise<string | void> {
   await requireAdmin();
   const before = await prisma.cashEntry.findUnique({ where: { id } });
-  // A purchase that added stock takes it back out.
-  await prisma.$transaction(async (tx) => {
-    await reverseMovements(tx, "cash", id);
-    const entry = await tx.cashEntry.findUnique({ where: { id }, select: { productId: true, quantity: true } });
-    if (entry?.productId && entry.quantity)
-      await tx.product.updateMany({ where: { id: entry.productId }, data: { stock: { decrement: Math.round(entry.quantity) } } });
-    await tx.cashEntry.deleteMany({ where: { id } });
-  });
+  // A purchase that added stock takes it back out (refused when that stock is already used).
+  try {
+    await prisma.$transaction(async (tx) => {
+      await reverseMovements(tx, "cash", id);
+      const entry = await tx.cashEntry.findUnique({ where: { id }, select: { productId: true, quantity: true } });
+      if (entry?.productId && entry.quantity) await takeBackProductStock(tx, entry.productId, Math.round(entry.quantity));
+      await tx.cashEntry.deleteMany({ where: { id } });
+    });
+  } catch (e) {
+    if (isStockShortage(e)) return e.message;
+    throw e;
+  }
   revalidatePath("/admin/cash");
   revalidatePath("/admin/finance");
   revalidatePath("/admin/stock");

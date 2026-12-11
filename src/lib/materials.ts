@@ -133,11 +133,23 @@ export async function moveMaterial(tx: Tx, m: Movement) {
   await tx.material.updateMany({ where: { id: m.materialId }, data: { stock: { increment: quantity } } });
 }
 
-/** Undo every movement caused by one thing (a purchase, a frying batch, a PO). */
+/**
+ * Undo every movement caused by one thing (a purchase, a frying batch, a PO). Stock that came in
+ * and has since been used cannot be taken back out: StockShortage, the transaction rolls back.
+ */
 export async function reverseMovements(tx: Tx, refType: string, refId: string) {
   const rows = await tx.materialMovement.findMany({ where: { refType, refId } });
   for (const r of rows) {
-    await tx.material.updateMany({ where: { id: r.materialId }, data: { stock: { decrement: r.quantity } } });
+    const { count } = await tx.material.updateMany({
+      where: { id: r.materialId, ...(r.quantity > 0 ? { stock: { gte: r.quantity - 1e-9 } } : {}) },
+      data: { stock: { decrement: r.quantity } },
+    });
+    if (!count && r.quantity > 0) {
+      const mat = await tx.material.findUnique({ where: { id: r.materialId }, select: { name: true, unit: true, stock: true } });
+      throw new StockShortage(
+        `Tidak bisa dibatalkan: ${mat?.name ?? "bahan"} sudah terpakai (stok ${formatQty(Math.max(mat?.stock ?? 0, 0))} ${mat?.unit ?? ""}, perlu dikurangi ${formatQty(r.quantity)}). Koreksi lewat Stock Opname.`,
+      );
+    }
   }
   await tx.materialMovement.deleteMany({ where: { refType, refId } });
 }

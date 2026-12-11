@@ -1,6 +1,6 @@
 "use server";
 
-import { isStockShortage } from "@/lib/stock";
+import { isStockShortage, takeBackProductStock } from "@/lib/stock";
 import { logActivity } from "@/lib/activity";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
@@ -224,25 +224,25 @@ export async function completeProductionOrder(id: string, _prev: FormResult, for
 }
 
 /** Cancel an open PO, or undo a finished one (product stock and materials go back). */
-export async function cancelProductionOrder(id: string) {
+export async function cancelProductionOrder(id: string): Promise<string | void> {
   await requirePermission("createProductionOrder");
-  const cancelled = await prisma.$transaction(async (tx) => {
-    const po = await tx.productionOrder.findUnique({ where: { id } });
-    if (!po || po.status === "batal") return null;
-    if (po.status === "selesai") {
-      // Only while the goods are still in stock: once sold, undoing would make the stock negative.
-      if (po.producedQty) {
-        const taken = await tx.product.updateMany({
-          where: { id: po.productId, stock: { gte: po.producedQty } },
-          data: { stock: { decrement: po.producedQty } },
-        });
-        if (taken.count === 0) return null;
+  let cancelled;
+  try {
+    cancelled = await prisma.$transaction(async (tx) => {
+      const po = await tx.productionOrder.findUnique({ where: { id } });
+      if (!po || po.status === "batal") return null;
+      if (po.status === "selesai") {
+        // Only while the goods are still in stock: once sold, undoing would make the stock negative.
+        if (po.producedQty) await takeBackProductStock(tx, po.productId, po.producedQty);
+        await reverseMovements(tx, "po", po.id);
       }
-      await reverseMovements(tx, "po", po.id);
-    }
-    await tx.productionOrder.update({ where: { id }, data: { status: "batal" } });
-    return po;
-  });
+      await tx.productionOrder.update({ where: { id }, data: { status: "batal" } });
+      return po;
+    });
+  } catch (e) {
+    if (isStockShortage(e)) return e.message;
+    throw e;
+  }
   refresh();
   if (cancelled)
     await logActivity(

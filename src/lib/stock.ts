@@ -16,6 +16,25 @@ export const LOW_STOCK = 10;
 import { StockShortage } from "@/lib/stock-error";
 export { StockShortage, isStockShortage } from "@/lib/stock-error";
 
+/**
+ * Take product stock back out when undoing something that added it (purchase, stock opening,
+ * opname, PO). Never below zero: if the goods were already sold, StockShortage.
+ */
+export async function takeBackProductStock(tx: Tx, productId: string, quantity: number) {
+  if (quantity <= 0) {
+    if (quantity < 0) await tx.product.updateMany({ where: { id: productId }, data: { stock: { increment: -quantity } } });
+    return;
+  }
+  const { count } = await tx.product.updateMany({ where: { id: productId, stock: { gte: quantity } }, data: { stock: { decrement: quantity } } });
+  if (!count) {
+    const p = await tx.product.findUnique({ where: { id: productId }, select: { nameId: true, stock: true } });
+    if (!p) return; // product deleted: nothing to take back
+    throw new StockShortage(
+      `Tidak bisa dibatalkan: ${p.nameId} sudah terjual (stok ${Math.max(p.stock, 0)} pcs, perlu dikurangi ${quantity}). Koreksi lewat Stock Opname.`,
+    );
+  }
+}
+
 /** Apply inside an existing transaction, so the order change and the stock change commit together. */
 export async function applyStock(tx: Tx, channel: StockChannel, orderRef: string, items: StockItem[], status: string) {
   const out = STOCK_OUT_STATUSES.has(status);
