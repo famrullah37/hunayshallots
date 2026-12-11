@@ -11,7 +11,7 @@ import { deleteFryingBatch, getFryingBatches } from "@/actions/materials";
 import { prisma } from "@/lib/prisma";
 import { can } from "@/lib/roles";
 import { FRY_YIELD, formatQty, showQty } from "@/lib/materials";
-import { formatWibDate, toWibDate } from "@/lib/period";
+import { addDays, formatWibDate, toWibDate } from "@/lib/period";
 import ActionForm from "@/components/admin/ActionForm";
 import DeleteButton from "@/components/admin/DeleteButton";
 import SubmitButton from "@/components/admin/SubmitButton";
@@ -104,6 +104,14 @@ export default async function ProductionPage() {
   ]);
   const matById = new Map(materials.map((m) => [m.id, m]));
   const stockOf = new Map(products.map((p) => [p.id, p.stock]));
+  const undoFrom = addDays(today, -7);
+  const undoable = closed.filter(
+    (po) =>
+      po.status === "selesai" &&
+      po.doneAt &&
+      toWibDate(po.doneAt) >= undoFrom &&
+      (stockOf.get(po.productId) ?? Infinity) >= (po.producedQty ?? 0),
+  );
   // Stock promised to open POs: it only leaves the stock when the PO is done.
   const reserved: Record<string, number> = {};
   for (const po of open)
@@ -433,7 +441,6 @@ export default async function ProductionPage() {
                   <th className="px-4 py-3 font-medium text-right">Jadi</th>
                   <th className="px-4 py-3 font-medium">Status</th>
                   <th className="px-4 py-3 font-medium">Selesai</th>
-                  <th className="px-4 py-3" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
@@ -454,23 +461,38 @@ export default async function ProductionPage() {
                     <td className="px-4 py-2 text-gray-600 whitespace-nowrap">
                       {po.doneAt ? `${formatWibDate(toWibDate(po.doneAt))}${po.doneBy ? ` · ${po.doneBy}` : ""}` : "—"}
                     </td>
-                    <td className="px-4 py-2 text-right">
-                      {/* Undo a PO marked Selesai by mistake; only while its goods are still in stock. */}
-                      {canCreate && po.status === "selesai" && (stockOf.get(po.productId) ?? Infinity) >= (po.producedQty ?? 0) && (
-                        <DeleteButton
-                          action={cancelProductionOrder.bind(null, po.id)}
-                          confirmMessage={`Batalkan ${po.number} yang sudah selesai? Pakai ini hanya kalau PO salah ditandai selesai: stok ${po.productName} dikurangi ${po.producedQty} pcs dan bahan/kemasan dikembalikan.`}
-                          className="whitespace-nowrap rounded-lg border border-gray-300 bg-white px-2.5 py-1 text-xs font-medium text-gray-600 hover:border-red-300 hover:bg-red-50 hover:text-red-700"
-                        >
-                          ↩ Batalkan selesai
-                        </DeleteButton>
-                      )}
-                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+        )}
+        {/* Undo a PO marked Selesai by mistake: kept apart from the history so a status is never
+            next to a cancel button. Only the last 7 days, and only while the goods are still in stock. */}
+        {canCreate && undoable.length > 0 && (
+          <details className="mt-3 rounded-lg border border-gray-200 bg-white p-3 text-sm">
+            <summary className="cursor-pointer text-gray-500">Salah menandai PO selesai? (7 hari terakhir)</summary>
+            <p className="mt-2 text-xs text-gray-500">
+              Membatalkan mengurangi stok produk sebanyak hasil PO dan mengembalikan bahan / kemasan. PO yang barangnya sudah
+              terjual tidak bisa dibatalkan; koreksi lewat Stock opname.
+            </p>
+            <ul className="mt-2 divide-y divide-gray-100">
+              {undoable.map((po) => (
+                <li key={po.id} className="flex items-center justify-between gap-3 py-2">
+                  <span>
+                    <span className="text-gray-500">{po.number}</span> · {po.productName} · {po.producedQty} pcs
+                  </span>
+                  <DeleteButton
+                    action={cancelProductionOrder.bind(null, po.id)}
+                    confirmMessage={`Batalkan ${po.number} yang sudah selesai? Stok ${po.productName} dikurangi ${po.producedQty} pcs dan bahan/kemasan dikembalikan.`}
+                    className="whitespace-nowrap rounded-lg border border-red-200 bg-white px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
+                  >
+                    Batalkan PO ini
+                  </DeleteButton>
+                </li>
+              ))}
+            </ul>
+          </details>
         )}
       </section>
     </div>
