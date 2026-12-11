@@ -8,7 +8,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, requirePermission } from "@/actions/auth";
 import { fetchLocalOrders } from "@/lib/bawanghunay";
-import { SALES_CATEGORY, STAFF_BACKDATE_DAYS, STOCK_KIND, TRADE_CATEGORY, categoriesFor, entryText, isCashType } from "@/lib/cash";
+import { SALES_CATEGORY, STAFF_BACKDATE_DAYS, STOCK_KIND, TRADE_CATEGORY, VENDOR_PAYMENT_CATEGORY, categoriesFor, entryText, flowGroup, isCashType } from "@/lib/cash";
 import { formatIDR } from "@/lib/currency";
 import { addDays, isDate, startOf, toWibDate } from "@/lib/period";
 import { paymentKey, toSales } from "@/lib/sales";
@@ -52,10 +52,12 @@ export async function getCashRows(end: Date): Promise<{ rows: CashRow[]; localOk
   await requireAdmin();
   // After go-live only real transactions count (trial data before that day is left out).
   const from = await reportStart();
-  const [entries, payments, defaults] = await Promise.all([
-    prisma.cashEntry.findMany({ where: { date: { lt: end, ...(from ? { gte: from } : {}) } } }),
+  const [entries, payments, defaults, vendorPayments] = await Promise.all([
+    // Tempo purchases moved no money: they are in Hutang until paid (VendorPayment below).
+    prisma.cashEntry.findMany({ where: { date: { lt: end, ...(from ? { gte: from } : {}) }, dueDate: null } }),
     prisma.orderPayment.findMany({ where: { paidAt: { lt: end, ...(from ? { gte: from } : {}) } } }),
     getAccountDefaults(),
+    prisma.vendorPayment.findMany({ where: { date: { lt: end, ...(from ? { gte: from } : {}) } } }),
   ]);
   const paymentAccount = new Map(payments.map((p) => [paymentKey(p.channel, p.orderRef), p.accountId]));
 
@@ -123,9 +125,19 @@ export async function getCashRows(end: Date): Promise<{ rows: CashRow[]; localOk
     entryId: e.id,
     accountId: e.accountId ?? defaults.manual ?? null,
   }));
+  // Paying off a tempo purchase: the money leaves the account now (undone on the Hutang page).
+  const debtRows: CashRow[] = vendorPayments.map((p) => ({
+    key: `vpay:${p.id}`,
+    date: p.date,
+    type: "out" as const,
+    category: VENDOR_PAYMENT_CATEGORY,
+    description: [p.vendor, p.note, p.createdBy && `oleh ${p.createdBy}`].filter(Boolean).join(" · "),
+    amount: p.amount,
+    accountId: p.accountId ?? defaults.manual ?? null,
+  }));
 
   return {
-    rows: [...orderRows, ...entryRows].sort((a, b) => a.date.getTime() - b.date.getTime()),
+    rows: [...orderRows, ...entryRows, ...debtRows].sort((a, b) => a.date.getTime() - b.date.getTime()),
     localOk: localOrders !== null,
   };
 }
@@ -238,6 +250,16 @@ export async function addCashEntry(_prev: CashEntryState, formData: FormData): P
     ? (await prisma.account.findFirst({ where: { id: accountIdRaw, isActive: true }, select: { id: true } }))?.id
     : ((await getAccountDefaults()).manual ?? null);
   if (accountId === undefined) return { ok: false, message: "Akun tidak ditemukan." };
+  // Bought on credit (tempo): no account is paid from; it becomes a debt to the vendor, due on dueDate.
+  const dueRaw = String(formData.get("dueDate") ?? "");
+  const tempo = Boolean(dueRaw);
+  if (tempo) {
+    if (type !== "out" || flowGroup(type, category) === "pendanaan" || category.startsWith("Selisih"))
+      return { ok: false, message: "Tempo hanya untuk pembelian / biaya ke vendor." };
+    if (!vendor) return { ok: false, message: "Pembelian tempo: pilih vendornya." };
+    if (!isDate(dueRaw) || dueRaw < date || dueRaw > addDays(date, 365))
+      return { ok: false, message: "Tanggal jatuh tempo harus antara tanggal nota dan 1 tahun sesudahnya." };
+  }
   // Vendors are only for money out. Same vendor = same name ignoring case, dots and spaces;
   // only the admin adds a new one (staff pick from the list, so no double entries).
   const vendorMatch =
@@ -289,7 +311,8 @@ export async function addCashEntry(_prev: CashEntryState, formData: FormData): P
         item: material?.name ?? product?.nameId ?? item,
         vendor,
         vendorId,
-        accountId,
+        accountId: tempo ? null : accountId,
+        dueDate: tempo ? startOf(dueRaw) : null,
       },
     });
     if (material && quantity)
@@ -306,6 +329,7 @@ export async function addCashEntry(_prev: CashEntryState, formData: FormData): P
   });
   revalidatePath("/admin/cash");
   revalidatePath("/admin/finance");
+  if (tempo) revalidatePath("/admin/hutang");
   if (vendor) revalidatePath("/admin/cash/vendor");
   if (product) {
     revalidatePath("/admin/stock");
@@ -317,22 +341,24 @@ export async function addCashEntry(_prev: CashEntryState, formData: FormData): P
   const detail = entryText({ item: saved?.name ?? item, vendor, quantity, unit, unitPrice });
   await logActivity(
     "kas",
-    type === "out" ? "uang keluar" : "uang masuk",
-    `${category} · ${formatIDR(amount)}${detail ? ` (${detail})` : ""} · tanggal ${date}${saved || product ? " · stok bertambah" : ""}`,
+    tempo ? "beli tempo" : type === "out" ? "uang keluar" : "uang masuk",
+    `${category} · ${formatIDR(amount)}${detail ? ` (${detail})` : ""} · tanggal ${date}${tempo ? ` · jatuh tempo ${dueRaw}` : ""}${saved || product ? " · stok bertambah" : ""}`,
     null,
     user,
   );
   return {
     ok: true,
-    message: `Tersimpan: ${type === "out" ? "Uang keluar" : "Uang masuk"} · ${category} · ${formatIDR(amount)}${detail ? ` (${detail})` : ""}${
+    message: `Tersimpan: ${tempo ? "Hutang (tempo)" : type === "out" ? "Uang keluar" : "Uang masuk"} · ${category} · ${formatIDR(amount)}${detail ? ` (${detail})` : ""}${
       saved ? ` · stok ${saved.name} bertambah ${quantity!.toLocaleString("id-ID")} ${unit}${newMaterial ? " (bahan baru)" : ""}` : ""
-    }${product ? ` · stok ${(product as { nameId: string }).nameId} +${quantity} pcs${newProduct ? " (produk baru, tampil di POS)" : ""}, HPP ${formatIDR(unitPrice!)}` : ""}`,
+    }${product ? ` · stok ${(product as { nameId: string }).nameId} +${quantity} pcs${newProduct ? " (produk baru, tampil di POS)" : ""}, HPP ${formatIDR(unitPrice!)}` : ""}${tempo ? ` · jatuh tempo ${dueRaw}, kas belum berkurang` : ""}`,
   };
 }
 
 export async function deleteCashEntry(id: string): Promise<string | void> {
   await requireAdmin();
   const before = await prisma.cashEntry.findUnique({ where: { id } });
+  const paidOff = await prisma.vendorPayment.count({ where: { cashEntryId: id } });
+  if (paidOff) return `Pembelian tempo ini sudah dibayar ${paidOff}×. Hapus dulu pembayarannya di halaman Hutang.`;
   // A purchase that added stock takes it back out (refused when that stock is already used).
   try {
     await prisma.$transaction(async (tx) => {
@@ -367,6 +393,8 @@ export type CashRowInput = {
   unitPrice?: string;
   amount?: string;
   accountId?: string;
+  /** Tempo purchase: due date (yyyy-mm-dd); no account is paid from. */
+  dueDate?: string;
   vendor?: string;
   note?: string;
   /** Quantity × price (stock purchases); otherwise `amount` is the total. Default: both filled. */
@@ -395,6 +423,7 @@ export async function addCashRows(rows: CashRowInput[]): Promise<{ ok: boolean; 
       quantity: r.quantity,
       unit: r.unit,
       unitPrice: r.unitPrice,
+      dueDate: r.dueDate,
     }))
       fd.set(k, String(v ?? ""));
     if (byUnit) fd.set("byUnit", "1");

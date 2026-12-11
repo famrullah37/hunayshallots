@@ -456,7 +456,14 @@ async function StaffCash() {
                 <tr key={e.id}>
                   <td className="px-4 py-3 whitespace-nowrap text-gray-600">{fmt(toWibDate(e.date))}</td>
                   <td className="px-4 py-3 text-gray-900">{e.category}</td>
-                  <td className="px-4 py-3 text-gray-600">{entryText(e)}</td>
+                  <td className="px-4 py-3 text-gray-600">
+                    {entryText(e)}
+                    {e.dueDate && (
+                      <span className="ml-1 text-xs font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                        tempo, jatuh tempo {fmt(toWibDate(e.dueDate))}
+                      </span>
+                    )}
+                  </td>
                   <td className="px-4 py-3 text-right text-green-700">{e.type === "in" ? rupiah(e.amount) : ""}</td>
                   <td className="px-4 py-3 text-right text-red-600">{e.type === "out" ? rupiah(e.amount) : ""}</td>
                 </tr>

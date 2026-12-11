@@ -1,3 +1,4 @@
+import { getPayableTotals } from "@/actions/payables";
 import { requireAdmin } from "@/actions/auth";
 import Link from "next/link";
 import { getSalesBetween } from "@/actions/sales";
@@ -29,7 +30,7 @@ export default async function AdminDashboard() {
   const chartStart = startOf(addDays(today, -(DAYS - 1)));
   const from = startOf(monthStart) < chartStart ? startOf(monthStart) : chartStart;
 
-  const [{ sales, products, localOk }, costs, { rows: cashRows }, receivables, demand, poCounts, lowProducts, materials, newOrders, quotes, rfqs] =
+  const [{ sales, products, localOk }, costs, { rows: cashRows }, receivables, demand, poCounts, lowProducts, materials, newOrders, quotes, rfqs, payables] =
     await Promise.all([
       getSalesBetween(from, end),
       getProductCosts(),
@@ -45,6 +46,7 @@ export default async function AdminDashboard() {
       ]),
       prisma.quotation.count({ where: { status: "terkirim" } }),
       prisma.inquiry.count({ where: { status: "new" } }),
+      getPayableTotals(3),
     ]);
   // Transfers only move money between accounts: the total over all accounts is the cash rows alone.
 
@@ -76,6 +78,8 @@ export default async function AdminDashboard() {
     { show: poNew > 0, href: "/admin/production#po-berjalan", text: `${poNew} PO baru belum dikerjakan${poWork ? `, ${poWork} sedang dikerjakan` : ""}` },
     { show: lowProducts + lowMaterials > 0, href: "/admin/stock", text: `${lowProducts} produk dan ${lowMaterials} bahan / kemasan stoknya menipis atau habis` },
     { show: receivableOld > 0, href: "/admin/piutang", text: `Piutang lebih dari 30 hari: ${formatIDR(receivableOld)}` },
+    { show: payables.overdue > 0, href: "/admin/hutang", text: `Hutang vendor lewat jatuh tempo: ${formatIDR(payables.overdue)}` },
+    { show: payables.dueSoon > 0, href: "/admin/hutang", text: `Hutang vendor jatuh tempo ≤ 3 hari: ${formatIDR(payables.dueSoon)}` },
     { show: quotes > 0, href: "/admin/quotation", text: `${quotes} quotation terkirim menunggu jawaban pembeli` },
     { show: rfqs > 0, href: "/admin/inquiries", text: `${rfqs} permintaan ekspor (RFQ) baru` },
     { show: hpp.missing.length > 0, href: "/admin/products", text: `${hpp.missing.length} produk terjual belum punya HPP (laba terlihat lebih besar)` },

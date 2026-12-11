@@ -36,7 +36,8 @@ export async function saveGoLiveDate(_prev: FormResult, formData: FormData): Pro
 /** How many trial rows a reset would remove (shown before confirming). */
 export async function getResetPreview() {
   await requireAdmin();
-  const [cash, transfers, manualOrders, webOrders, payments, closings, movements, pos, opnames, openings, logs, materials, shipments, quotations, deductions] = await Promise.all([
+  const [vendorPays, cash, transfers, manualOrders, webOrders, payments, closings, movements, pos, opnames, openings, logs, materials, shipments, quotations, deductions] = await Promise.all([
+    prisma.vendorPayment.count(),
     prisma.cashEntry.count(),
     prisma.accountTransfer.count(),
     prisma.marketplaceOrder.count(),
@@ -54,7 +55,8 @@ export async function getResetPreview() {
     prisma.stockDeduction.count(),
   ]);
   return [
-    { label: "Transaksi kas (catat kas, pembelian)", n: cash },
+    { label: "Transaksi kas (catat kas, pembelian, termasuk pembelian tempo / hutang)", n: cash },
+    { label: "Pembayaran hutang vendor", n: vendorPays },
     { label: "Pindah dana antar akun", n: transfers },
     { label: "Pesanan TikTok / Shopee / Instagram / Reseller / POS", n: manualOrders },
     { label: "Pesanan website hunayshallots.com", n: webOrders },
@@ -102,6 +104,7 @@ export async function resetTrialData(_prev: FormResult, formData: FormData): Pro
     return { ok: false, message: "Pesanan bawanghunay.com gagal dihapus (tidak terhubung). Reset dibatalkan, coba lagi." };
   }
   await prisma.$transaction([
+    prisma.vendorPayment.deleteMany(),
     prisma.cashEntry.deleteMany(),
     prisma.accountTransfer.deleteMany(),
     prisma.orderPayment.deleteMany(),

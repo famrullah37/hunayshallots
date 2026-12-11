@@ -188,7 +188,9 @@ export async function createPosSale(
   const items: MarketplaceItem[] = lines
     .map((l) => {
       const product = products.find((p) => p.id === l.productId);
-      return { productId: String(l.productId), name: product?.nameId ?? "", quantity: toInt(l.quantity, 9999), price: toInt(l.price) };
+      // Kasir cannot change prices: the list price is used whatever the screen sent.
+      const price = user.role === "kasir" ? (product?.price ?? 0) : toInt(l.price);
+      return { productId: String(l.productId), name: product?.nameId ?? "", quantity: toInt(l.quantity, 9999), price };
     })
     .filter((i) => i.name && i.quantity > 0);
   if (items.length === 0) return { ok: false, error: "Keranjang masih kosong" };

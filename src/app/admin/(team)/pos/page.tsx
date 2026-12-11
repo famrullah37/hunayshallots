@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "POS · Kasir | Hunay Admin" };
 
 export default async function PosPage() {
-  await requirePermission("recordManualOrders");
+  const user = await requirePermission("recordManualOrders");
   const [products, pastOrders, defaults] = await Promise.all([
     getProducts().catch(() => []),
     // Buyers from earlier POS / TikTok / Shopee sales (what kasir may see in Pelanggan), for suggestions.
@@ -56,7 +56,7 @@ export default async function PosPage() {
           </Link>
         </div>
       </div>
-      <PosScreen products={list} customers={[...customers.values()]} qris={qris} />
+      <PosScreen products={list} customers={[...customers.values()]} qris={qris} canEditPrice={user.role !== "kasir"} />
     </div>
   );
 }

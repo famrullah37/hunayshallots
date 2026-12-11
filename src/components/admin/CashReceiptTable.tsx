@@ -3,7 +3,8 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { addCashRows } from "@/actions/cash";
-import { STOCK_KIND, TRADE_CATEGORY, categoriesFor, type CashType } from "@/lib/cash";
+import { STOCK_KIND, TRADE_CATEGORY, categoriesFor, termDays, type CashType } from "@/lib/cash";
+import { addDays } from "@/lib/period";
 import { formatIDR } from "@/lib/currency";
 import type { StockOption, TradeProduct, VendorOption } from "@/components/admin/CashEntryForm";
 
@@ -53,6 +54,9 @@ export default function CashReceiptTable({
     defaultAccountId && accounts.some((a) => a.id === defaultAccountId) ? defaultAccountId : (accounts[0]?.id ?? ""),
   );
   const [receiptNo, setReceiptNo] = useState("");
+  // Pengeluaran bought on credit: no account is paid from; due date from the vendor's terms.
+  const [tempo, setTempo] = useState(false);
+  const [dueDate, setDueDate] = useState("");
   const [newVendor, setNewVendor] = useState(false);
   const cats = categoriesFor(isAdmin)[type];
   const firstCategory = cats[0]?.name ?? "";
@@ -69,7 +73,10 @@ export default function CashReceiptTable({
   const perUnit = (r: Row) => isGoods(r) || num(r.qty) > 0;
   const lineTotal = (r: Row) => Math.round((perUnit(r) ? num(r.qty || "1") : 1) * num(r.price));
   const total = filled.reduce((t, r) => t + lineTotal(r), 0);
-  const needsVendor = filled.some(isGoods);
+  const needsVendor = filled.some(isGoods) || (out && tempo);
+  const vendorDays = termDays(picked?.paymentTerms) ?? 14;
+  // The due date follows the receipt date and the vendor's terms until it is changed by hand.
+  const due = dueDate || addDays(date, vendorDays);
 
   const options = (r: Row) =>
     r.category === TRADE_CATEGORY
@@ -81,7 +88,9 @@ export default function CashReceiptTable({
   const save = () => {
     setMessage(null);
     if (filled.length === 0) return setMessage({ ok: false, text: "Isi minimal satu baris." });
-    if (needsVendor && !vendor.trim()) return setMessage({ ok: false, text: "Ada pembelian barang: isi vendornya (beli dari siapa / toko apa)." });
+    if (needsVendor && !vendor.trim())
+      return setMessage({ ok: false, text: tempo ? "Pembelian tempo: pilih vendornya." : "Ada pembelian barang: isi vendornya (beli dari siapa / toko apa)." });
+    const tempoDue = out && tempo ? due : undefined;
     const sent = filled;
     const ref = receiptNo.trim() ? `Nota ${receiptNo.trim()}` : "";
     start(async () => {
@@ -100,8 +109,19 @@ export default function CashReceiptTable({
                 vendor,
                 note: ref,
                 byUnit: true,
+                dueDate: tempoDue,
               }
-            : { date, type, category: r.category, amount: digits(r.price), accountId, vendor, note: [r.item.trim(), ref].filter(Boolean).join(" · "), byUnit: false },
+            : {
+                date,
+                type,
+                category: r.category,
+                amount: digits(r.price),
+                accountId,
+                vendor,
+                note: [r.item.trim(), ref].filter(Boolean).join(" · "),
+                byUnit: false,
+                dueDate: tempoDue,
+              },
         ),
       );
       const failed = sent.filter((_, i) => !results.at(i)?.ok);
@@ -122,7 +142,13 @@ export default function CashReceiptTable({
         setReceiptNo("");
         setVendor("");
         setNewVendor(false);
-        setMessage({ ok: true, text: `${saved} baris ${out ? "pengeluaran" : "pemasukan"} tersimpan.` });
+        setDueDate("");
+        setMessage({
+          ok: true,
+          text: tempoDue
+            ? `${saved} baris dicatat sebagai hutang (jatuh tempo ${tempoDue}). Stok bertambah, kas belum berkurang; bayar di Keuangan → Hutang.`
+            : `${saved} baris ${out ? "pengeluaran" : "pemasukan"} tersimpan.`,
+        });
       } else {
         setMessage({ ok: false, text: `${saved} baris tersimpan, ${failed.length} belum: lihat keterangan merah di barisnya.` });
       }
@@ -150,6 +176,7 @@ export default function CashReceiptTable({
           {out ? (
             <>
               <li>Satu nota = satu vendor: isi tanggal, akun, vendor dan no. nota sekali di atas, lalu satu baris per barang / biaya.</li>
+              <li>Belum dibayar (tempo)? Pilih &quot;⏳ Tempo&quot; di Dibayar dari: stok tetap bertambah, kas belum berkurang, dan nota masuk ke Keuangan → Hutang sampai dibayar.</li>
               <li>Bahan baku, Kemasan, Barang dagangan: isi nama barang, jumlah, harga per satuan. Stok langsung bertambah.</li>
               <li>Biaya lain (gaji, ongkir, listrik): isi keterangan dan jumlah uang di kolom Harga / jumlah. Jumlah dan Satuan boleh diisi (mis. 3 paket × 10.000).</li>
             </>
@@ -171,13 +198,40 @@ export default function CashReceiptTable({
         <label>
           <span className={label}>{out ? "Dibayar dari" : "Masuk ke"}</span>
           {accounts.length ? (
-            <select value={accountId} onChange={(e) => setAccountId(e.target.value)} className={cell}>
-              {accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </select>
+            <>
+              <select
+                value={out && tempo ? "__tempo" : accountId}
+                onChange={(e) => {
+                  if (e.target.value === "__tempo") setTempo(true);
+                  else {
+                    setTempo(false);
+                    setAccountId(e.target.value);
+                  }
+                }}
+                className={cell}
+              >
+                {accounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+                {out && <option value="__tempo">⏳ Tempo (bayar nanti)</option>}
+              </select>
+              {out && tempo && (
+                <span className="mt-1 flex items-center gap-1 text-xs text-gray-600">
+                  Jatuh tempo
+                  <input
+                    type="date"
+                    value={due}
+                    min={date}
+                    onChange={(e) => setDueDate(e.target.value)}
+                    className="border border-gray-300 rounded px-1 py-0.5 text-xs"
+                    aria-label="Tanggal jatuh tempo"
+                  />
+                  <span className="text-gray-400">({termDays(picked?.paymentTerms) ? `tempo vendor ${vendorDays} hari` : "default 14 hari"})</span>
+                </span>
+              )}
+            </>
           ) : (
             <p className="rounded-md border border-amber-200 bg-amber-50 px-2 py-1.5 text-xs text-amber-800">Kas &amp; bank belum dipisah</p>
           )}

@@ -7,6 +7,7 @@ import { getAccounts } from "@/actions/accounts";
 import { getSalesBetween } from "@/actions/sales";
 import { getProductCosts } from "@/actions/costs";
 import { getFifoBatches, getFryingBatches } from "@/actions/materials";
+import { getPayableTotals } from "@/actions/payables";
 import { CAPITAL, DRAWINGS, EQUIPMENT, LOAN_IN, LOAN_OUT } from "@/lib/cash";
 import { accountIcon } from "@/lib/accounts";
 import { formatIDR as rupiah } from "@/lib/currency";
@@ -33,7 +34,7 @@ export default async function BalanceSheetPage() {
   const from = await reportStart();
   const since = from ? { gte: from } : {};
 
-  const [{ rows, localOk }, transfers, accounts, { sales }, costs, products, materials, priced, frying, sums, openings] = await Promise.all([
+  const [{ rows, localOk }, transfers, accounts, { sales }, costs, products, materials, priced, frying, sums, openings, payables] = await Promise.all([
     getCashRows(end),
     getTransfers(end),
     getAccounts(),
@@ -49,6 +50,7 @@ export default async function BalanceSheetPage() {
     getFryingBatches(50),
     prisma.cashEntry.groupBy({ by: ["category", "type"], where: { date: { lt: end, ...since } }, _sum: { amount: true } }),
     prisma.stockOpening.aggregate({ where: { date: since }, _sum: { totalValue: true } }),
+    getPayableTotals(),
   ]);
 
   // --- Cash & bank: every cash row plus transfers between accounts.
@@ -116,7 +118,9 @@ export default async function BalanceSheetPage() {
   const drawings = total(DRAWINGS, "out");
 
   const assets = cash + receivables + stock + equipment;
-  const retained = assets - loans - (capital + openingStock - drawings);
+  // Tempo purchases not paid yet: the goods are in stock, the money is still owed.
+  const vendorDebt = payables.total;
+  const retained = assets - loans - vendorDebt - (capital + openingStock - drawings);
 
   return (
     <div>
@@ -132,6 +136,7 @@ export default async function BalanceSheetPage() {
             terakhir, produk jadi × HPP.
           </li>
           <li>Peralatan = total pembelian &quot;{EQUIPMENT}&quot; (harga beli, belum disusutkan).</li>
+          <li>Hutang vendor = pembelian tempo yang belum dibayar (halaman Hutang).</li>
           <li>Utang pinjaman = &quot;{LOAN_IN}&quot; − &quot;{LOAN_OUT}&quot; (cicilan yang termasuk bunga membuat angka ini sedikit lebih kecil).</li>
           <li>Modal = &quot;{CAPITAL}&quot; + nilai Stok Awal − prive. Laba ditahan = sisanya, supaya aset = kewajiban + modal.</li>
         </ul>
@@ -158,7 +163,8 @@ export default async function BalanceSheetPage() {
           <Group label="Persediaan" value={stock} items={stockItems} />
           <Group label="Peralatan & mesin" value={equipment} />
         </Side>
-        <Side title="Kewajiban & modal (asal dananya)" total={loans + capital + openingStock - drawings + retained} totalLabel="Total kewajiban & modal">
+        <Side title="Kewajiban & modal (asal dananya)" total={loans + vendorDebt + capital + openingStock - drawings + retained} totalLabel="Total kewajiban & modal">
+          <Group label="Hutang vendor (tempo)" value={vendorDebt} href="/admin/hutang" />
           <Group label="Utang pinjaman" value={loans} />
           <Group label="Modal disetor" value={capital} />
           {openingStock > 0 && <Group label="Modal awal (persediaan)" value={openingStock} href="/admin/stock/awal" hint="nilai stok awal saat mulai memakai aplikasi" />}

@@ -1,6 +1,6 @@
 "use server";
 
-import { isStockShortage, takeBackProductStock } from "@/lib/stock";
+import { StockShortage, isStockShortage, takeBackProductStock } from "@/lib/stock";
 import { logActivity } from "@/lib/activity";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
@@ -179,6 +179,16 @@ export async function completeProductionOrder(id: string, _prev: FormResult, for
     const po = await tx.productionOrder.findUnique({ where: { id } });
     if (!po || !["baru", "dikerjakan"].includes(po.status)) return null;
     const recipe = await tx.productMaterial.findMany({ where: { productId: po.productId } });
+    // Without a recipe nothing would be taken from stock: goods would appear from nothing.
+    // Fried onion products must also use a bawang goreng curah (hasil produksi).
+    if (recipe.length === 0)
+      throw new StockShortage(`Resep kemas ${po.productName} belum diisi (Produksi → Resep), jadi curah dan kemasan tidak bisa dikurangi.`);
+    const product = await tx.product.findUnique({ where: { id: po.productId }, select: { category: true } });
+    if (product && ["bawang-merah", "bawang-putih"].includes(product.category)) {
+      const fried = await tx.material.count({ where: { id: { in: recipe.map((r) => r.materialId) }, kind: "hasil_produksi" } });
+      if (!fried)
+        throw new StockShortage(`Resep ${po.productName} belum memuat bawang goreng curah (hasil produksi). Lengkapi di Produksi → Resep.`);
+    }
     const date = startOf(toWibDate(new Date()));
     for (const r of recipe) {
       const used = r.quantity * produced;
@@ -203,7 +213,8 @@ export async function completeProductionOrder(id: string, _prev: FormResult, for
   });
   } catch (e) {
     // Curah / kemasan not in stock: the PO cannot be finished yet.
-    if (isStockShortage(e)) return { ok: false, message: `${e.message} Goreng / beli dulu, atau kurangi jumlah jadi.` };
+    if (isStockShortage(e))
+      return { ok: false, message: e.message.startsWith("Stok ") ? `${e.message} Goreng / beli dulu, atau kurangi jumlah jadi.` : e.message };
     throw e;
   }
   if (!result) return { ok: false, message: "PO ini sudah selesai atau dibatalkan." };

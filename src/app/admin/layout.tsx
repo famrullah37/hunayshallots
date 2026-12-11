@@ -44,6 +44,7 @@ const NAV: Entry[] = [
     children: [
       { href: "/admin/cash", label: "Kas (catat & buku kas)", roles: ["admin"] },
       { href: "/admin/piutang", label: "Piutang", roles: ["admin"] },
+      { href: "/admin/hutang", label: "Hutang", roles: ["admin"] },
       { href: "/admin/reports", label: "Laporan Penjualan", roles: ["admin"] },
       { href: "/admin/finance", label: "Laba Rugi", roles: ["admin"] },
       { href: "/admin/neraca", label: "Neraca", roles: ["admin"] },

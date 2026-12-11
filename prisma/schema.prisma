@@ -258,10 +258,14 @@ model CashEntry {
   vendorId    String? @map("vendor_id")
   // Account paid from / into. Null on older rows: the default for hand entries.
   accountId   String? @map("account_id")
+  // Bought on credit (tempo): set = a debt to the vendor due on this day. No money left any
+  // account, so the entry is not in the cash book; VendorPayment rows pay it off.
+  dueDate     DateTime? @map("due_date")
   createdAt DateTime @default(now()) @map("created_at")
 
   @@index([date])
   @@index([createdById])
+  @@index([dueDate])
   @@map("cash_entries")
 }
 
@@ -511,4 +515,23 @@ model Voucher {
 
   @@index([code])
   @@map("vouchers")
+}
+
+// Payment of a purchase bought on credit (CashEntry with dueDate). Money out of an account,
+// shown in the cash book as "Bayar hutang vendor". Several payments may settle one purchase.
+model VendorPayment {
+  id          String   @id @default(cuid())
+  cashEntryId String   @map("cash_entry_id")
+  vendor      String?
+  vendorId    String?  @map("vendor_id")
+  amount      Int
+  date        DateTime // start of the day in WIB
+  accountId   String?  @map("account_id")
+  note        String?
+  createdBy   String?  @map("created_by")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([cashEntryId])
+  @@index([date])
+  @@map("vendor_payments")
 }

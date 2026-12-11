@@ -95,6 +95,11 @@ export default async function VendorsPage() {
                                   </td>
                                   <td rowSpan={r.lines.length} className="px-3 py-2 align-top text-gray-600">
                                     {r.ref ?? "—"}
+                                    {r.tempo && (
+                                      <Link href="/admin/hutang" className="ml-1 text-xs font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                                        tempo
+                                      </Link>
+                                    )}
                                     {r.lines.length > 1 && <span className="block text-xs font-semibold text-gray-900">{formatIDR(r.total)}</span>}
                                   </td>
                                 </>

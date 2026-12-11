@@ -33,6 +33,8 @@ export type VendorRow = {
 export type VendorReceipt = {
   date: string; // YYYY-MM-DD (WIB)
   ref: string | null; // "Nota 0123"
+  /** Some lines were bought on credit (tempo): see the Hutang page for what is still owed. */
+  tempo: boolean;
   lines: { item: string; category: string; quantity: number | null; unit: string | null; unitPrice: number | null; amount: number }[];
   total: number;
 };
@@ -47,7 +49,7 @@ export async function getVendors(): Promise<VendorRow[]> {
     prisma.vendor.findMany({ orderBy: [{ isActive: "desc" }, { name: "asc" }] }),
     prisma.cashEntry.findMany({
       where: { type: "out", OR: [{ vendorId: { not: null } }, { vendor: { not: null } }] },
-      select: { vendorId: true, vendor: true, amount: true, date: true, item: true, category: true, quantity: true, unit: true, unitPrice: true, note: true },
+      select: { vendorId: true, vendor: true, amount: true, date: true, item: true, category: true, quantity: true, unit: true, unitPrice: true, note: true, dueDate: true },
       orderBy: [{ date: "desc" }, { createdAt: "desc" }],
     }),
   ]);
@@ -62,8 +64,8 @@ export async function getVendors(): Promise<VendorRow[]> {
     // One receipt = the lines of the same day with the same receipt number (or none).
     const date = toWibDate(e.date);
     const ref = receiptRef(e.note);
-    const key = `${date}|${ref ?? ""}`;
-    const r = s.receipts.get(key) ?? { date, ref, lines: [], total: 0 };
+    const key = `${date}|${ref ?? ""}|${e.dueDate ? "tempo" : ""}`;
+    const r = s.receipts.get(key) ?? { date, ref, tempo: Boolean(e.dueDate), lines: [], total: 0 };
     const extra = e.note?.replace(/Nota [^·]+/, "").replace(/^\s*·\s*|\s*·\s*$/g, "").trim();
     r.lines.push({ item: e.item || extra || e.category, category: e.category, quantity: e.quantity, unit: e.unit, unitPrice: e.unitPrice, amount: e.amount });
     r.total += e.amount;

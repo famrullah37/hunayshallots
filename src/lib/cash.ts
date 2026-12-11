@@ -46,6 +46,16 @@ export const ADMIN_ONLY = new Set(CATEGORIES.filter((c) => c.adminOnly).map((c) 
 /** Orders marked Lunas are booked as this operating cash-in category. */
 export const SALES_CATEGORY = "Penjualan";
 
+/** Paying a vendor for a purchase bought on credit (tempo); booked from the Hutang page. */
+export const VENDOR_PAYMENT_CATEGORY = "Bayar hutang vendor";
+
+/** Days of credit in a vendor's payment terms: "Tempo 14 hari" → 14; none → null. */
+export function termDays(paymentTerms: string | null | undefined): number | null {
+  const m = String(paymentTerms ?? "").match(/(\d{1,3})\s*(hari|hr|h\b)/i);
+  const n = m ? Number(m[1]) : NaN;
+  return Number.isFinite(n) && n > 0 && n <= 365 ? n : null;
+}
+
 /** Cash flow group of an entry. Unknown categories (renamed later) count as operating. */
 export function flowGroup(type: CashType, category: string): FlowGroup {
   return CATEGORIES.find((c) => c.type === type && c.name === category)?.group ?? "operasi";
