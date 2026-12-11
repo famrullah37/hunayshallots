@@ -154,6 +154,9 @@ model MarketplaceOrder {
   // [{ productId, name, quantity, price }] — prices in IDR
   items        Json
   total        Int
+  // POS voucher: code used and the discount it gave (item prices are already net of it).
+  voucherCode  String?  @map("voucher_code")
+  discount     Int      @default(0)
   notes        String?  @db.Text
   status       String   @default("baru")
   handledBy    String?  @map("handled_by")
@@ -487,4 +490,25 @@ model Quotation {
 
   @@index([createdAt])
   @@map("quotations")
+}
+
+// Discount codes for the POS. Managed by the admin; the server checks and counts every use.
+model Voucher {
+  id          String   @id @default(cuid())
+  code        String   // upper case; unique among vouchers (checked in code)
+  type        String   // "persen" | "nominal"
+  value       Int      // percent (1–100) or rupiah
+  minPurchase Int      @default(0) @map("min_purchase")
+  maxDiscount Int?     @map("max_discount") // cap for percent vouchers
+  startDate   String?  @map("start_date") // yyyy-mm-dd (WIB), inclusive
+  endDate     String?  @map("end_date")
+  quota       Int?     // total uses allowed; null = unlimited
+  used        Int      @default(0)
+  isActive    Boolean  @default(true) @map("is_active")
+  note        String?
+  createdBy   String?  @map("created_by")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([code])
+  @@map("vouchers")
 }

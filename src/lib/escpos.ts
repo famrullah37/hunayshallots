@@ -94,6 +94,10 @@ export function receiptBytes(r: PosReceipt, paper: PaperWidth): Uint8Array {
     w.pair(`  ${i.quantity} x ${num(i.price)}`, num(i.price * i.quantity));
   }
   w.rule();
+  if (r.voucher) {
+    w.pair("Subtotal", `Rp ${num(r.subtotal)}`);
+    w.pair(`Voucher ${r.voucher.code}`, `-Rp ${num(r.voucher.discount)}`);
+  }
   w.bold(true).pair("TOTAL", `Rp ${num(r.total)}`).bold(false);
   w.pair(method, `Rp ${num(r.cashReceived ?? r.total)}`);
   if (r.change !== null) w.pair("Kembali", `Rp ${num(r.change)}`);

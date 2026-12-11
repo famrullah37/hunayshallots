@@ -11,6 +11,7 @@ export type LogModule =
   | "opname"
   | "pesanan"
   | "pos"
+  | "voucher"
   | "produk"
   | "akun"
   | "vendor"
@@ -24,6 +25,7 @@ export const LOG_MODULES: { value: LogModule; label: string }[] = [
   { value: "opname", label: "Stock opname" },
   { value: "pesanan", label: "Pesanan" },
   { value: "pos", label: "POS" },
+  { value: "voucher", label: "Voucher" },
   { value: "produk", label: "Produk & HPP" },
   { value: "akun", label: "Akun kas/bank" },
   { value: "vendor", label: "Vendor" },

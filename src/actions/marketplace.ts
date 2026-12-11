@@ -9,7 +9,9 @@ import { prisma } from "@/lib/prisma";
 import { accountForPayment } from "@/lib/accounts-server";
 import { requirePermission } from "@/actions/auth";
 import { MARKETPLACE_STATUSES, PAYMENT_METHODS, STOCK_OUT_STATUSES } from "@/lib/status";
-import { applyStock, isStockShortage, type StockChannel } from "@/lib/stock";
+import { StockShortage, applyStock, isStockShortage, type StockChannel } from "@/lib/stock";
+import { findUsableVoucher } from "@/lib/voucher-server";
+import { spreadDiscount, voucherDiscount } from "@/lib/voucher";
 import { formatIDR } from "@/lib/currency";
 
 export type MarketplaceItem = { productId: string; name: string; quantity: number; price: number };
@@ -156,12 +158,17 @@ export type PosSaleInput = {
   cashReceived?: number;
   customerName?: string;
   customerPhone?: string;
+  /** Voucher code typed at the till; checked and counted again here. */
+  voucherCode?: string;
 };
 export type PosReceipt = {
   receiptNo: string;
   date: string; // ISO
   cashier: string;
+  /** As rung up, before the voucher. */
   items: MarketplaceItem[];
+  subtotal: number;
+  voucher: { code: string; discount: number } | null;
   total: number;
   paymentMethod: string;
   cashReceived: number | null;
@@ -185,8 +192,22 @@ export async function createPosSale(
     })
     .filter((i) => i.name && i.quantity > 0);
   if (items.length === 0) return { ok: false, error: "Keranjang masih kosong" };
-  const total = items.reduce((sum, i) => sum + i.price * i.quantity, 0);
-  if (total > 2_000_000_000) return { ok: false, error: "Total terlalu besar" };
+  const subtotal = items.reduce((sum, i) => sum + i.price * i.quantity, 0);
+  if (subtotal > 2_000_000_000) return { ok: false, error: "Total terlalu besar" };
+
+  // Voucher: checked here again (the screen only previews it). The discount is spread over the
+  // stored item prices, so reports, HPP margins and receivables all see the net sale.
+  let voucher: { id: string; code: string; discount: number } | null = null;
+  if (String(input.voucherCode ?? "").trim()) {
+    const found = await findUsableVoucher(String(input.voucherCode));
+    if ("error" in found) return { ok: false, error: found.error };
+    const discount = voucherDiscount(found.rule, subtotal);
+    if (discount <= 0)
+      return { ok: false, error: `Belanja minimal Rp ${found.rule.minPurchase.toLocaleString("id-ID")} untuk voucher ${found.rule.code}.` };
+    voucher = { id: found.id, code: found.rule.code, discount };
+  }
+  const total = subtotal - (voucher?.discount ?? 0);
+  const storedItems = voucher ? spreadDiscount(items, voucher.discount) : items;
   // The cashier may change a price (discount), but every change is written on the sale and in the
   // activity log, so a sale below the list price can always be traced.
   const changed = items.flatMap((i) => {
@@ -212,16 +233,30 @@ export async function createPosSale(
         paymentMethod,
         customerName,
         customerPhone: String(input.customerPhone ?? "").trim().slice(0, 30) || null,
-        items,
+        items: storedItems,
         total,
+        voucherCode: voucher?.code ?? null,
+        discount: voucher?.discount ?? 0,
         notes:
-          [cashReceived !== null ? `Tunai diterima ${formatIDR(cashReceived)}, kembalian ${formatIDR(change!)}` : null, priceNote]
+          [
+            voucher ? `Voucher ${voucher.code} −${formatIDR(voucher.discount)} (subtotal ${formatIDR(subtotal)})` : null,
+            cashReceived !== null ? `Tunai diterima ${formatIDR(cashReceived)}, kembalian ${formatIDR(change!)}` : null,
+            priceNote,
+          ]
             .filter(Boolean)
             .join(" · ") || null,
         status,
         handledBy: user.name,
       },
     });
+    if (voucher) {
+      // Count the use; two tills using the last one at the same moment: only one gets it.
+      const { count } = await tx.voucher.updateMany({
+        where: { id: voucher.id, isActive: true, OR: [{ quota: null }, { used: { lt: tx.voucher.fields.quota } }] },
+        data: { used: { increment: 1 } },
+      });
+      if (!count) throw new StockShortage(`Kuota voucher ${voucher.code} baru saja habis.`);
+    }
     await applyStock(tx, "pos", order.id, items, status);
     await tx.orderPayment.create({
       data: { channel: "pos", orderRef: order.id, paidBy: user.name, accountId: await accountForPayment(tx, "pos", paymentMethod) },
@@ -241,7 +276,7 @@ export async function createPosSale(
   await logActivity(
     "pos",
     priceNote ? "penjualan (harga diubah)" : "penjualan",
-    `${receiptNo} · ${formatIDR(total)} ${paymentMethod} · ${items.map((i) => `${i.quantity}× ${i.name}`).join(", ")}${priceNote ? ` · ${priceNote}` : ""}`,
+    `${receiptNo} · ${formatIDR(total)} ${paymentMethod} · ${items.map((i) => `${i.quantity}× ${i.name}`).join(", ")}${voucher ? ` · voucher ${voucher.code} −${formatIDR(voucher.discount)}` : ""}${priceNote ? ` · ${priceNote}` : ""}`,
     order.id,
     user,
   );
@@ -253,6 +288,8 @@ export async function createPosSale(
       date: order.createdAt.toISOString(),
       cashier: user.name,
       items,
+      subtotal,
+      voucher: voucher ? { code: voucher.code, discount: voucher.discount } : null,
       total,
       paymentMethod,
       cashReceived,

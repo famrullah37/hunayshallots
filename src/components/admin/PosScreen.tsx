@@ -7,6 +7,8 @@ import { PAYMENT_METHODS } from "@/lib/status";
 import { PrinterPanel, usePrinter, type Printer } from "@/components/admin/PosPrinter";
 import QrImage from "@/components/admin/QrImage";
 import { toDynamicQris } from "@/lib/accounts";
+import { checkVoucher } from "@/actions/vouchers";
+import { voucherDiscount, type VoucherRule } from "@/lib/voucher";
 
 type Product = { id: string; name: string; price: number; stock: number; imageUrl: string | null; category: string };
 type Line = { productId: string; name: string; price: number; quantity: number };
@@ -53,6 +55,10 @@ export default function PosScreen({
   const [buyerPhone, setBuyerPhone] = useState("");
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState<PosReceipt | null>(null);
+  const [voucherInput, setVoucherInput] = useState("");
+  const [voucher, setVoucher] = useState<{ rule: VoucherRule; label: string } | null>(null);
+  const [voucherError, setVoucherError] = useState("");
+  const [checking, startChecking] = useTransition();
   const [pending, startTransition] = useTransition();
   const printer = usePrinter();
 
@@ -60,7 +66,10 @@ export default function PosScreen({
   const shown = products.filter(
     (p) => (category === "all" || p.category === category) && p.name.toLowerCase().includes(query.trim().toLowerCase()),
   );
-  const total = lines.reduce((s, l) => s + l.price * l.quantity, 0);
+  const subtotal = lines.reduce((s, l) => s + l.price * l.quantity, 0);
+  // Preview only: the server checks the voucher again and computes the real discount.
+  const discount = voucher ? voucherDiscount(voucher.rule, subtotal) : 0;
+  const total = subtotal - discount;
   const count = lines.reduce((s, l) => s + l.quantity, 0);
   const change = payment === "tunai" && cash !== null ? cash - total : null;
   const cashShort = change !== null && change < 0;
@@ -96,10 +105,29 @@ export default function PosScreen({
     setBuyerPhone("");
     setError("");
     setReceipt(null);
+    setVoucher(null);
+    setVoucherInput("");
+    setVoucherError("");
+  };
+
+  const applyVoucher = () => {
+    const code = voucherInput.trim();
+    if (!code || checking) return;
+    setVoucherError("");
+    startChecking(async () => {
+      const res = await checkVoucher(code, subtotal);
+      if (res.ok) {
+        setVoucher({ rule: res.rule, label: res.label });
+        setVoucherInput(res.rule.code);
+      } else {
+        setVoucher(null);
+        setVoucherError(res.error);
+      }
+    });
   };
 
   const pay = () => {
-    if (lines.length === 0 || cashShort || pending) return;
+    if (lines.length === 0 || cashShort || pending || (voucher && discount === 0)) return;
     setError("");
     startTransition(async () => {
       const res = await createPosSale({
@@ -108,6 +136,7 @@ export default function PosScreen({
         cashReceived: payment === "tunai" && cash !== null ? cash : undefined,
         customerName: buyerName,
         customerPhone: buyerPhone,
+        voucherCode: voucher?.rule.code,
       });
       if (res.ok) {
         setReceipt(res.receipt);
@@ -254,7 +283,73 @@ export default function PosScreen({
             </ul>
           )}
 
-          <div className="flex items-center justify-between border-t border-gray-200 pt-3 mb-4">
+          {lines.length > 0 && (
+            <div className="border-t border-gray-200 pt-3 mb-2">
+              {voucher ? (
+                <div className="flex items-center justify-between gap-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-sm">
+                  <span>
+                    🎟️ <strong>{voucher.rule.code}</strong> <span className="text-gray-600">· {voucher.label}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setVoucher(null);
+                      setVoucherError("");
+                    }}
+                    className="text-xs text-gray-500 hover:text-red-600"
+                  >
+                    Hapus
+                  </button>
+                </div>
+              ) : (
+                <div className="flex gap-2">
+                  <input
+                    value={voucherInput}
+                    onChange={(e) => setVoucherInput(e.target.value.toUpperCase())}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        applyVoucher();
+                      }
+                    }}
+                    maxLength={20}
+                    placeholder="Kode voucher"
+                    autoComplete="off"
+                    className="flex-1 min-w-0 border border-gray-300 rounded-lg px-2 py-1.5 text-sm uppercase focus:outline-none focus:ring-2 focus:ring-green-500"
+                    aria-label="Kode voucher"
+                  />
+                  <button
+                    type="button"
+                    onClick={applyVoucher}
+                    disabled={!voucherInput.trim() || checking}
+                    className="px-3 py-1.5 rounded-lg border border-gray-300 text-sm font-semibold text-gray-700 disabled:opacity-50"
+                  >
+                    {checking ? "…" : "Pakai"}
+                  </button>
+                </div>
+              )}
+              {voucherError && <p className="mt-1 text-xs text-red-600">{voucherError}</p>}
+              {voucher && discount === 0 && (
+                <p className="mt-1 text-xs text-amber-700">
+                  Belanja belum mencapai minimal Rp {voucher.rule.minPurchase.toLocaleString("id-ID")}: voucher belum memotong.
+                </p>
+              )}
+            </div>
+          )}
+
+          {discount > 0 && (
+            <div className="space-y-0.5 text-sm text-gray-600 mb-1">
+              <div className="flex justify-between">
+                <span>Subtotal</span>
+                <span>{rupiah(subtotal)}</span>
+              </div>
+              <div className="flex justify-between text-amber-700">
+                <span>Voucher {voucher?.rule.code}</span>
+                <span>−{rupiah(discount)}</span>
+              </div>
+            </div>
+          )}
+          <div className={`flex items-center justify-between pt-3 mb-4 ${discount > 0 || lines.length > 0 ? "" : "border-t border-gray-200"}`}>
             <span className="text-gray-600">Total</span>
             <span className="text-2xl font-bold text-gray-900">{rupiah(total)}</span>
           </div>
@@ -398,7 +493,7 @@ export default function PosScreen({
           <button
             type="button"
             onClick={pay}
-            disabled={lines.length === 0 || cashShort || pending}
+            disabled={lines.length === 0 || cashShort || pending || Boolean(voucher && discount === 0)}
             className="w-full py-3 rounded-xl bg-green-700 text-white text-lg font-bold hover:bg-green-800 transition disabled:opacity-50"
           >
             {pending ? "Menyimpan…" : lines.length === 0 ? "Bayar" : `Bayar ${rupiah(total)}`}
@@ -441,6 +536,18 @@ function ReceiptDialog({ receipt: r, onNew, printer }: { receipt: PosReceipt; on
             </div>
           ))}
           <div className="border-t border-dashed border-gray-400 my-2" />
+          {r.voucher && (
+            <>
+              <div className="flex justify-between">
+                <span>Subtotal</span>
+                <span>{rupiah(r.subtotal)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Voucher {r.voucher.code}</span>
+                <span>-{rupiah(r.voucher.discount)}</span>
+              </div>
+            </>
+          )}
           <div className="flex justify-between font-bold">
             <span>TOTAL</span>
             <span>{rupiah(r.total)}</span>
