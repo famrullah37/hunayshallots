@@ -72,7 +72,7 @@ export async function setVoucherActive(id: string, isActive: boolean) {
 
 /** POS: check a code before paying. The discount itself is computed again when the sale is saved. */
 export async function checkVoucher(code: string, subtotal: number): Promise<{ ok: true; rule: VoucherRule; label: string } | { ok: false; error: string }> {
-  await requirePermission("recordManualOrders");
+  await requirePermission("usePos");
   const found = await findUsableVoucher(code);
   if ("error" in found) return { ok: false, error: found.error };
   if (voucherDiscount(found.rule, Math.max(0, Math.round(subtotal) || 0)) === 0 && found.rule.minPurchase > 0)

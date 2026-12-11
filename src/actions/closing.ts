@@ -14,7 +14,7 @@ const CASH_SHORT = "Selisih kas kurang";
 
 /** POS sales of one WIB day (not cancelled), split by payment method, with items sold. */
 export async function getPosDaySummary(date: string) {
-  await requirePermission("recordManualOrders");
+  await requirePermission("closeCash");
   const orders = await prisma.marketplaceOrder.findMany({
     where: { channel: "pos", status: { not: "batal" }, createdAt: { gte: startOf(date), lt: startOf(addDays(date, 1)) } },
     orderBy: { createdAt: "asc" },
@@ -30,7 +30,36 @@ export async function getPosDaySummary(date: string) {
       items.set(i.productId || i.name, row);
     }
   }
+  // Per cashier, for the admin checking the till: who sold how much, in cash and in total.
+  const cashiers = new Map<string, { name: string; transactions: number; cash: number; total: number; discount: number }>();
+  for (const o of orders) {
+    const name = o.handledBy ?? "-";
+    const c = cashiers.get(name) ?? { name, transactions: 0, cash: 0, total: 0, discount: 0 };
+    c.transactions += 1;
+    c.total += o.total;
+    c.discount += o.discount;
+    if ((o.paymentMethod ?? "tunai") === "tunai") c.cash += o.total;
+    cashiers.set(name, c);
+  }
+  // Every receipt of the day, cancelled ones included (shown struck through).
+  const all = await prisma.marketplaceOrder.findMany({
+    where: { channel: "pos", createdAt: { gte: startOf(date), lt: startOf(addDays(date, 1)) } },
+    orderBy: { createdAt: "desc" },
+  });
   return {
+    sales: all.map((o) => ({
+      id: o.id,
+      time: o.createdAt,
+      receiptNo: o.externalId,
+      cashier: o.handledBy ?? "-",
+      method: o.paymentMethod ?? "tunai",
+      customer: o.customerName,
+      items: (o.items as MarketplaceItem[]).map((i) => `${i.quantity}× ${i.name}`).join(", "),
+      voucher: o.voucherCode ? { code: o.voucherCode, discount: o.discount } : null,
+      total: o.total,
+      cancelled: o.status === "batal",
+    })),
+    cashiers: [...cashiers.values()].sort((a, b) => b.total - a.total),
     transactions: orders.length,
     cash: by("tunai"),
     transfer: by("transfer"),
@@ -41,12 +70,12 @@ export async function getPosDaySummary(date: string) {
 }
 
 export async function getClosing(date: string) {
-  await requirePermission("recordManualOrders");
+  await requirePermission("closeCash");
   return prisma.cashClosing.findUnique({ where: { date: startOf(date) } });
 }
 
 export async function getRecentClosings(take = 30) {
-  await requirePermission("recordManualOrders");
+  await requirePermission("closeCash");
   return prisma.cashClosing.findMany({ orderBy: { date: "desc" }, take });
 }
 
@@ -59,7 +88,7 @@ const amountOf = (v: FormDataEntryValue | null) => {
 
 /** For useActionState. Staff close today only; the admin may close an earlier day. */
 export async function closeCashDay(_prev: CloseState, formData: FormData): Promise<CloseState> {
-  const user = await requirePermission("recordManualOrders");
+  const user = await requirePermission("closeCash");
   const today = toWibDate(new Date());
   const date = String(formData.get("date") ?? today);
   if (!isDate(date) || date > today) return { ok: false, message: "Tanggal tidak valid." };

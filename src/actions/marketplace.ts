@@ -180,7 +180,8 @@ export type PosReceipt = {
 export async function createPosSale(
   input: PosSaleInput,
 ): Promise<{ ok: true; receipt: PosReceipt } | { ok: false; error: string }> {
-  const user = await requirePermission("recordManualOrders");
+  // Cashier accounts only (an admin at the till signs in with their own kasir account).
+  const user = await requirePermission("usePos");
   const paymentMethod = PAYMENT_METHODS.some((m) => m.value === input.paymentMethod) ? input.paymentMethod : "tunai";
 
   const lines = (Array.isArray(input.items) ? input.items : []).slice(0, MAX_ITEMS);
@@ -188,8 +189,8 @@ export async function createPosSale(
   const items: MarketplaceItem[] = lines
     .map((l) => {
       const product = products.find((p) => p.id === l.productId);
-      // Kasir cannot change prices: the list price is used whatever the screen sent.
-      const price = user.role === "kasir" ? (product?.price ?? 0) : toInt(l.price);
+      // Always the list price, whatever the screen sent; discounts go through a voucher.
+      const price = product?.price ?? 0;
       return { productId: String(l.productId), name: product?.nameId ?? "", quantity: toInt(l.quantity, 9999), price };
     })
     .filter((i) => i.name && i.quantity > 0);
@@ -210,13 +211,6 @@ export async function createPosSale(
   }
   const total = subtotal - (voucher?.discount ?? 0);
   const storedItems = voucher ? spreadDiscount(items, voucher.discount) : items;
-  // The cashier may change a price (discount), but every change is written on the sale and in the
-  // activity log, so a sale below the list price can always be traced.
-  const changed = items.flatMap((i) => {
-    const listed = products.find((p) => p.id === i.productId)?.price;
-    return listed !== undefined && listed !== i.price ? [`${i.name} ${formatIDR(listed)} → ${formatIDR(i.price)}`] : [];
-  });
-  const priceNote = changed.length ? `Harga diubah kasir: ${changed.join("; ")}` : null;
 
   const cashReceived = paymentMethod === "tunai" && input.cashReceived ? toInt(input.cashReceived) : null;
   if (cashReceived !== null && cashReceived < total) return { ok: false, error: "Uang diterima kurang dari total" };
@@ -243,7 +237,6 @@ export async function createPosSale(
           [
             voucher ? `Voucher ${voucher.code} −${formatIDR(voucher.discount)} (subtotal ${formatIDR(subtotal)})` : null,
             cashReceived !== null ? `Tunai diterima ${formatIDR(cashReceived)}, kembalian ${formatIDR(change!)}` : null,
-            priceNote,
           ]
             .filter(Boolean)
             .join(" · ") || null,
@@ -277,8 +270,8 @@ export async function createPosSale(
   revalidatePath("/admin/pos");
   await logActivity(
     "pos",
-    priceNote ? "penjualan (harga diubah)" : "penjualan",
-    `${receiptNo} · ${formatIDR(total)} ${paymentMethod} · ${items.map((i) => `${i.quantity}× ${i.name}`).join(", ")}${voucher ? ` · voucher ${voucher.code} −${formatIDR(voucher.discount)}` : ""}${priceNote ? ` · ${priceNote}` : ""}`,
+    "penjualan",
+    `${receiptNo} · ${formatIDR(total)} ${paymentMethod} · ${items.map((i) => `${i.quantity}× ${i.name}`).join(", ")}${voucher ? ` · voucher ${voucher.code} −${formatIDR(voucher.discount)}` : ""}`,
     order.id,
     user,
   );

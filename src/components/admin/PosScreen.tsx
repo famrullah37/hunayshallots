@@ -39,14 +39,11 @@ export default function PosScreen({
   products,
   customers = [],
   qris = null,
-  canEditPrice = false,
 }: {
   products: Product[];
   customers?: Customer[];
   /** Static QRIS of the QRIS account; turned into a dynamic one with the total. */
   qris?: { payload: string; merchant: string } | null;
-  /** Kasir sells at the list price; other roles may change a price (discount). */
-  canEditPrice?: boolean;
 }) {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("all");
@@ -97,8 +94,6 @@ export default function PosScreen({
     if (wanted > stock) setError(`Stok hanya ${Math.max(stock, 0)}.`);
     setLines((ls) => (quantity <= 0 ? ls.filter((l) => l.productId !== id) : ls.map((l) => (l.productId === id ? { ...l, quantity } : l))));
   };
-  const setPrice = (id: string, price: number) =>
-    setLines((ls) => ls.map((l) => (l.productId === id ? { ...l, price: Math.max(0, price) } : l)));
 
   const reset = () => {
     setLines([]);
@@ -250,21 +245,8 @@ export default function PosScreen({
                     <p className="text-sm font-semibold whitespace-nowrap">{rupiah(l.price * l.quantity)}</p>
                   </div>
                   <div className="flex items-center justify-between gap-2 mt-1">
-                    {canEditPrice ? (
-                      <label className="flex items-center gap-1 text-xs text-gray-500">
-                        @Rp
-                        <input
-                          type="number"
-                          min={0}
-                          value={l.price}
-                          onChange={(e) => setPrice(l.productId, Number(e.target.value))}
-                          className="w-24 border border-gray-200 rounded px-1.5 py-0.5 text-xs"
-                          aria-label={`Harga ${l.name}`}
-                        />
-                      </label>
-                    ) : (
-                      <span className="text-xs text-gray-500">@ {rupiah(l.price)}</span>
-                    )}
+                    {/* The till sells at the list price; discounts go through a voucher. */}
+                    <span className="text-xs text-gray-500">@ {rupiah(l.price)}</span>
                     <div className="flex items-center gap-1">
                       <button type="button" onClick={() => setQty(l.productId, l.quantity - 1)} className="w-8 h-8 rounded-lg border border-gray-300 text-lg leading-none" aria-label="Kurangi">
                         −

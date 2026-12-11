@@ -24,6 +24,7 @@ const NAV: Entry[] = [
       { href: "/admin/orders", label: "Pesanan", roles: ALL },
       { href: "/admin/quotation", label: "Quotation", roles: ["admin"] },
       { href: "/admin/voucher", label: "Voucher", roles: ["admin"] },
+      { href: "/admin/pos/tutup", label: "Tutup Kasir", roles: ["admin"] },
       { href: "/admin/customers", label: "Pelanggan", roles: ["admin", "produksi", "kasir"] },
       { href: "/admin/inquiries", label: "Permintaan Ekspor (RFQ)", roles: ["admin", "produksi"] },
     ],
@@ -100,7 +101,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           </Link>
           <AdminNav
             entries={entries}
-            recordHref={can(user.role, "recordManualOrders") ? "/admin/pos" : undefined}
+            recordHref={can(user.role, "usePos") ? "/admin/pos" : undefined}
             newPos={newPos}
             notifyPos={can(user.role, "workProduction")}
           />

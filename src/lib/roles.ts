@@ -15,6 +15,10 @@ const PERMISSIONS = {
   viewOrders: ["admin", "produksi", "kasir", "gudang"],
   changeOrderStatus: ["admin", "produksi"],
   recordManualOrders: ["admin", "produksi", "kasir"],
+  // Selling at the POS screen: cashier accounts only, so every till sale has a cashier name.
+  usePos: ["kasir"],
+  // Tutup kasir: the cashier closes the day; the admin can review and close a missed day.
+  closeCash: ["admin", "kasir"],
   // Fill in / fix the buyer's name and phone on a TikTok/Shopee/POS order, and see the Pelanggan list.
   editCustomer: ["admin", "produksi", "kasir"],
   markPaid: ["admin"],

@@ -11,7 +11,7 @@ export const metadata = { title: "Tutup Kasir | Hunay Admin" };
 const rupiah = (n: number) => `Rp ${n.toLocaleString("id-ID")}`;
 
 export default async function CloseCashPage({ searchParams }: { searchParams: Promise<{ tanggal?: string }> }) {
-  const user = await requirePermission("recordManualOrders");
+  const user = await requirePermission("closeCash");
   const isAdmin = user.role === "admin";
   const today = toWibDate(new Date());
   const { tanggal } = await searchParams;
@@ -24,7 +24,7 @@ export default async function CloseCashPage({ searchParams }: { searchParams: Pr
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <Link href="/admin/pos" className="text-sm text-gray-500 hover:text-green-700">← POS</Link>
+          {!isAdmin && <Link href="/admin/pos" className="text-sm text-gray-500 hover:text-green-700">← POS</Link>}
           <h1 className="text-2xl font-bold text-gray-900">Tutup Kasir · {formatWibDate(date)}</h1>
         </div>
         {isAdmin && (
@@ -57,6 +57,71 @@ export default async function CloseCashPage({ searchParams }: { searchParams: Pr
               ))}
             </tbody>
           </table>
+        </details>
+      )}
+
+      {isAdmin && summary.cashiers.length > 0 && (
+        <section className="bg-white rounded-xl border border-gray-200 p-4">
+          <h2 className="text-sm font-semibold text-gray-700 mb-2">Per kasir</h2>
+          <table className="w-full text-sm">
+            <thead className="text-gray-500 text-left">
+              <tr>
+                <th className="py-1 font-medium">Kasir</th>
+                <th className="py-1 font-medium text-right">Trx</th>
+                <th className="py-1 font-medium text-right">Tunai</th>
+                <th className="py-1 font-medium text-right">Voucher</th>
+                <th className="py-1 font-medium text-right">Total</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {summary.cashiers.map((c) => (
+                <tr key={c.name}>
+                  <td className="py-1.5">{c.name}</td>
+                  <td className="py-1.5 text-right">{c.transactions}</td>
+                  <td className="py-1.5 text-right">{rupiah(c.cash)}</td>
+                  <td className="py-1.5 text-right text-amber-700">{c.discount ? `−${rupiah(c.discount)}` : "-"}</td>
+                  <td className="py-1.5 text-right font-semibold">{rupiah(c.total)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+
+      {isAdmin && summary.sales.length > 0 && (
+        <details className="bg-white rounded-xl border border-gray-200 p-4">
+          <summary className="cursor-pointer text-sm font-semibold text-gray-700">Semua transaksi ({summary.sales.length})</summary>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm mt-2">
+              <thead className="text-gray-500 text-left">
+                <tr>
+                  <th className="py-1 pr-3 font-medium">Jam</th>
+                  <th className="py-1 pr-3 font-medium">No. struk</th>
+                  <th className="py-1 pr-3 font-medium">Kasir</th>
+                  <th className="py-1 pr-3 font-medium">Barang</th>
+                  <th className="py-1 pr-3 font-medium">Bayar</th>
+                  <th className="py-1 font-medium text-right">Total</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {summary.sales.map((s) => (
+                  <tr key={s.id} className={`align-top ${s.cancelled ? "text-gray-400 line-through" : ""}`}>
+                    <td className="py-1.5 pr-3 whitespace-nowrap">{s.time.toLocaleTimeString("id-ID", { timeStyle: "short", timeZone: "Asia/Jakarta" })}</td>
+                    <td className="py-1.5 pr-3 whitespace-nowrap text-xs">{s.receiptNo}</td>
+                    <td className="py-1.5 pr-3">{s.cashier}</td>
+                    <td className="py-1.5 pr-3">
+                      {s.items}
+                      {s.customer && <span className="block text-xs text-gray-400">{s.customer}</span>}
+                      {s.voucher && <span className="block text-xs text-amber-700">voucher {s.voucher.code} −{rupiah(s.voucher.discount)}</span>}
+                    </td>
+                    <td className="py-1.5 pr-3 capitalize">{s.method}</td>
+                    <td className="py-1.5 text-right whitespace-nowrap">{rupiah(s.total)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-2 text-xs text-gray-500">Transaksi dicoret = dibatalkan (tidak dihitung). Membatalkan penjualan: menu Pesanan, filter POS.</p>
         </details>
       )}
 

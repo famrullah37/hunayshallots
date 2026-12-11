@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { Prisma } from "@/generated/prisma/client";
 import { requireAdmin } from "@/actions/auth";
 import { logActivity } from "@/lib/activity";
 import { formatIDR } from "@/lib/currency";
@@ -147,8 +148,12 @@ export async function payVendor(vendorKey: string, _prev: FormResult, formData: 
         lines++;
       }
       return { vendor: mine[0].vendor ?? "vendor", lines };
-    });
+      // Serializable: two payments saved at the same moment (double click) cannot both pass the
+      // "not more than what is owed" check; the second one fails and is asked to try again.
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   } catch (e) {
+    if ((e as { code?: string }).code === "P2034")
+      return { ok: false, message: "Ada pembayaran lain yang sedang disimpan untuk vendor ini. Muat ulang halaman, lalu coba lagi." };
     return { ok: false, message: e instanceof Error ? e.message : "Gagal menyimpan pembayaran." };
   }
   refresh();
