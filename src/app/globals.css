@@ -113,3 +113,31 @@ html {
 @media print {
   .cert-protected { display: none !important; }
 }
+
+/* Admin dark mode (🌙 in the admin menu, remembered per device). The whole page is inverted and
+   the hue turned back, so every screen gets a dark background without separate dark styles.
+   Photos, videos, QR codes and canvases are inverted again so they keep their real colours
+   (a QR code must stay black on white to scan). Printing (labels, receipts) is never dark. */
+html.admin-dark {
+  background: #fff;
+  filter: invert(0.92) hue-rotate(180deg);
+}
+html.admin-dark img,
+html.admin-dark video,
+html.admin-dark canvas,
+html.admin-dark iframe,
+html.admin-dark .keep-colors {
+  filter: invert(1) hue-rotate(180deg);
+}
+@media print {
+  html.admin-dark {
+    filter: none;
+  }
+  html.admin-dark img,
+  html.admin-dark video,
+  html.admin-dark canvas,
+  html.admin-dark iframe,
+  html.admin-dark .keep-colors {
+    filter: none;
+  }
+}

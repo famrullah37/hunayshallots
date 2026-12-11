@@ -4,6 +4,7 @@ import { getCurrentUser, keepAlive, logoutAction } from "@/actions/auth";
 import IdleGuard from "@/components/admin/IdleGuard";
 import { can, homeFor, roleLabel, type Role } from "@/lib/roles";
 import AdminNav, { type NavEntry } from "@/components/admin/AdminNav";
+import DarkModeToggle, { DARK_MODE_SCRIPT } from "@/components/admin/DarkModeToggle";
 import { prisma } from "@/lib/prisma";
 import { getGoLive } from "@/lib/golive";
 import { formatWibDate } from "@/lib/period";
@@ -94,6 +95,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
   return (
     <div className="min-h-screen bg-gray-50">
+      {/* Dark mode before the first paint, so the page does not flash white at night. */}
+      <script dangerouslySetInnerHTML={{ __html: DARK_MODE_SCRIPT }} />
       <nav className="print:hidden bg-green-800 text-white px-6 py-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <Link href={homeFor(user.role)} className="flex items-center gap-2">
@@ -108,6 +111,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           />
         </div>
         <div className="flex items-center gap-4 text-sm">
+          <DarkModeToggle />
           <span className="text-green-200">
             {user.name} · {roleLabel(user.role)}
           </span>
