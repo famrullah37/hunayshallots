@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/actions/auth";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { acceptQuotation, deleteQuotation, getQuotation, setQuotationStatus, type QuotationItem } from "@/actions/quotations";
@@ -14,6 +15,7 @@ export const metadata = { title: "Quotation | Hunay Admin" };
 
 /** The quotation as a printable A4 document (Cetak / simpan PDF), with its actions above it. */
 export default async function QuotationPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireAdmin();
   const { id } = await params;
   const q = await getQuotation(id);
   if (!q) notFound();

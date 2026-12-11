@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@/generated/prisma/client";
-import { requireAdmin } from "@/actions/auth";
+import { requirePermission } from "@/actions/auth";
 import { logActivity } from "@/lib/activity";
 import { formatIDR } from "@/lib/currency";
 import { entryText } from "@/lib/cash";
@@ -55,7 +55,7 @@ async function loadPayables() {
 
 /** What is still owed to vendors, grouped per vendor, earliest due first. */
 export async function getPayables(): Promise<{ open: PayableVendor[]; total: number }> {
-  await requireAdmin();
+  await requirePermission("viewFinance");
   const rows = (await loadPayables()).filter((r) => r.remaining > 0);
   const groups = new Map<string, PayableVendor>();
   for (const { entry: e, paid, remaining } of rows) {
@@ -72,7 +72,7 @@ export async function getPayables(): Promise<{ open: PayableVendor[]; total: num
 
 /** Total owed to vendors (for the balance sheet and the dashboard), plus how much is due soon. */
 export async function getPayableTotals(dueWithinDays = 3): Promise<{ total: number; dueSoon: number; overdue: number }> {
-  await requireAdmin();
+  await requirePermission("viewFinance");
   const today = toWibDate(new Date());
   const soon = startOf(today).getTime() + dueWithinDays * 86_400_000;
   let total = 0;
@@ -90,7 +90,7 @@ export async function getPayableTotals(dueWithinDays = 3): Promise<{ total: numb
 
 /** Recent payments to vendors (newest first), for the history and undo. */
 export async function getVendorPayments(take = 30) {
-  await requireAdmin();
+  await requirePermission("viewFinance");
   return prisma.vendorPayment.findMany({ orderBy: [{ date: "desc" }, { createdAt: "desc" }], take });
 }
 
@@ -99,7 +99,7 @@ export async function getVendorPayments(take = 30) {
  * row per purchase it settles. Never more than what is still owed.
  */
 export async function payVendor(vendorKey: string, _prev: FormResult, formData: FormData): Promise<FormResult> {
-  const user = await requireAdmin();
+  const user = await requirePermission("manageFinance");
   const amount = Number(String(formData.get("amount") ?? "").replace(/\D/g, ""));
   const date = String(formData.get("date") ?? "");
   const accountId = String(formData.get("accountId") ?? "");
@@ -163,7 +163,7 @@ export async function payVendor(vendorKey: string, _prev: FormResult, formData: 
 
 /** Undo a payment: the debt is open again and the money is back in the account. */
 export async function deleteVendorPayment(id: string): Promise<string | void> {
-  const user = await requireAdmin();
+  const user = await requirePermission("manageFinance");
   const p = await prisma.vendorPayment.findUnique({ where: { id } });
   if (!p) return;
   await prisma.vendorPayment.delete({ where: { id } });

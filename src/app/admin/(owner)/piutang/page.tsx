@@ -1,6 +1,8 @@
+import { requirePermission } from "@/actions/auth";
 import Link from "next/link";
 import FinanceTabs from "@/components/admin/FinanceTabs";
 import PaidToggle from "@/components/admin/PaidToggle";
+import { can } from "@/lib/roles";
 import { getReceivables } from "@/actions/receivables";
 import { setPaid } from "@/actions/payments";
 import { formatIDR } from "@/lib/currency";
@@ -18,6 +20,8 @@ const BUCKETS = [
 
 /** Who still owes money, per buyer, oldest first; collect by WhatsApp or mark orders paid. */
 export default async function ReceivablesPage() {
+  const user = await requirePermission("viewFinance");
+  const canMarkPaid = can(user.role, "markPaid");
   const customers = await getReceivables();
   const total = customers.reduce((t, c) => t + c.total, 0);
   const orders = customers.reduce((t, c) => t + c.orders.length, 0);
@@ -102,7 +106,7 @@ export default async function ReceivablesPage() {
                           <td className="py-2 text-right text-gray-600">{o.age} hari</td>
                           <td className="py-2 text-right font-semibold whitespace-nowrap">{formatIDR(o.amount)}</td>
                           <td className="py-2 pl-3 text-right">
-                            <PaidToggle paid={false} onChange={setPaid.bind(null, o.channel, o.orderRef)} />
+                            {canMarkPaid && <PaidToggle paid={false} onChange={setPaid.bind(null, o.channel, o.orderRef)} />}
                           </td>
                         </tr>
                       ))}

@@ -1,3 +1,4 @@
+import { requirePermission } from "@/actions/auth";
 import FinanceTabs from "@/components/admin/FinanceTabs";
 import { getCashEntriesBetween } from "@/actions/cash";
 import { getSalesBetween } from "@/actions/sales";
@@ -26,6 +27,7 @@ export default async function FinancePage({
 }: {
   searchParams: Promise<{ period?: string; from?: string; to?: string }>;
 }) {
+  await requirePermission("viewFinance");
   const { period = "month", from, to } = await searchParams;
   const range = resolvePeriod(period, from, to);
   const [{ sales, localOk }, entries, costs, opnameValue] = await Promise.all([

@@ -7,7 +7,7 @@ import { requireAdmin, requirePermission } from "@/actions/auth";
 
 /** HPP per piece by product id. Admin only: cost prices are not shown to the team. */
 export async function getProductCosts(): Promise<Map<string, number>> {
-  await requireAdmin();
+  await requirePermission("viewFinance");
   const rows = await prisma.productCost.findMany();
   return new Map(rows.map((r) => [r.productId, r.costPrice]));
 }

@@ -121,7 +121,7 @@ export async function saveDefaults(_prev: FormResult, formData: FormData): Promi
 
 /** Move money between accounts (deposit, ATM withdrawal, bank to bank). */
 export async function addTransfer(_prev: FormResult, formData: FormData): Promise<FormResult> {
-  const user = await requireAdmin();
+  const user = await requirePermission("manageFinance");
   const fromId = String(formData.get("fromId") ?? "");
   const toId = String(formData.get("toId") ?? "");
   const amount = Number(String(formData.get("amount") ?? "").replace(/\D/g, ""));
@@ -146,7 +146,7 @@ export async function addTransfer(_prev: FormResult, formData: FormData): Promis
 }
 
 export async function deleteTransfer(id: string) {
-  await requireAdmin();
+  await requirePermission("manageFinance");
   const t = await prisma.accountTransfer.findUnique({ where: { id } });
   await prisma.accountTransfer.deleteMany({ where: { id } });
   refresh();

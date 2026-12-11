@@ -26,6 +26,7 @@ export type TradeProduct = { name: string; price: number };
  */
 export default function CashEntryForm({
   isAdmin,
+  finance = isAdmin,
   today,
   materials = [],
   accounts = [],
@@ -34,6 +35,8 @@ export default function CashEntryForm({
   tradeProducts = [],
 }: {
   isAdmin: boolean;
+  /** Admin or keuangan: every category (capital, loans, equipment …) and new vendors. */
+  finance?: boolean;
   today: string;
   materials?: StockOption[];
   /** Kas / bank accounts to pick from (none = the book is not split by account yet). */
@@ -46,7 +49,7 @@ export default function CashEntryForm({
   // Two tabs: money out (one vendor per receipt) and money in. Both stay mounted, so switching
   // tabs keeps what was typed.
   const [tab, setTab] = useState<"out" | "in">("out");
-  const shared = { isAdmin, today, materials, accounts, defaultAccountId, vendors, tradeProducts };
+  const shared = { isAdmin, finance, today, materials, accounts, defaultAccountId, vendors, tradeProducts };
   const tabClass = (t: "out" | "in") =>
     `rounded-md px-5 py-1.5 text-sm font-semibold ${
       tab === t ? (t === "out" ? "bg-red-600 text-white" : "bg-green-700 text-white") : "text-gray-600 hover:text-gray-900"

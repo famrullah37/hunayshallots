@@ -1,7 +1,8 @@
 import FinanceTabs from "@/components/admin/FinanceTabs";
-import { entryText, flowGroup, type CashType, type FlowGroup } from "@/lib/cash";
-import { getCurrentUser } from "@/actions/auth";
-import { deleteCashEntry, getCashRows, getMyCashEntries, getTransfers, type CashRow } from "@/actions/cash";
+import { flowGroup, type CashType, type FlowGroup } from "@/lib/cash";
+import { requirePermission } from "@/actions/auth";
+import { can } from "@/lib/roles";
+import { deleteCashEntry, getCashRows, getTransfers, type CashRow } from "@/actions/cash";
 import { addTransfer, deleteTransfer, getAccounts, getDefaults } from "@/actions/accounts";
 import { accountIcon } from "@/lib/accounts";
 import ActionForm from "@/components/admin/ActionForm";
@@ -48,12 +49,14 @@ export default async function CashPage({
 }: {
   searchParams: Promise<{ period?: string; from?: string; to?: string; akun?: string; view?: string }>;
 }) {
-  // The (team) layout already signed the user in; employees only record entries.
-  const user = await getCurrentUser();
-  if (user?.role !== "admin") return <StaffCash />;
+  // Finance: admin and keuangan record and pay; the director only reads the books.
+  const user = await requirePermission("viewFinance");
+  const isAdmin = user.role === "admin";
+  const canRecord = can(user.role, "recordCash");
+  const canManage = can(user.role, "manageFinance");
 
   const { period = "month", from, to, akun, view: viewParam } = await searchParams;
-  const view: View = viewParam === "buku" || viewParam === "arus" ? viewParam : "catat";
+  const view: View = viewParam === "buku" || viewParam === "arus" ? viewParam : canRecord ? "catat" : "buku";
   const range = resolvePeriod(period, from, to);
   const [{ rows: bookRows, localOk }, materials, accounts, transfers, defaults, vendors] = await Promise.all([
     getCashRows(range.end),
@@ -202,7 +205,7 @@ export default async function CashPage({
       )}
 
       <nav className="flex gap-1 mb-4 rounded-lg bg-gray-100 p-1 w-fit text-sm font-semibold" aria-label="Tampilan kas">
-        {VIEWS.map((v) => (
+        {VIEWS.filter((v) => canRecord || v.key !== "catat").map((v) => (
           <Link
             key={v.key}
             href={viewHref(v.key)}
@@ -214,10 +217,11 @@ export default async function CashPage({
         ))}
       </nav>
 
-      {view === "catat" && (
+      {view === "catat" && canRecord && (
         <>
       <CashEntryForm
-        isAdmin
+        isAdmin={isAdmin}
+        finance={canRecord}
         today={toWibDate(new Date())}
         materials={materials}
         accounts={activeAccounts.map((a) => ({ id: a.id, name: accountName.get(a.id)! }))}
@@ -225,7 +229,7 @@ export default async function CashPage({
         vendors={vendors}
         tradeProducts={trade}
       />
-      {activeAccounts.length >= 2 && (
+      {canManage && activeAccounts.length >= 2 && (
         <details className="mb-6">
           <summary className="cursor-pointer text-sm font-semibold text-green-700">⇄ Pindah dana antar akun (setor tunai ke bank, tarik ATM, …)</summary>
           <ActionForm action={addTransfer} className="mt-3 bg-white rounded-xl border border-gray-200 p-4 flex flex-wrap items-end gap-3">
@@ -337,7 +341,7 @@ export default async function CashPage({
                   <td className="px-4 py-3 text-right text-red-600">{r.type === "out" ? rupiah(r.amount) : ""}</td>
                   <td className={`px-4 py-3 text-right font-semibold ${r.balance < 0 ? "text-red-600" : ""}`}>{rupiah(r.balance)}</td>
                   <td className="px-4 py-3 text-right">
-                    {r.transferId && (
+                    {canManage && r.transferId && (
                       <DeleteButton
                         action={deleteTransfer.bind(null, r.transferId)}
                         confirmMessage={`Hapus pindah dana ${rupiah(r.amount)}?`}
@@ -346,7 +350,7 @@ export default async function CashPage({
                         Hapus
                       </DeleteButton>
                     )}
-                    {r.entryId && (
+                    {isAdmin && r.entryId && (
                       <DeleteButton
                         action={deleteCashEntry.bind(null, r.entryId)}
                         confirmMessage={`Hapus transaksi ${r.category} ${rupiah(r.amount)}?`}
@@ -409,72 +413,6 @@ function Ledger({
   );
 }
 
-async function StaffCash() {
-  const [entries, materials, accounts, defaults, vendors] = await Promise.all([
-    getMyCashEntries(),
-    stockOptions(),
-    getAccounts(),
-    getDefaults(),
-    recentVendors(),
-  ]);
-  const trade = await tradeProducts();
-  return (
-    <div>
-      <h1 className="text-2xl font-bold text-gray-900 mb-2">Catat Kas</h1>
-      <p className="text-sm text-gray-500 mb-4">
-        Satu baris = satu catatan uang keluar atau masuk. Pembelian bahan baku, kemasan dan barang dagangan langsung menambah stok
-        (pilih barang yang sudah ada; barang baru dibuat oleh admin). Penjualan dari pesanan tidak perlu dicatat. Salah catat? Hubungi
-        admin untuk menghapusnya.
-      </p>
-      <CashEntryForm
-        isAdmin={false}
-        today={toWibDate(new Date())}
-        materials={materials}
-        accounts={accounts.filter((a) => a.isActive).map((a) => ({ id: a.id, name: `${accountIcon(a.type)} ${a.name}` }))}
-        defaultAccountId={defaults.manual}
-        vendors={vendors}
-        tradeProducts={trade}
-      />
-
-      <h2 className="text-lg font-semibold text-gray-900 mb-3">Catatan saya</h2>
-      {entries.length === 0 ? (
-        <div className="bg-white rounded-xl border border-gray-200 p-8 text-center text-gray-500">Belum ada catatan.</div>
-      ) : (
-        <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-gray-50 text-gray-600 text-left">
-              <tr>
-                <th className="px-4 py-3 font-medium">Tanggal</th>
-                <th className="px-4 py-3 font-medium">Kategori</th>
-                <th className="px-4 py-3 font-medium">Keterangan</th>
-                <th className="px-4 py-3 font-medium text-right">Masuk</th>
-                <th className="px-4 py-3 font-medium text-right">Keluar</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {entries.map((e) => (
-                <tr key={e.id}>
-                  <td className="px-4 py-3 whitespace-nowrap text-gray-600">{fmt(toWibDate(e.date))}</td>
-                  <td className="px-4 py-3 text-gray-900">{e.category}</td>
-                  <td className="px-4 py-3 text-gray-600">
-                    {entryText(e)}
-                    {e.dueDate && (
-                      <span className="ml-1 text-xs font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800">
-                        tempo, jatuh tempo {fmt(toWibDate(e.dueDate))}
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-right text-green-700">{e.type === "in" ? rupiah(e.amount) : ""}</td>
-                  <td className="px-4 py-3 text-right text-red-600">{e.type === "out" ? rupiah(e.amount) : ""}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
-  );
-}
 
 const TRANSFER = "Pindah dana";
 const small = "border border-gray-300 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-green-500";

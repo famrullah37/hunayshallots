@@ -49,7 +49,7 @@ const methodLabel = (m?: string | null) => PAYMENT_METHODS.find((p) => p.value =
  * localOk = false when bawanghunay.com could not be reached, so its paid orders are missing.
  */
 export async function getCashRows(end: Date): Promise<{ rows: CashRow[]; localOk: boolean }> {
-  await requireAdmin();
+  await requirePermission("viewFinance");
   // After go-live only real transactions count (trial data before that day is left out).
   const from = await reportStart();
   const [entries, payments, defaults, vendorPayments] = await Promise.all([
@@ -144,14 +144,14 @@ export async function getCashRows(end: Date): Promise<{ rows: CashRow[]; localOk
 
 /** Transfers between accounts dated before `end`. */
 export async function getTransfers(end: Date) {
-  await requireAdmin();
+  await requirePermission("viewFinance");
   const from = await reportStart();
   return prisma.accountTransfer.findMany({ where: { date: { lt: end, ...(from ? { gte: from } : {}) } }, orderBy: [{ date: "asc" }, { createdAt: "asc" }] });
 }
 
 /** Hand-entered entries dated in [start, end), for the financial report. */
 export async function getCashEntriesBetween(start: Date, end: Date) {
-  await requireAdmin();
+  await requirePermission("viewFinance");
   return prisma.cashEntry.findMany({ where: { date: { gte: clampStart(start, await reportStart()), lt: end } } });
 }
 
@@ -173,17 +173,20 @@ export type CashEntryState = { ok: boolean; message: string } | null;
 export async function addCashEntry(_prev: CashEntryState, formData: FormData): Promise<CashEntryState> {
   const user = await requirePermission("recordCash");
   const isAdmin = user.role === "admin";
+  // Finance (admin or the keuangan department): every category, any date, new vendors.
+  // New stock items and products stay with the admin.
+  const finance = isAdmin || user.role === "keuangan";
   const type = String(formData.get("type") ?? "");
   const category = String(formData.get("category") ?? "");
   const date = String(formData.get("date") ?? "");
   // The amount field may hold "1.250.000": keep digits only.
   let amount = Number(String(formData.get("amount") ?? "").replace(/\D/g, ""));
   if (!isCashType(type)) return { ok: false, message: "Pilih dulu: uang keluar atau uang masuk." };
-  if (!categoriesFor(isAdmin)[type].some((c) => c.name === category))
+  if (!categoriesFor(finance)[type].some((c) => c.name === category))
     return { ok: false, message: "Pilih kategorinya." };
   const today = toWibDate(new Date());
   if (!isDate(date) || date > today) return { ok: false, message: "Tanggal tidak valid atau di masa depan." };
-  if (!isAdmin && date < addDays(today, -STAFF_BACKDATE_DAYS))
+  if (!finance && date < addDays(today, -STAFF_BACKDATE_DAYS))
     return { ok: false, message: `Tanggal paling lama ${STAFF_BACKDATE_DAYS} hari yang lalu. Hubungi admin untuk yang lebih lama.` };
   // amount is a 32-bit Int column: stay well under its 2.1 billion limit.
   const byUnit = formData.get("byUnit") === "1";
@@ -266,7 +269,7 @@ export async function addCashEntry(_prev: CashEntryState, formData: FormData): P
     type === "out" && vendor
       ? (await prisma.vendor.findMany({ select: { id: true, name: true } })).find((v) => vendorKey(v.name) === vendorKey(vendor))
       : undefined;
-  if (type === "out" && vendor && !vendorMatch && !isAdmin)
+  if (type === "out" && vendor && !vendorMatch && !finance)
     return { ok: false, message: `Vendor "${vendor}" belum terdaftar. Pilih dari daftar, atau minta admin menambahkannya.` };
   await prisma.$transaction(async (tx) => {
     let vendorId: string | null = vendorMatch?.id ?? null;

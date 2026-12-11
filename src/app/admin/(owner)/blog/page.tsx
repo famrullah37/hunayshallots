@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/actions/auth";
 import Link from "next/link";
 import Image from "next/image";
 import { getPosts, deletePost } from "@/actions/blog";
@@ -7,6 +8,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Blog | Hunay Admin" };
 
 export default async function AdminBlogPage() {
+  await requireAdmin();
   const posts = await getPosts().catch(() => []);
 
   return (

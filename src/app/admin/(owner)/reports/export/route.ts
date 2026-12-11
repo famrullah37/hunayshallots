@@ -1,5 +1,5 @@
 import ExcelJS from "exceljs";
-import { requireAdmin } from "@/actions/auth";
+import { requirePermission } from "@/actions/auth";
 import { getSalesBetween } from "@/actions/sales";
 import { getProductCosts } from "@/actions/costs";
 import { logActivity } from "@/lib/activity";
@@ -16,7 +16,7 @@ const statusLabel = (s: string) =>
 
 /** Sales report of the chosen period as an Excel file: per product, per order line, per channel. */
 export async function GET(req: Request) {
-  await requireAdmin();
+  await requirePermission("viewFinance");
   const params = new URL(req.url).searchParams;
   const range = resolvePeriod(params.get("period") ?? "month", params.get("from") ?? undefined, params.get("to") ?? undefined);
   const [{ sales, products }, costs] = await Promise.all([getSalesBetween(range.start, range.end), getProductCosts()]);

@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { requireAdmin } from "@/actions/auth";
+import { requirePermission } from "@/actions/auth";
+import { can } from "@/lib/roles";
 import { getVendors, saveVendor, setVendorActive, type VendorRow } from "@/actions/vendors";
 import ActionForm from "@/components/admin/ActionForm";
 import SubmitButton from "@/components/admin/SubmitButton";
@@ -16,7 +17,9 @@ const label = "block text-xs font-medium text-gray-500 mb-1";
 const waLink = (phone: string) => `https://wa.me/${phone.replace(/\D/g, "").replace(/^0/, "62")}`;
 
 export default async function VendorsPage() {
-  await requireAdmin();
+  // Finance keeps the vendor list; the director only reads it.
+  const user = await requirePermission("viewFinance");
+  const canEdit = can(user.role, "manageFinance");
   const vendors = await getVendors();
 
   return (
@@ -121,6 +124,8 @@ export default async function VendorsPage() {
                     </table>
                   </div>
                 )}
+                {canEdit && (
+                <>
                 <details className="mb-2">
                   <summary className="cursor-pointer text-sm font-semibold text-green-700">Ubah data vendor</summary>
                   <div className="mt-3">
@@ -132,16 +137,20 @@ export default async function VendorsPage() {
                     {v.isActive ? "Nonaktifkan (tidak muncul di saran Kas; riwayat tetap ada)" : "Aktifkan lagi"}
                   </button>
                 </form>
+                </>
+                )}
               </div>
             </details>
           ))}
         </div>
       )}
 
-      <div className="bg-white rounded-xl border border-gray-200 p-5">
-        <h2 className="font-semibold text-gray-900 mb-3">Tambah vendor</h2>
-        <VendorForm />
-      </div>
+      {canEdit && (
+        <div className="bg-white rounded-xl border border-gray-200 p-5">
+          <h2 className="font-semibold text-gray-900 mb-3">Tambah vendor</h2>
+          <VendorForm />
+        </div>
+      )}
     </div>
   );
 }

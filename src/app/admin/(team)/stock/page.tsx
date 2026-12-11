@@ -72,7 +72,8 @@ export default async function AdminStockPage({ searchParams }: { searchParams: P
           kind={active}
           canEdit={can(user.role, "editStock")}
           canManage={can(user.role, "manageMaterials")}
-          showPrice={user.role === "admin"}
+          // Purchase prices (FIFO batches): for the people who see the books.
+          showPrice={can(user.role, "viewFinance")}
         />
       )}
     </div>

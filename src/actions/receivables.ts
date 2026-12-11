@@ -1,7 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { requireAdmin } from "@/actions/auth";
+import { requirePermission } from "@/actions/auth";
 import { fetchLocalOrders, localAddress } from "@/lib/bawanghunay";
 import { reportStart } from "@/lib/golive";
 import { STOCK_OUT_STATUSES } from "@/lib/status";
@@ -40,7 +40,7 @@ const digits = (s: string | null | undefined) => (s ?? "").replace(/\D/g, "").re
  * grouped per buyer (by phone, else by name). Follows the go-live date like the reports.
  */
 export async function getReceivables(): Promise<ReceivableCustomer[]> {
-  await requireAdmin();
+  await requirePermission("viewFinance");
   const from = await reportStart();
   const since = from ? { gte: from } : undefined;
   const statuses = [...STOCK_OUT_STATUSES];

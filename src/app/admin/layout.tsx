@@ -11,12 +11,14 @@ import { formatWibDate } from "@/lib/period";
 type Item = { href: string; label: string; roles: Role[]; match?: string[] };
 type Entry = Item | { label: string; adminLabel?: string; roles: Role[]; children: Item[] };
 
-const ALL: Role[] = ["admin", "produksi", "kasir", "gudang"];
+const ALL: Role[] = ["admin", "produksi", "kasir", "gudang", "keuangan", "direktur"];
+// Finance department and the director (read only) see the books; the admin sees everything.
+const BOOKS: Role[] = ["admin", "keuangan", "direktur"];
 
 // Menu in the order the work flows: sell → produce → stock → money → settings. Groups open as a
 // dropdown; a group with one item for a role shows as a plain link. The POS button sits apart.
 const NAV: Entry[] = [
-  { href: "/admin", label: "Dashboard", roles: ["admin"] },
+  { href: "/admin", label: "Dashboard", roles: BOOKS },
   {
     label: "Penjualan",
     roles: ALL,
@@ -24,12 +26,12 @@ const NAV: Entry[] = [
       { href: "/admin/orders", label: "Pesanan", roles: ALL },
       { href: "/admin/quotation", label: "Quotation", roles: ["admin"] },
       { href: "/admin/voucher", label: "Voucher", roles: ["admin"] },
-      { href: "/admin/pos/tutup", label: "Tutup Kasir", roles: ["admin"] },
+      { href: "/admin/pos/tutup", label: "Tutup Kasir", roles: BOOKS },
       { href: "/admin/customers", label: "Pelanggan", roles: ["admin", "produksi", "kasir"] },
       { href: "/admin/inquiries", label: "Permintaan Ekspor (RFQ)", roles: ["admin", "produksi"] },
     ],
   },
-  { href: "/admin/production", label: "Produksi", roles: ["admin", "produksi", "gudang"] },
+  { href: "/admin/production", label: "Produksi", roles: ["admin", "produksi", "gudang", "direktur"] },
   {
     label: "Stok",
     roles: ALL,
@@ -41,19 +43,18 @@ const NAV: Entry[] = [
   },
   {
     label: "Keuangan",
-    roles: ["admin"],
+    roles: BOOKS,
     children: [
-      { href: "/admin/cash", label: "Kas (catat & buku kas)", roles: ["admin"] },
-      { href: "/admin/piutang", label: "Piutang", roles: ["admin"] },
-      { href: "/admin/hutang", label: "Hutang", roles: ["admin"] },
-      { href: "/admin/reports", label: "Laporan Penjualan", roles: ["admin"] },
-      { href: "/admin/finance", label: "Laba Rugi", roles: ["admin"] },
-      { href: "/admin/neraca", label: "Neraca", roles: ["admin"] },
-      { href: "/admin/cash/vendor", label: "Data Vendor", roles: ["admin"] },
+      { href: "/admin/cash", label: "Kas (catat & buku kas)", roles: BOOKS },
+      { href: "/admin/piutang", label: "Piutang", roles: BOOKS },
+      { href: "/admin/hutang", label: "Hutang", roles: BOOKS },
+      { href: "/admin/reports", label: "Laporan Penjualan", roles: BOOKS },
+      { href: "/admin/finance", label: "Laba Rugi", roles: BOOKS },
+      { href: "/admin/neraca", label: "Neraca", roles: BOOKS },
+      { href: "/admin/cash/vendor", label: "Data Vendor", roles: BOOKS },
       { href: "/admin/cash/akun", label: "Akun Kas, Bank & QRIS", roles: ["admin"] },
     ],
   },
-  { href: "/admin/cash", label: "Catat Kas", roles: ["produksi", "kasir", "gudang"] },
   {
     label: "Lainnya",
     adminLabel: "Pengaturan",
@@ -61,7 +62,7 @@ const NAV: Entry[] = [
     children: [
       { href: "/admin/products", label: "Produk", roles: ["admin", "produksi"] },
       { href: "/admin/users", label: "Tim", roles: ["admin"] },
-      { href: "/admin/log", label: "Log Aktivitas", roles: ["admin"] },
+      { href: "/admin/log", label: "Log Aktivitas", roles: ["admin", "direktur"] },
       { href: "/admin/settings", label: "Pengaturan", roles: ["admin"] },
       { href: "/admin/blog", label: "Blog", roles: ["admin"] },
       { href: "/admin/videos", label: "Video", roles: ["admin"] },

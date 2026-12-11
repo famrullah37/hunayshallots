@@ -1,4 +1,4 @@
-import { requireAdmin } from "@/actions/auth";
+import { requirePermission } from "@/actions/auth";
 import { reportStart } from "@/lib/golive";
 import Link from "next/link";
 import FinanceTabs from "@/components/admin/FinanceTabs";
@@ -28,7 +28,7 @@ type Item = { label: string; value: number; sub?: string };
  */
 export default async function BalanceSheetPage() {
   // Checked here too, not only in the (owner) layout: a page must not rely on its layout for auth.
-  await requireAdmin();
+  await requirePermission("viewFinance");
   const today = toWibDate(new Date());
   const end = startOf(addDays(today, 1));
   const from = await reportStart();

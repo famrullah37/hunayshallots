@@ -1,5 +1,5 @@
 import { getPayableTotals } from "@/actions/payables";
-import { requireAdmin } from "@/actions/auth";
+import { requirePermission } from "@/actions/auth";
 import Link from "next/link";
 import { getSalesBetween } from "@/actions/sales";
 import { getProductCosts } from "@/actions/costs";
@@ -23,7 +23,7 @@ const DAYS = 14;
  */
 export default async function AdminDashboard() {
   // Checked here too, not only in the (owner) layout: a page must not rely on its layout for auth.
-  await requireAdmin();
+  await requirePermission("viewDashboard");
   const today = toWibDate(new Date());
   const monthStart = `${today.slice(0, 7)}-01`;
   const end = startOf(addDays(today, 1));

@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/actions/auth";
 import { getUsers, createUser, setUserActive, resetUserPassword } from "@/actions/users";
 import { ROLES, isRole, roleLabel } from "@/lib/roles";
 import { CreateUserForm, ResetPasswordForm } from "@/components/admin/UserForms";
@@ -6,6 +7,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Tim | Hunay Admin" };
 
 export default async function AdminUsersPage() {
+  await requireAdmin();
   const users = await getUsers().catch(() => []);
 
   return (

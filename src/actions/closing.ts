@@ -14,7 +14,7 @@ const CASH_SHORT = "Selisih kas kurang";
 
 /** POS sales of one WIB day (not cancelled), split by payment method, with items sold. */
 export async function getPosDaySummary(date: string) {
-  await requirePermission("closeCash");
+  await requirePermission("viewClosing");
   const orders = await prisma.marketplaceOrder.findMany({
     where: { channel: "pos", status: { not: "batal" }, createdAt: { gte: startOf(date), lt: startOf(addDays(date, 1)) } },
     orderBy: { createdAt: "asc" },
@@ -70,12 +70,12 @@ export async function getPosDaySummary(date: string) {
 }
 
 export async function getClosing(date: string) {
-  await requirePermission("closeCash");
+  await requirePermission("viewClosing");
   return prisma.cashClosing.findUnique({ where: { date: startOf(date) } });
 }
 
 export async function getRecentClosings(take = 30) {
-  await requirePermission("closeCash");
+  await requirePermission("viewClosing");
   return prisma.cashClosing.findMany({ orderBy: { date: "desc" }, take });
 }
 

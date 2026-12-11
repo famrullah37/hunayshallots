@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { requireAdmin } from "@/actions/auth";
+import { requirePermission } from "@/actions/auth";
+import { can } from "@/lib/roles";
 import FinanceTabs from "@/components/admin/FinanceTabs";
 import ActionForm from "@/components/admin/ActionForm";
 import SubmitButton from "@/components/admin/SubmitButton";
@@ -17,7 +18,9 @@ const input = "w-full border border-gray-300 rounded-lg px-3 py-2 text-sm";
 
 /** What is still owed to vendors for tempo purchases, per vendor, earliest due first; pay or undo. */
 export default async function PayablesPage() {
-  await requireAdmin();
+  const user = await requirePermission("viewFinance");
+  const canPay = can(user.role, "manageFinance");
+  const isAdmin = user.role === "admin";
   const [{ open, total }, payments, accounts] = await Promise.all([getPayables(), getVendorPayments(), getAccounts()]);
   const active = accounts.filter((a) => a.isActive);
   const accountName = new Map(accounts.map((a) => [a.id, a.name]));
@@ -104,7 +107,7 @@ export default async function PayablesPage() {
                           <span className={`ml-1 text-xs px-1.5 py-0.5 rounded-full font-semibold ${due.className}`}>{due.text}</span>
                         </td>
                         <td className="px-4 py-2 text-right">
-                          {l.paid === 0 && (
+                          {isAdmin && l.paid === 0 && (
                             <DeleteButton
                               action={deleteCashEntry.bind(null, l.id)}
                               confirmMessage="Hapus pembelian tempo ini? Stoknya ikut dikurangi lagi."
@@ -119,6 +122,7 @@ export default async function PayablesPage() {
                   })}
                 </tbody>
               </table>
+              {canPay && (
               <div className="border-t border-gray-100 px-4 py-3">
                 {active.length === 0 ? (
                   <p className="text-sm text-amber-700">Belum ada akun kas / bank. Tambahkan di Keuangan → Kas → Kelola akun.</p>
@@ -153,6 +157,7 @@ export default async function PayablesPage() {
                 )}
                 <p className="mt-1 text-xs text-gray-500">Bisa dicicil. Pembayaran dipakai untuk pembelian yang jatuh temponya paling dekat dulu.</p>
               </div>
+              )}
             </section>
           ))}
         </div>
@@ -185,6 +190,7 @@ export default async function PayablesPage() {
                     <td className="px-4 py-2 whitespace-nowrap">{(p.accountId && accountName.get(p.accountId)) ?? "-"}</td>
                     <td className="px-4 py-2 text-right whitespace-nowrap">{formatIDR(p.amount)}</td>
                     <td className="px-4 py-2 text-right">
+                      {canPay && (
                       <DeleteButton
                         action={deleteVendorPayment.bind(null, p.id)}
                         confirmMessage={`Batalkan pembayaran ${formatIDR(p.amount)} ke ${p.vendor ?? "vendor"}? Hutangnya terbuka lagi dan uangnya kembali ke akun.`}
@@ -192,6 +198,7 @@ export default async function PayablesPage() {
                       >
                         Batalkan
                       </DeleteButton>
+                      )}
                     </td>
                   </tr>
                 ))}

@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/actions/auth";
 import Link from "next/link";
 import { getQuotations } from "@/actions/quotations";
 import { formatIDR } from "@/lib/currency";
@@ -8,6 +9,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Quotation | Hunay Admin" };
 
 export default async function QuotationListPage() {
+  await requireAdmin();
   const list = await getQuotations();
   const today = toWibDate(new Date());
 

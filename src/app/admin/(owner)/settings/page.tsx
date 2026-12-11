@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/actions/auth";
 import { getUsdRate, updateUsdRate } from "@/actions/settings";
 import { getPlatformFeeRates, updatePlatformFeeRates } from "@/actions/costs";
 import { getGoLiveSettings, getResetPreview, resetTrialData, saveGoLiveDate } from "@/actions/golive";
@@ -10,6 +11,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Pengaturan | Hunay Admin" };
 
 export default async function SettingsPage() {
+  await requireAdmin();
   const [{ rate: usdRate, updatedAt }, feeRates, goLive] = await Promise.all([getUsdRate(), getPlatformFeeRates(), getGoLiveSettings()]);
   const preview = goLive.live ? [] : await getResetPreview();
 

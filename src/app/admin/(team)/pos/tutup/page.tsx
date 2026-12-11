@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { requirePermission } from "@/actions/auth";
+import { can } from "@/lib/roles";
 import { deleteClosing, getClosing, getPosDaySummary, getRecentClosings } from "@/actions/closing";
 import CloseCashForm from "@/components/admin/CloseCashForm";
 import DeleteButton from "@/components/admin/DeleteButton";
@@ -11,12 +12,15 @@ export const metadata = { title: "Tutup Kasir | Hunay Admin" };
 const rupiah = (n: number) => `Rp ${n.toLocaleString("id-ID")}`;
 
 export default async function CloseCashPage({ searchParams }: { searchParams: Promise<{ tanggal?: string }> }) {
-  const user = await requirePermission("closeCash");
+  const user = await requirePermission("viewClosing");
   const isAdmin = user.role === "admin";
+  // Admin, finance and director check the till: any date, per cashier, every receipt.
+  const reviewer = user.role !== "kasir";
+  const canClose = can(user.role, "closeCash");
   const today = toWibDate(new Date());
   const { tanggal } = await searchParams;
   // Staff close today only; the admin can look back and close a missed day.
-  const date = isAdmin && isDate(tanggal) && tanggal <= today ? tanggal : today;
+  const date = reviewer && isDate(tanggal) && tanggal <= today ? tanggal : today;
 
   const [summary, closing, history] = await Promise.all([getPosDaySummary(date), getClosing(date), getRecentClosings()]);
 
@@ -24,10 +28,10 @@ export default async function CloseCashPage({ searchParams }: { searchParams: Pr
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          {!isAdmin && <Link href="/admin/pos" className="text-sm text-gray-500 hover:text-green-700">← POS</Link>}
+          {!reviewer && <Link href="/admin/pos" className="text-sm text-gray-500 hover:text-green-700">← POS</Link>}
           <h1 className="text-2xl font-bold text-gray-900">Tutup Kasir · {formatWibDate(date)}</h1>
         </div>
-        {isAdmin && (
+        {reviewer && (
           <form className="flex items-center gap-2">
             <input type="date" name="tanggal" defaultValue={date} max={today} className="border border-gray-300 rounded-lg px-2 py-1.5 text-sm" />
             <button className="px-3 py-1.5 rounded-lg border border-gray-300 text-sm">Lihat</button>
@@ -60,7 +64,7 @@ export default async function CloseCashPage({ searchParams }: { searchParams: Pr
         </details>
       )}
 
-      {isAdmin && summary.cashiers.length > 0 && (
+      {reviewer && summary.cashiers.length > 0 && (
         <section className="bg-white rounded-xl border border-gray-200 p-4">
           <h2 className="text-sm font-semibold text-gray-700 mb-2">Per kasir</h2>
           <table className="w-full text-sm">
@@ -88,7 +92,7 @@ export default async function CloseCashPage({ searchParams }: { searchParams: Pr
         </section>
       )}
 
-      {isAdmin && summary.sales.length > 0 && (
+      {reviewer && summary.sales.length > 0 && (
         <details className="bg-white rounded-xl border border-gray-200 p-4">
           <summary className="cursor-pointer text-sm font-semibold text-gray-700">Semua transaksi ({summary.sales.length})</summary>
           <div className="overflow-x-auto">
@@ -145,6 +149,8 @@ export default async function CloseCashPage({ searchParams }: { searchParams: Pr
               </p>
             )}
           </div>
+        ) : !canClose ? (
+          <p className="text-sm text-gray-500">Belum ditutup. Kasir menutup kasir di akhir hari; admin bisa menutup hari yang terlewat.</p>
         ) : (
           <>
             <h2 className="font-semibold text-gray-900 mb-1">Hitung uang di laci</h2>
@@ -181,7 +187,7 @@ export default async function CloseCashPage({ searchParams }: { searchParams: Pr
                 {history.map((c) => (
                   <tr key={c.id}>
                     <td className="px-4 py-2 whitespace-nowrap">
-                      {isAdmin ? (
+                      {reviewer ? (
                         <Link href={`/admin/pos/tutup?tanggal=${toWibDate(c.date)}`} className="text-green-700 hover:underline">
                           {formatWibDate(toWibDate(c.date))}
                         </Link>

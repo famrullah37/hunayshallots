@@ -201,7 +201,7 @@ export async function deleteOpname(id: string): Promise<string | void> {
 
 /** Sum of stock take differences dated in [start, end), for Laba Rugi (negative = loss). */
 export async function getOpnameValueBetween(start: Date, end: Date) {
-  await requireAdmin();
+  await requirePermission("viewFinance");
   const rows = await prisma.stockOpname.findMany({ where: { date: { gte: clampStart(start, await reportStart()), lt: end } }, select: { totalValue: true } });
   return rows.reduce((s, r) => s + r.totalValue, 0);
 }

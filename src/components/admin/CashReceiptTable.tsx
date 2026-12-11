@@ -29,6 +29,7 @@ const blank = (key: number, category: string): Row => ({ key, category, item: ""
 export default function CashReceiptTable({
   type,
   isAdmin,
+  finance,
   today,
   materials,
   accounts,
@@ -39,6 +40,7 @@ export default function CashReceiptTable({
   /** "out" = Pengeluaran tab, "in" = Pemasukan tab. */
   type: CashType;
   isAdmin: boolean;
+  finance: boolean;
   today: string;
   materials: StockOption[];
   accounts: { id: string; name: string }[];
@@ -58,7 +60,7 @@ export default function CashReceiptTable({
   const [tempo, setTempo] = useState(false);
   const [dueDate, setDueDate] = useState("");
   const [newVendor, setNewVendor] = useState(false);
-  const cats = categoriesFor(isAdmin)[type];
+  const cats = categoriesFor(finance)[type];
   const firstCategory = cats[0]?.name ?? "";
   const out = type === "out";
   const picked = out && !newVendor ? vendors.find((v) => v.name === vendor) : undefined;
@@ -279,7 +281,7 @@ export default function CashReceiptTable({
                       {v.contactPerson ? ` (${v.contactPerson})` : ""}
                     </option>
                   ))}
-                  {isAdmin && <option value="__new">+ Vendor baru…</option>}
+                  {finance && <option value="__new">+ Vendor baru…</option>}
                 </select>
               )}
               {picked && (
@@ -293,7 +295,7 @@ export default function CashReceiptTable({
                     .join(" · ")}
                 </span>
               )}
-              {!isAdmin && vendors.length === 0 && (
+              {!finance && vendors.length === 0 && (
                 <span className="mt-1 block text-xs text-amber-700">Belum ada vendor. Minta admin menambah di Data vendor.</span>
               )}
             </>

@@ -3,7 +3,7 @@
 import { logActivity } from "@/lib/activity";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { requireAdmin } from "@/actions/auth";
+import { requirePermission } from "@/actions/auth";
 import { toWibDate } from "@/lib/period";
 import { phoneKey, vendorKey } from "@/lib/vendor";
 
@@ -44,7 +44,7 @@ const receiptRef = (note: string | null) => note?.match(/Nota [^·]+/)?.[0].trim
 
 /** Vendors with their purchase count, total and last purchase. Admin only (prices). */
 export async function getVendors(): Promise<VendorRow[]> {
-  await requireAdmin();
+  await requirePermission("viewFinance");
   const [vendors, entries] = await Promise.all([
     prisma.vendor.findMany({ orderBy: [{ isActive: "desc" }, { name: "asc" }] }),
     prisma.cashEntry.findMany({
@@ -90,7 +90,7 @@ export async function getVendors(): Promise<VendorRow[]> {
 
 /** Create, or update when formData has an id. Renaming also renames it on past purchases. */
 export async function saveVendor(_prev: FormResult, formData: FormData): Promise<FormResult> {
-  await requireAdmin();
+  await requirePermission("manageFinance");
   const id = String(formData.get("id") ?? "");
   const text = (k: string, max: number) => String(formData.get(k) ?? "").trim().replace(/\s+/g, " ").slice(0, max) || null;
   const name = text("name", 100);
@@ -131,7 +131,7 @@ export async function saveVendor(_prev: FormResult, formData: FormData): Promise
 }
 
 export async function setVendorActive(id: string, isActive: boolean) {
-  await requireAdmin();
+  await requirePermission("manageFinance");
   await prisma.vendor.updateMany({ where: { id }, data: { isActive } });
   await logActivity("vendor", isActive ? "aktifkan" : "nonaktifkan", `Vendor ${(await prisma.vendor.findUnique({ where: { id }, select: { name: true } }))?.name ?? id}`, id);
   revalidatePath("/admin/cash/vendor");

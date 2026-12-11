@@ -1,7 +1,7 @@
 "use server";
 
 import { clampStart, reportStart } from "@/lib/golive";
-import { requireAdmin } from "@/actions/auth";
+import { requirePermission } from "@/actions/auth";
 import { getOrdersBetween } from "@/actions/order";
 import { getMarketplaceOrdersBetween } from "@/actions/marketplace";
 import { getProducts } from "@/actions/products";
@@ -14,7 +14,7 @@ import { toSales } from "@/lib/sales";
  * localOk = false when bawanghunay.com could not be reached, so its orders are missing.
  */
 export async function getSalesBetween(requestedStart: Date, end: Date) {
-  await requireAdmin();
+  await requirePermission("viewFinance");
   const start = clampStart(requestedStart, await reportStart());
   const [exportOrders, localOrders, manualOrders, products, payments] = await Promise.all([
     getOrdersBetween(start, end).catch(() => []),
