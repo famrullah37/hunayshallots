@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requirePermission } from "@/actions/auth";
-import { CANCELLED, GROUP_OF, getCustomerOrders, normalizePhone } from "@/lib/customers";
+import { CANCELLED, GROUP_OF, LAPSED_DAYS, getCustomerOrders, normalizePhone, summarizeCustomers } from "@/lib/customers";
 import { CHANNEL_LABELS } from "@/lib/sales";
 import { statusText } from "@/lib/order-ref";
 import type { StockChannel } from "@/lib/stock";
@@ -26,6 +26,12 @@ export default async function CustomerDetailPage({ params }: { params: Promise<{
   if (orders.length === 0) notFound();
 
   const counted = orders.filter((o) => !CANCELLED.includes(o.status));
+  const summary = summarizeCustomers(orders)[0];
+  const KIND = {
+    baru: { label: "Baru (sekali beli)", className: "bg-gray-100 text-gray-600" },
+    ulang: { label: `Pelanggan ulang · ${summary?.visits ?? 0}× beli`, className: "bg-blue-100 text-blue-700" },
+    setia: { label: `Pelanggan setia · ${summary?.visits ?? 0}× beli`, className: "bg-amber-100 text-amber-800" },
+  };
   const latest = orders[0];
   const name = orders.find((o) => o.name)?.name ?? "";
   const address = orders.find((o) => o.address)?.address ?? "";
@@ -73,6 +79,16 @@ export default async function CustomerDetailPage({ params }: { params: Promise<{
       <div className="mt-2 mb-5 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">{name || "(tanpa nama)"}</h1>
+          {summary && (
+            <div className="mt-1 flex flex-wrap gap-2">
+              <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${KIND[summary.kind].className}`}>{KIND[summary.kind].label}</span>
+              {summary.lapsed && (
+                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-red-100 text-red-700">
+                  {summary.daysSinceLast} hari tidak beli (&gt; {LAPSED_DAYS} hari) — sapa lewat WhatsApp
+                </span>
+              )}
+            </div>
+          )}
           <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
             <a href={`https://wa.me/${key}`} target="_blank" rel="noopener noreferrer" className="text-green-700 underline">
               {latest.phone}

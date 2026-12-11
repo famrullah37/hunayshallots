@@ -103,6 +103,7 @@ export default async function ProductionPage() {
     getOrderDemand(),
   ]);
   const matById = new Map(materials.map((m) => [m.id, m]));
+  const stockOf = new Map(products.map((p) => [p.id, p.stock]));
   // Stock promised to open POs: it only leaves the stock when the PO is done.
   const reserved: Record<string, number> = {};
   for (const po of open)
@@ -454,13 +455,14 @@ export default async function ProductionPage() {
                       {po.doneAt ? `${formatWibDate(toWibDate(po.doneAt))}${po.doneBy ? ` · ${po.doneBy}` : ""}` : "—"}
                     </td>
                     <td className="px-4 py-2 text-right">
-                      {canCreate && po.status === "selesai" && (
+                      {/* Undo a PO marked Selesai by mistake; only while its goods are still in stock. */}
+                      {canCreate && po.status === "selesai" && (stockOf.get(po.productId) ?? Infinity) >= (po.producedQty ?? 0) && (
                         <DeleteButton
                           action={cancelProductionOrder.bind(null, po.id)}
-                          confirmMessage={`Batalkan ${po.number}? Stok ${po.productName} dikurangi ${po.producedQty} pcs dan bahan/kemasan dikembalikan.`}
-                          className="text-xs text-red-600 hover:underline"
+                          confirmMessage={`Batalkan ${po.number} yang sudah selesai? Pakai ini hanya kalau PO salah ditandai selesai: stok ${po.productName} dikurangi ${po.producedQty} pcs dan bahan/kemasan dikembalikan.`}
+                          className="whitespace-nowrap rounded-lg border border-gray-300 bg-white px-2.5 py-1 text-xs font-medium text-gray-600 hover:border-red-300 hover:bg-red-50 hover:text-red-700"
                         >
-                          Batalkan
+                          ↩ Batalkan selesai
                         </DeleteButton>
                       )}
                     </td>

@@ -230,8 +230,15 @@ export async function cancelProductionOrder(id: string) {
     const po = await tx.productionOrder.findUnique({ where: { id } });
     if (!po || po.status === "batal") return null;
     if (po.status === "selesai") {
+      // Only while the goods are still in stock: once sold, undoing would make the stock negative.
+      if (po.producedQty) {
+        const taken = await tx.product.updateMany({
+          where: { id: po.productId, stock: { gte: po.producedQty } },
+          data: { stock: { decrement: po.producedQty } },
+        });
+        if (taken.count === 0) return null;
+      }
       await reverseMovements(tx, "po", po.id);
-      if (po.producedQty) await tx.product.updateMany({ where: { id: po.productId }, data: { stock: { decrement: po.producedQty } } });
     }
     await tx.productionOrder.update({ where: { id }, data: { status: "batal" } });
     return po;
