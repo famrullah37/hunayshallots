@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/actions/auth";
 import { logActivity } from "@/lib/activity";
 import { formatIDR } from "@/lib/currency";
+import { spreadDiscount } from "@/lib/voucher";
 import { addDays, isDate, startOf, toWibDate } from "@/lib/period";
 
 export type FormResult = { ok: boolean; message: string } | null;
@@ -56,6 +57,9 @@ export async function saveQuotation(_prev: FormResult, formData: FormData): Prom
   const discount = int(formData.get("discount"));
   const subtotal = items.reduce((t, i) => t + i.price * i.quantity, 0);
   const total = Math.max(subtotal + shippingCost - discount, 0);
+  // total is a 32-bit Int column.
+  if (subtotal + shippingCost > 2_000_000_000) return { ok: false, message: "Total quotation terlalu besar." };
+  if (discount > subtotal) return { ok: false, message: "Diskon lebih besar dari harga barang." };
   const valid = String(formData.get("validUntil") ?? "");
   const validUntil = startOf(isDate(valid) ? valid : addDays(toWibDate(new Date()), 14));
   const data = {
@@ -119,7 +123,16 @@ export async function acceptQuotation(id: string) {
   const q = await prisma.quotation.findUnique({ where: { id } });
   if (!q || q.status === "diterima") return;
   const items = q.items as QuotationItem[];
+  // The quotation discount is spread over the item prices (like a POS voucher), so sales reports
+  // and margins show what the reseller really pays for the goods; shipping stays on top in total.
+  const orderItems = spreadDiscount(
+    items.map((i) => ({ productId: i.productId, name: i.name, quantity: i.quantity, price: i.price })),
+    Math.min(q.discount ?? 0, items.reduce((t, i) => t + i.price * i.quantity, 0)),
+  );
   const order = await prisma.$transaction(async (tx) => {
+    // Claim the quotation first: a double click must not create two orders.
+    const claimed = await tx.quotation.updateMany({ where: { id, status: { not: "diterima" } }, data: { status: "diterima" } });
+    if (!claimed.count) return null;
     const order = await tx.marketplaceOrder.create({
       data: {
         channel: "reseller",
@@ -128,7 +141,7 @@ export async function acceptQuotation(id: string) {
         customerName: q.company ? `${q.customerName} (${q.company})` : q.customerName,
         customerPhone: q.phone,
         address: q.address,
-        items: items.map((i) => ({ productId: i.productId, name: i.name, quantity: i.quantity, price: i.price })),
+        items: orderItems,
         total: q.total,
         notes: [`Dari quotation ${q.number}`, q.shippingCost ? `ongkir ${formatIDR(q.shippingCost)}` : "", q.discount ? `diskon ${formatIDR(q.discount)}` : "", q.notes]
           .filter(Boolean)
@@ -136,9 +149,10 @@ export async function acceptQuotation(id: string) {
         status: "baru",
       },
     });
-    await tx.quotation.update({ where: { id }, data: { status: "diterima", orderId: order.id } });
+    await tx.quotation.update({ where: { id }, data: { orderId: order.id } });
     return order;
   });
+  if (!order) return;
   refresh(id);
   revalidatePath("/admin/orders");
   revalidatePath("/admin/production");

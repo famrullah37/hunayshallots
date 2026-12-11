@@ -87,11 +87,12 @@ export async function getCashRows(end: Date): Promise<{ rows: CashRow[]; localOk
       amount: typeof o.total === "number" && o.total > 0 ? o.total : undefined,
     });
   // TikTok Shop / Shopee pay out the order minus their fee: that is what reaches the bank.
+  // The order total also holds shipping the buyer paid on top (reseller quotations).
   for (const o of manualOrders)
     detail.set(paymentKey(o.channel, o.id), {
       label: o.customerName || o.externalId,
       method: o.paymentMethod,
-      amount: o.platformFee > 0 ? Math.max(o.total - o.platformFee, 0) : undefined,
+      amount: Math.max(o.total - o.platformFee, 0),
     });
 
   const orderRows: CashRow[] = sales

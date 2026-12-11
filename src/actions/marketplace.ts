@@ -330,11 +330,19 @@ export async function updateMarketplaceOrderStatus(id: string, status: string): 
   let order;
   try {
   order = await prisma.$transaction(async (tx) => {
+    const before = await tx.marketplaceOrder.findUnique({ where: { id }, select: { status: true } });
     const order = await tx.marketplaceOrder.update({
       where: { id },
       data: { status, handledBy: status === "baru" ? null : user.name },
     });
     await applyStock(tx, order.channel as StockChannel, id, order.items as MarketplaceItem[], status);
+    // A cancelled sale gives its voucher use back; un-cancelling takes it again.
+    if (order.voucherCode && before && (before.status === "batal") !== (status === "batal")) {
+      await tx.voucher.updateMany({
+        where: { code: order.voucherCode, ...(status === "batal" ? { used: { gt: 0 } } : {}) },
+        data: { used: { increment: status === "batal" ? -1 : 1 } },
+      });
+    }
     return order;
   });
   } catch (e) {
