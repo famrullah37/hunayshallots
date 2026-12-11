@@ -49,6 +49,7 @@ function readProduct(formData: FormData) {
     descriptionEn: text(formData, "descriptionEn", 5000) || null,
     price,
     exportPrice: optionalInt(formData.get("exportPrice")),
+    resellerPrice: optionalInt(formData.get("resellerPrice")),
     weight,
     grossWeight: optionalInt(formData.get("grossWeight"), 1_000_000),
     category,

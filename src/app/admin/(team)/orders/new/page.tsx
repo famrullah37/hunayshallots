@@ -25,7 +25,7 @@ export default async function NewMarketplaceOrderPage({ searchParams }: { search
         </div>
       )}
       <MarketplaceOrderForm
-        products={products.map((p) => ({ id: p.id, nameId: p.nameId, price: p.price, stock: p.stock }))}
+        products={products.map((p) => ({ id: p.id, nameId: p.nameId, price: p.price, resellerPrice: p.resellerPrice, stock: p.stock }))}
         action={createMarketplaceOrder}
         feeRates={feeRates}
       />

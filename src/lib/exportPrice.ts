@@ -9,8 +9,8 @@ export function withExportPrice<T extends { price: number; exportPrice: number |
  * fields left out, so shared stock, the retail price behind the export price and POS settings
  * are not sent to every visitor.
  */
-export function publicProduct<T extends { price: number; exportPrice: number | null; stock?: number; showInPos?: boolean }>(p: T) {
+export function publicProduct<T extends { price: number; exportPrice: number | null; stock?: number; showInPos?: boolean; resellerPrice?: number | null }>(p: T) {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { stock, showInPos, exportPrice, ...rest } = withExportPrice(p);
+  const { stock, showInPos, exportPrice, resellerPrice, ...rest } = withExportPrice(p);
   return rest;
 }

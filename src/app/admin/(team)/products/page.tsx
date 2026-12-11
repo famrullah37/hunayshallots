@@ -73,6 +73,11 @@ export default async function AdminProductsPage() {
                         Ekspor: Rp {product.exportPrice.toLocaleString("id-ID")}
                       </p>
                     )}
+                    {product.resellerPrice != null && (
+                      <p className="text-xs text-gray-400">
+                        Reseller: Rp {product.resellerPrice.toLocaleString("id-ID")}
+                      </p>
+                    )}
                   </td>
                   {isAdmin && (
                     <td className="px-4 py-3">

@@ -18,7 +18,7 @@ function SubmitButton() {
   );
 }
 
-type ProductOption = { id: string; nameId: string; price: number; stock: number };
+type ProductOption = { id: string; nameId: string; price: number; resellerPrice: number | null; stock: number };
 type Row = { key: number; productId: string; quantity: number; price: number };
 
 const input =
@@ -48,6 +48,8 @@ export default function MarketplaceOrderForm({
   const total = rows.reduce((sum, r) => sum + r.price * r.quantity, 0);
   const rate = channel === "tiktok" ? feeRates.tiktok : channel === "shopee" ? feeRates.shopee : 0;
   const fee = feeTyped ?? Math.round((total * rate) / 100);
+  // Reseller / B2B orders start at the reseller price (when one is set), other channels at the normal price.
+  const priceFor = (p: ProductOption | undefined, ch: string) => (p ? (ch === "reseller" ? (p.resellerPrice ?? p.price) : p.price) : 0);
 
   return (
     <form action={action} className="bg-white rounded-xl border border-gray-200 p-6 space-y-5">
@@ -59,7 +61,15 @@ export default function MarketplaceOrderForm({
             required
             value={channel}
             onChange={(e) => {
-              setChannel(e.target.value);
+              const next = e.target.value;
+              // Lines still at the old channel's price follow the new channel; typed prices stay.
+              setRows((rs) =>
+                rs.map((r) => {
+                  const p = products.find((x) => x.id === r.productId);
+                  return p && r.price === priceFor(p, channel) ? { ...r, price: priceFor(p, next) } : r;
+                }),
+              );
+              setChannel(next);
               setFeeTyped(null);
             }}
             className={input}
@@ -168,7 +178,7 @@ export default function MarketplaceOrderForm({
                   value={r.productId}
                   onChange={(e) => {
                     const p = products.find((x) => x.id === e.target.value);
-                    update(r.key, { productId: e.target.value, price: p?.price ?? 0 });
+                    update(r.key, { productId: e.target.value, price: priceFor(p, channel) });
                   }}
                   className={`${input} col-span-12 md:col-span-6`}
                 >

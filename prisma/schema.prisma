@@ -16,6 +16,8 @@ model Product {
   descriptionEn String?  @map("description_en")
   price         Int
   exportPrice   Int?     @map("export_price") // IDR; null = same as price
+  // Price for resellers (Reseller / B2B orders, quotations). Null = the normal price. Never public.
+  resellerPrice Int?     @map("reseller_price")
   // Shared stock for all channels (both websites, TikTok Shop, Shopee); see src/lib/stock.ts.
   stock         Int      @default(0)
   category      String

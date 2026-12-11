@@ -18,7 +18,7 @@ export default async function EditQuotationPage({ params }: { params: Promise<{ 
   if (!q || q.status === "diterima") notFound();
   const products = await prisma.product.findMany({
     where: { OR: [{ isActive: true }, { showInPos: true }] },
-    select: { id: true, nameId: true, price: true, stock: true },
+    select: { id: true, nameId: true, price: true, resellerPrice: true, stock: true },
     orderBy: [{ sortOrder: "asc" }, { nameId: "asc" }],
   });
   return (
@@ -28,7 +28,8 @@ export default async function EditQuotationPage({ params }: { params: Promise<{ 
       </Link>
       <h1 className="text-2xl font-bold text-gray-900 mt-2 mb-6">Ubah quotation {q.number}</h1>
       <QuotationForm
-        products={products.map((p) => ({ id: p.id, name: p.nameId, price: p.price, stock: p.stock }))}
+        // Quotations go to resellers / bulk buyers: the reseller price is the starting price.
+        products={products.map((p) => ({ id: p.id, name: p.nameId, price: p.resellerPrice ?? p.price, stock: p.stock }))}
         defaultValidUntil={addDays(toWibDate(new Date()), DEFAULT_VALID_DAYS)}
         defaultTerms={DEFAULT_PAYMENT_TERMS}
         quotation={{
