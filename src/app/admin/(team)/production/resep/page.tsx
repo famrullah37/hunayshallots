@@ -19,8 +19,9 @@ export default async function RecipePage() {
   const [recipes, materials, products] = await Promise.all([
     getRecipes(),
     prisma.material.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }),
+    // Same products as the PO form: packed here (website or POS), not bought-in trading goods.
     prisma.product.findMany({
-      where: { isActive: true },
+      where: { OR: [{ isActive: true }, { showInPos: true }], NOT: { category: "dagangan" } },
       select: { id: true, nameId: true, weight: true, grossWeight: true },
       orderBy: [{ sortOrder: "asc" }, { nameId: "asc" }],
     }),
