@@ -181,7 +181,16 @@ export default function AdminNav({
       {entries.map((e) =>
         isGroup(e) ? (
           // Keyed by the page: a new page remounts it closed after an item is picked.
-          <details key={`${e.label}-${pathname}`} className="relative">
+          <details
+            key={`${e.label}-${pathname}`}
+            className="relative"
+            onToggle={(ev) => {
+              // Opening this group closes every other one (also when opened by touch or keyboard).
+              const opened = ev.currentTarget;
+              if (!opened.open) return;
+              for (const d of navRef.current?.querySelectorAll<HTMLDetailsElement>("details[open]") ?? []) if (d !== opened) d.open = false;
+            }}
+          >
             <summary
               className={`list-none cursor-pointer select-none px-3 py-1.5 rounded-lg text-sm transition ${
                 e.children.some((c) => c.href === active) ? "bg-white/15 text-white font-semibold" : "text-green-100 hover:text-white hover:bg-white/10"
