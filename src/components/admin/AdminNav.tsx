@@ -139,6 +139,25 @@ export default function AdminNav({
     document.title = poCount > 0 ? `(${poCount}) ${base}` : base;
   }, [poCount, pathname, notifyPos]);
 
+  // One dropdown at a time: a click anywhere outside an open group (another group included)
+  // closes it, and Esc closes all.
+  const navRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const openGroups = () => navRef.current?.querySelectorAll<HTMLDetailsElement>("details[open]") ?? [];
+    const onPointer = (e: PointerEvent) => {
+      for (const d of openGroups()) if (!d.contains(e.target as Node)) d.open = false;
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") for (const d of openGroups()) d.open = false;
+    };
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, []);
+
   const askPermission = async () => {
     if (typeof Notification === "undefined") return;
     setAsked(await Notification.requestPermission());
@@ -158,7 +177,7 @@ export default function AdminNav({
     }`;
 
   return (
-    <div className="flex flex-wrap items-center gap-1">
+    <div ref={navRef} className="flex flex-wrap items-center gap-1">
       {entries.map((e) =>
         isGroup(e) ? (
           // Keyed by the page: a new page remounts it closed after an item is picked.
