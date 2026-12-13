@@ -101,7 +101,10 @@ export async function saveVendor(_prev: FormResult, formData: FormData): Promise
   if (!name) return { ok: false, message: "Isi nama usaha / vendornya." };
   const phone = text("phone", 30);
   const bankAccount = String(formData.get("bankAccount") ?? "").replace(/[\s.-]/g, "");
-  if (bankAccount && !/^\d{4,30}$/.test(bankAccount)) return { ok: false, message: "No. rekening vendor hanya boleh berisi angka." };
+  // Every vendor is paid by transfer sooner or later (all transfers go through the director): bank details are required.
+  if (!text("bankName", 60) || !bankAccount || !text("bankHolder", 100))
+    return { ok: false, message: "Isi rekening vendor: bank, no. rekening dan atas nama (wajib)." };
+  if (!/^\d{4,30}$/.test(bankAccount)) return { ok: false, message: "No. rekening vendor hanya boleh berisi angka." };
   if (text("bankHolder", 100) === "(terenkripsi)")
     return { ok: false, message: "Data rekening tidak bisa dibaca dengan kunci enkripsi saat ini. Hubungi admin teknis sebelum mengubahnya." };
   if ((bankAccount || text("bankHolder", 100)) && !isEncryptionReady()) return { ok: false, message: "Kunci enkripsi data belum diatur di server (DATA_ENCRYPTION_KEY), jadi no. rekening belum bisa disimpan. Hubungi admin teknis." };

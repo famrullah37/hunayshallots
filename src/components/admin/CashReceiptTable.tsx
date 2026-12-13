@@ -62,6 +62,8 @@ export default function CashReceiptTable({
   const [receiptNo, setReceiptNo] = useState("");
   // Pengeluaran bought on credit: no account is paid from; due date from the vendor's terms.
   const [tempo, setTempo] = useState(type === "out" && accounts.length > 0 && choices.length === 0);
+  // Paid by bank transfer: saved as a debt and filed to the director as a transfer request at once.
+  const [transfer, setTransfer] = useState(false);
   const [dueDate, setDueDate] = useState("");
   const [newVendor, setNewVendor] = useState(false);
   const cats = categoriesFor(finance)[type];
@@ -95,12 +97,16 @@ export default function CashReceiptTable({
     setMessage(null);
     if (filled.length === 0) return setMessage({ ok: false, text: "Isi minimal satu baris." });
     if (needsVendor && !vendor.trim())
-      return setMessage({ ok: false, text: tempo ? "Pembelian tempo: pilih vendornya." : "Ada pembelian barang: isi vendornya (beli dari siapa / toko apa)." });
-    const tempoDue = out && tempo ? due : undefined;
+      return setMessage({
+        ok: false,
+        text: transfer ? "Transfer bank: pilih vendornya (rekeningnya diambil dari Data Vendor)." : tempo ? "Pembelian tempo: pilih vendornya." : "Ada pembelian barang: isi vendornya (beli dari siapa / toko apa).",
+      });
+    const viaTransfer = out && tempo && transfer;
+    const tempoDue = viaTransfer ? date : out && tempo ? due : undefined;
     const sent = filled;
     const ref = receiptNo.trim() ? `Nota ${receiptNo.trim()}` : "";
     start(async () => {
-      const results = await addCashRows(
+      const { results, request } = await addCashRows(
         sent.map((r) =>
           perUnit(r)
             ? {
@@ -129,6 +135,7 @@ export default function CashReceiptTable({
                 dueDate: tempoDue,
               },
         ),
+        viaTransfer,
       );
       const failed = sent.filter((_, i) => !results.at(i)?.ok);
       const saved = sent.length - failed.length;
@@ -144,7 +151,18 @@ export default function CashReceiptTable({
         return left.length ? left : [blank(nextKey, firstCategory), blank(nextKey + 1, firstCategory), blank(nextKey + 2, firstCategory)];
       });
       setNextKey((k) => k + 3);
-      if (failed.length === 0) {
+      if (request) {
+        // Transfer: the request is what matters next; a vendor without bank details is told here.
+        setMessage({
+          ok: request.ok && failed.length === 0,
+          text: `${saved} baris dicatat (stok bertambah, kas belum berkurang). ${request.ok ? `🏦 ${request.message} Saldo bank berkurang setelah Direktur menandai sudah ditransfer.` : request.message}${failed.length ? ` ${failed.length} baris belum tersimpan: lihat keterangan merah, lalu ajukan sisanya dari Keuangan → Hutang.` : ""}`,
+        });
+        if (failed.length === 0) {
+          setReceiptNo("");
+          setVendor("");
+          setNewVendor(false);
+        }
+      } else if (failed.length === 0) {
         setReceiptNo("");
         setVendor("");
         setNewVendor(false);
@@ -183,6 +201,7 @@ export default function CashReceiptTable({
             <>
               <li>Satu nota = satu vendor: isi tanggal, akun, vendor dan no. nota sekali di atas, lalu satu baris per barang / biaya.</li>
               <li>Belum dibayar (tempo)? Pilih &quot;⏳ Tempo&quot; di Dibayar dari: stok tetap bertambah, kas belum berkurang, dan nota masuk ke Keuangan → Hutang sampai dibayar.</li>
+              <li>Dibayar transfer bank? Pilih &quot;🏦 Transfer bank&quot;: nota dicatat sebagai hutang dan otomatis diajukan ke Direktur. Saldo bank berkurang setelah Direktur menandai sudah ditransfer.</li>
               <li>Bahan baku, Kemasan, Barang dagangan: isi nama barang, jumlah, harga per satuan. Stok langsung bertambah.</li>
               <li>Biaya lain (gaji, ongkir, listrik): isi keterangan dan jumlah uang di kolom Harga / jumlah. Jumlah dan Satuan boleh diisi (mis. 3 paket × 10.000).</li>
             </>
@@ -206,11 +225,14 @@ export default function CashReceiptTable({
           {accounts.length ? (
             <>
               <select
-                value={out && tempo ? "__tempo" : accountId}
+                value={out && tempo ? (transfer ? "__transfer" : "__tempo") : accountId}
                 onChange={(e) => {
-                  if (e.target.value === "__tempo") setTempo(true);
-                  else {
+                  if (e.target.value === "__tempo" || e.target.value === "__transfer") {
+                    setTempo(true);
+                    setTransfer(e.target.value === "__transfer");
+                  } else {
                     setTempo(false);
+                    setTransfer(false);
                     setAccountId(e.target.value);
                   }
                 }}
@@ -222,18 +244,18 @@ export default function CashReceiptTable({
                   </option>
                 ))}
                 {out && <option value="__tempo">⏳ Tempo (bayar nanti)</option>}
-                {out && choices.length < accounts.length && (
-                  <option disabled value="__bank">
-                    🏦 Bank / e-wallet → lewat Pengajuan pembayaran
-                  </option>
-                )}
+                {out && <option value="__transfer">🏦 Transfer bank (diajukan ke Direktur)</option>}
               </select>
-              {out && !tempo && choices.length < accounts.length && (
-                <Link href="/admin/pengajuan" className="mt-1 block text-xs text-blue-700 hover:underline">
-                  🏦 Bayar dari bank? Ajukan transfer ke Direktur →
-                </Link>
+              {out && tempo && transfer && (
+                <span className="mt-1 block text-xs text-blue-700">
+                  Dicatat sebagai hutang, lalu otomatis diajukan ke Direktur ke rekening vendor (Data Vendor). Biaya tanpa vendor (gaji, listrik):{" "}
+                  <Link href="/admin/pengajuan" className="underline">
+                    ajukan di Pengajuan
+                  </Link>
+                  .
+                </span>
               )}
-              {out && tempo && (
+              {out && tempo && !transfer && (
                 <span className="mt-1 flex items-center gap-1 text-xs text-gray-600">
                   Jatuh tempo
                   <input
@@ -295,8 +317,12 @@ export default function CashReceiptTable({
                       {v.contactPerson ? ` (${v.contactPerson})` : ""}
                     </option>
                   ))}
-                  {finance && <option value="__new">+ Vendor baru…</option>}
                 </select>
+              )}
+              {finance && !newVendor && (
+                <Link href="/admin/cash/vendor" className="mt-1 block text-xs text-green-700 hover:underline">
+                  + Vendor baru (isi di Data vendor, wajib rekening) →
+                </Link>
               )}
               {picked && (
                 <span className="mt-1 block text-xs text-gray-500">

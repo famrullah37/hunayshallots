@@ -67,12 +67,13 @@ export default function CashEntryForm({
       </div>
       <div hidden={tab !== "out"}>
         <p className="mb-3 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-800">
-          🏦 Pembayaran lewat <strong>transfer bank</strong> jangan dicatat di sini. Ajukan di{" "}
+          🏦 Belanja ke vendor yang dibayar <strong>transfer bank</strong>: pilih &quot;🏦 Transfer bank&quot; di Dibayar dari. Notanya
+          dicatat sebagai hutang dan otomatis diajukan ke Direktur; setelah ditransfer, pembayarannya masuk Kas dengan tanda 🏦 PJ-….
+          Biaya tanpa vendor (gaji, listrik) lewat{" "}
           <Link href="/admin/pengajuan" className="font-semibold underline">
             Pengajuan pembayaran
           </Link>
-          ; setelah Direktur menandai sudah ditransfer, pengeluarannya otomatis masuk Kas dengan tanda 🏦 PJ-….
-          Form ini untuk pengeluaran tunai dan pembelian tempo.
+          .
         </p>
         <CashReceiptTable type="out" {...shared} />
       </div>

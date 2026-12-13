@@ -8,6 +8,7 @@ import DeleteButton from "@/components/admin/DeleteButton";
 import { deleteVendorPayment, getPayables, getVendorPayments, payVendor } from "@/actions/payables";
 import { deleteCashEntry } from "@/actions/cash";
 import { getAccounts } from "@/actions/accounts";
+import { pendingByVendor } from "@/actions/payment-requests";
 import { formatIDR } from "@/lib/currency";
 import { formatWibDate, toWibDate } from "@/lib/period";
 
@@ -21,7 +22,7 @@ export default async function PayablesPage() {
   const user = await requirePermission("viewFinance");
   const canPay = can(user.role, "manageFinance");
   const isAdmin = user.role === "admin";
-  const [{ open, total }, payments, accounts] = await Promise.all([getPayables(), getVendorPayments(), getAccounts()]);
+  const [{ open, total }, payments, accounts, pending] = await Promise.all([getPayables(), getVendorPayments(), getAccounts(), pendingByVendor()]);
   // Only cash is paid here directly; every bank transfer goes to the director as a request.
   const active = accounts.filter((a) => a.isActive && a.type === "tunai");
   const accountName = new Map(accounts.map((a) => [a.id, a.name]));
@@ -125,15 +126,26 @@ export default async function PayablesPage() {
               </table>
               {canPay && (
               <div className="border-t border-gray-100 px-4 py-3">
+                {pending.get(g.key) && (
+                  <p className="mb-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-800">
+                    ⏳ Sudah diajukan ke Direktur:{" "}
+                    <Link href="/admin/pengajuan" className="font-semibold underline">
+                      {pending.get(g.key)!.numbers.join(", ")}
+                    </Link>{" "}
+                    · {formatIDR(pending.get(g.key)!.amount)}. Hutang lunas otomatis setelah Direktur menandai sudah ditransfer.
+                  </p>
+                )}
+                {g.remaining - (pending.get(g.key)?.amount ?? 0) > 0 && (
                 <div className="mb-3 flex flex-wrap items-center gap-2">
                   <Link
-                    href={`/admin/pengajuan?jenis=transfer&vendor=${encodeURIComponent(g.key)}&nominal=${g.remaining}`}
+                    href={`/admin/pengajuan?jenis=transfer&vendor=${encodeURIComponent(g.key)}&nominal=${g.remaining - (pending.get(g.key)?.amount ?? 0)}`}
                     className="rounded-lg bg-green-700 px-4 py-2 text-sm font-semibold text-white hover:bg-green-800"
                   >
                     🏦 Ajukan transfer ke Direktur
                   </Link>
                   <span className="text-xs text-gray-500">Rekening vendor terisi otomatis dari Data Vendor. Atau bayar tunai di bawah.</span>
                 </div>
+                )}
                 {active.length === 0 ? (
                   <p className="text-sm text-gray-500">Belum ada akun kas tunai untuk bayar tunai.</p>
                 ) : (

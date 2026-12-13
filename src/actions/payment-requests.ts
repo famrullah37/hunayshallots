@@ -50,6 +50,24 @@ export async function getPaymentRequests() {
   return [...open, ...done].map((r) => ({ ...r, bankAccount: decryptField(r.bankAccount), bankHolder: decryptField(r.bankHolder) }));
 }
 
+/** Transfer requests for vendor debts still waiting for the director, per vendor key. */
+export async function pendingByVendor(): Promise<Map<string, { amount: number; numbers: string[] }>> {
+  await requirePermission("viewFinance");
+  const open = await prisma.paymentRequest.findMany({
+    where: { kind: "transfer", vendorKey: { not: null }, status: { in: ["diajukan", "disetujui"] } },
+    select: { vendorKey: true, amount: true, number: true },
+    orderBy: { createdAt: "asc" },
+  });
+  const map = new Map<string, { amount: number; numbers: string[] }>();
+  for (const r of open) {
+    const m = map.get(r.vendorKey!) ?? { amount: 0, numbers: [] };
+    m.amount += r.amount;
+    m.numbers.push(r.number);
+    map.set(r.vendorKey!, m);
+  }
+  return map;
+}
+
 /** Counts for the dashboard and the menu. */
 export async function getPaymentRequestCounts() {
   await requirePermission("viewFinance");
@@ -105,6 +123,13 @@ export async function createPaymentRequest(_prev: FormResult, formData: FormData
       const owed = await owedToVendor(prisma, vendorKey);
       if (!owed.owed) return { ok: false, message: "Vendor ini tidak punya hutang tempo yang terbuka." };
       if (amount > owed.owed) return { ok: false, message: `Lebih dari sisa hutang ${owed.vendor ?? "vendor"} (${formatIDR(owed.owed)}).` };
+      // Requests still waiting for the director already cover part of the debt: never ask twice.
+      const pending = (await pendingByVendor()).get(vendorKey);
+      if (pending && amount > owed.owed - pending.amount)
+        return {
+          ok: false,
+          message: `${pending.numbers.join(", ")} (${formatIDR(pending.amount)}) untuk ${owed.vendor ?? "vendor ini"} masih menunggu Direktur. Sisa yang belum diajukan ${formatIDR(Math.max(owed.owed - pending.amount, 0))}.`,
+        };
     } else if (!category || !TRANSFER_CATEGORIES.includes(category)) {
       return { ok: false, message: "Pilih kategori pengeluarannya (atau ajukan dari halaman Hutang untuk bayar vendor)." };
     }

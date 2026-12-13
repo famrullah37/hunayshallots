@@ -16,6 +16,8 @@ import { PAYMENT_METHODS } from "@/lib/status";
 import { routeFor } from "@/lib/accounts";
 import { getAccountDefaults } from "@/lib/accounts-server";
 import { MAX_QTY, moveMaterial, parseQty, reverseMovements } from "@/lib/materials";
+import { decryptField } from "@/lib/field-crypto";
+import { createPaymentRequest } from "@/actions/payment-requests";
 
 export type CashRow = {
   key: string;
@@ -171,7 +173,7 @@ export async function getMyCashEntries() {
   });
 }
 
-export type CashEntryState = { ok: boolean; message: string } | null;
+export type CashEntryState = { ok: boolean; message: string; amount?: number; vendorId?: string | null } | null;
 
 /** For useActionState: problems come back as a message on the form instead of an error page. */
 export async function addCashEntry(_prev: CashEntryState, formData: FormData): Promise<CashEntryState> {
@@ -283,9 +285,10 @@ export async function addCashEntry(_prev: CashEntryState, formData: FormData): P
     type === "out" && vendor
       ? (await prisma.vendor.findMany({ select: { id: true, name: true } })).find((v) => vendorKey(v.name) === vendorKey(vendor))
       : undefined;
-  if (type === "out" && vendor && !vendorMatch && !finance)
-    return { ok: false, message: `Vendor "${vendor}" belum terdaftar. Pilih dari daftar, atau minta admin menambahkannya.` };
-  await prisma.$transaction(async (tx) => {
+  // New vendors are added in Data vendor only, where their bank details are required.
+  if (type === "out" && vendor && !vendorMatch)
+    return { ok: false, message: `Vendor "${vendor}" belum terdaftar. Tambahkan dulu di Kas → Data vendor (lengkap dengan rekening).` };
+  const savedVendorId = await prisma.$transaction(async (tx) => {
     let vendorId: string | null = vendorMatch?.id ?? null;
     if (type === "out" && vendor && !vendorMatch)
       vendorId = (await tx.vendor.create({ data: { name: vendor, supplies: item }, select: { id: true } })).id;
@@ -343,6 +346,7 @@ export async function addCashEntry(_prev: CashEntryState, formData: FormData): P
         note,
         createdBy: user.name,
       });
+    return vendorId;
   });
   revalidatePath("/admin/cash");
   revalidatePath("/admin/finance");
@@ -365,6 +369,8 @@ export async function addCashEntry(_prev: CashEntryState, formData: FormData): P
   );
   return {
     ok: true,
+    amount,
+    vendorId: savedVendorId,
     message: `Tersimpan: ${tempo ? "Hutang (tempo)" : type === "out" ? "Uang keluar" : "Uang masuk"} · ${category} · ${formatIDR(amount)}${detail ? ` (${detail})` : ""}${
       saved ? ` · stok ${saved.name} bertambah ${quantity!.toLocaleString("id-ID")} ${unit}${newMaterial ? " (bahan baru)" : ""}` : ""
     }${product ? ` · stok ${(product as { nameId: string }).nameId} +${quantity} pcs${newProduct ? " (produk baru, tampil di POS)" : ""}, HPP ${formatIDR(unitPrice!)}` : ""}${tempo ? ` · jatuh tempo ${dueRaw}, kas belum berkurang` : ""}`,
@@ -421,11 +427,27 @@ export type CashRowInput = {
 /**
  * Table entry (like a cash book): several rows saved at once, each through the same checks as
  * the single form (stock, vendor, staff limits). Returns one result per row, in order.
+ *
+ * `transfer`: the receipt is paid by bank transfer. Every transfer needs the director, so the rows
+ * are saved as a debt to the vendor (tempo, due on the receipt date) and a transfer request for
+ * their total is filed at once with the vendor's bank details (`request`).
  */
-export async function addCashRows(rows: CashRowInput[]): Promise<{ ok: boolean; message: string }[]> {
-  await requirePermission("recordCash");
+export async function addCashRows(
+  rows: CashRowInput[],
+  transfer = false,
+): Promise<{ results: { ok: boolean; message: string }[]; request?: { ok: boolean; message: string } }> {
+  await requirePermission(transfer ? "requestPayments" : "recordCash");
+  const list = (Array.isArray(rows) ? rows : []).slice(0, 50);
+  if (transfer) {
+    const vendors = new Set(list.map((r) => vendorKey(String(r.vendor ?? ""))));
+    const bad = { ok: false, message: "" };
+    if (list.some((r) => r.type !== "out" || !r.dueDate || r.dueDate !== r.date) || vendors.size !== 1 || vendors.has(""))
+      return { results: list.map(() => ({ ...bad, message: "Transfer bank: satu nota, satu vendor, uang keluar." })) };
+  }
   const results: { ok: boolean; message: string }[] = [];
-  for (const r of (Array.isArray(rows) ? rows : []).slice(0, 50)) {
+  let total = 0;
+  let vendorId: string | null = null;
+  for (const r of list) {
     const fd = new FormData();
     const byUnit = r.byUnit ?? Boolean(String(r.quantity ?? "").trim() && String(r.unitPrice ?? "").trim());
     for (const [k, v] of Object.entries({
@@ -445,7 +467,38 @@ export async function addCashRows(rows: CashRowInput[]): Promise<{ ok: boolean; 
       fd.set(k, String(v ?? ""));
     if (byUnit) fd.set("byUnit", "1");
     const res = await addCashEntry(null, fd);
-    results.push(res ?? { ok: false, message: "Tidak tersimpan." });
+    if (res?.ok) {
+      total += res.amount ?? 0;
+      vendorId ??= res.vendorId ?? null;
+    }
+    results.push(res ? { ok: res.ok, message: res.message } : { ok: false, message: "Tidak tersimpan." });
   }
-  return results;
+  if (!transfer || total <= 0) return { results };
+  return { results, request: await requestVendorTransfer(vendorId, total, list) };
+}
+
+/** Files the transfer request for a receipt just saved as a vendor debt (see addCashRows). */
+async function requestVendorTransfer(vendorId: string | null, amount: number, rows: CashRowInput[]): Promise<{ ok: boolean; message: string }> {
+  const later = "Hutangnya sudah tercatat; ajukan transfernya dari Keuangan → Hutang.";
+  const v = vendorId ? await prisma.vendor.findUnique({ where: { id: vendorId } }) : null;
+  if (!v) return { ok: false, message: `Vendor tidak ditemukan. ${later}` };
+  const bankAccount = decryptField(v.bankAccount);
+  if (!v.bankName || !bankAccount)
+    return { ok: false, message: `Rekening ${v.name} belum ada di Data Vendor. Lengkapi dulu, lalu ajukan dari Keuangan → Hutang (hutangnya sudah tercatat).` };
+  const items = rows.map((r) => [r.item, r.quantity && r.unit ? `${r.quantity} ${r.unit}` : ""].filter(Boolean).join(" ")).filter(Boolean);
+  const ref = rows.find((r) => r.note?.includes("Nota "))?.note?.match(/Nota [^·]+/)?.[0]?.trim();
+  const fd = new FormData();
+  for (const [k, val] of Object.entries({
+    kind: "transfer",
+    amount: String(amount),
+    purpose: [`Pembelian ${v.name}`, ref, items.join(", ")].filter(Boolean).join(" · ").slice(0, 1000),
+    vendorKey: v.id,
+    payeeName: v.name,
+    bankName: v.bankName,
+    bankAccount,
+    bankHolder: decryptField(v.bankHolder) ?? "",
+  }))
+    fd.set(k, val);
+  const res = await createPaymentRequest(null, fd);
+  return res?.ok ? res : { ok: false, message: `Pengajuan transfer belum dibuat: ${res?.message ?? "gagal"} ${later}` };
 }
