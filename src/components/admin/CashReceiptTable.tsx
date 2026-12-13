@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { addCashRows } from "@/actions/cash";
 import { STOCK_KIND, TRADE_CATEGORY, categoriesFor, termDays, type CashType } from "@/lib/cash";
@@ -43,7 +44,8 @@ export default function CashReceiptTable({
   finance: boolean;
   today: string;
   materials: StockOption[];
-  accounts: { id: string; name: string }[];
+  /** cash = a tunai account: the only kind money out may be recorded from (banks go via Pengajuan). */
+  accounts: { id: string; name: string; cash?: boolean }[];
   defaultAccountId?: string;
   vendors: VendorOption[];
   tradeProducts: TradeProduct[];
@@ -52,12 +54,14 @@ export default function CashReceiptTable({
   const [pending, start] = useTransition();
   const [date, setDate] = useState(today);
   const [vendor, setVendor] = useState("");
+  // Money out leaves a cash account only: a bank / e-wallet payment is a transfer the director approves.
+  const choices = type === "out" ? accounts.filter((a) => a.cash) : accounts;
   const [accountId, setAccountId] = useState(
-    defaultAccountId && accounts.some((a) => a.id === defaultAccountId) ? defaultAccountId : (accounts[0]?.id ?? ""),
+    defaultAccountId && choices.some((a) => a.id === defaultAccountId) ? defaultAccountId : (choices[0]?.id ?? ""),
   );
   const [receiptNo, setReceiptNo] = useState("");
   // Pengeluaran bought on credit: no account is paid from; due date from the vendor's terms.
-  const [tempo, setTempo] = useState(false);
+  const [tempo, setTempo] = useState(type === "out" && accounts.length > 0 && choices.length === 0);
   const [dueDate, setDueDate] = useState("");
   const [newVendor, setNewVendor] = useState(false);
   const cats = categoriesFor(finance)[type];
@@ -212,13 +216,23 @@ export default function CashReceiptTable({
                 }}
                 className={cell}
               >
-                {accounts.map((a) => (
+                {choices.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.name}
                   </option>
                 ))}
                 {out && <option value="__tempo">⏳ Tempo (bayar nanti)</option>}
+                {out && choices.length < accounts.length && (
+                  <option disabled value="__bank">
+                    🏦 Bank / e-wallet → lewat Pengajuan pembayaran
+                  </option>
+                )}
               </select>
+              {out && !tempo && choices.length < accounts.length && (
+                <Link href="/admin/pengajuan" className="mt-1 block text-xs text-blue-700 hover:underline">
+                  🏦 Bayar dari bank? Ajukan transfer ke Direktur →
+                </Link>
+              )}
               {out && tempo && (
                 <span className="mt-1 flex items-center gap-1 text-xs text-gray-600">
                   Jatuh tempo

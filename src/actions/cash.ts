@@ -8,7 +8,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, requirePermission } from "@/actions/auth";
 import { fetchLocalOrders } from "@/lib/bawanghunay";
-import { SALES_CATEGORY, STAFF_BACKDATE_DAYS, STOCK_KIND, TRADE_CATEGORY, VENDOR_PAYMENT_CATEGORY, categoriesFor, entryText, flowGroup, isCashType } from "@/lib/cash";
+import { SALES_CATEGORY, STAFF_BACKDATE_DAYS, STOCK_KIND, TRADE_CATEGORY, VENDOR_PAYMENT_CATEGORY, categoriesFor, entryText, flowGroup, isCashType, requestNumberOf } from "@/lib/cash";
 import { formatIDR } from "@/lib/currency";
 import { addDays, isDate, startOf, toWibDate } from "@/lib/period";
 import { paymentKey, toSales } from "@/lib/sales";
@@ -30,6 +30,8 @@ export type CashRow = {
   accountId: string | null;
   /** Rows from a transfer between accounts (only in a per-account view). */
   transferId?: string;
+  /** Payment request (PJ-…) the director paid this with: already in the books, never record it again. */
+  requestNumber?: string;
 };
 
 const CHANNEL_SHORT: Record<string, string> = {
@@ -124,6 +126,7 @@ export async function getCashRows(end: Date): Promise<{ rows: CashRow[]; localOk
     amount: e.amount,
     entryId: e.id,
     accountId: e.accountId ?? defaults.manual ?? null,
+    requestNumber: requestNumberOf(e.note),
   }));
   // Paying off a tempo purchase: the money leaves the account now (undone on the Hutang page).
   const debtRows: CashRow[] = vendorPayments.map((p) => ({
@@ -134,6 +137,7 @@ export async function getCashRows(end: Date): Promise<{ rows: CashRow[]; localOk
     description: [p.vendor, p.note, p.createdBy && `oleh ${p.createdBy}`].filter(Boolean).join(" · "),
     amount: p.amount,
     accountId: p.accountId ?? defaults.manual ?? null,
+    requestNumber: requestNumberOf(p.note),
   }));
 
   return {

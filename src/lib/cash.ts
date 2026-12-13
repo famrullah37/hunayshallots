@@ -88,6 +88,11 @@ export function entryText(e: EntryInfo): string {
   return [what, e.vendor && `dari ${e.vendor}`, e.note].filter(Boolean).join(" · ");
 }
 
+/** "PJ-261213-01" from a note written when the director pays a request ("Transfer PJ-…" / "Kas harian PJ-…"). */
+export function requestNumberOf(note: string | null | undefined): string | undefined {
+  return note?.match(/^(?:Transfer|Kas harian) (PJ-[\w-]+)/)?.[1];
+}
+
 /** Categories a bank transfer request (not for a vendor debt) may have: costs, owner and loan payments. */
 export const TRANSFER_CATEGORIES = CATEGORIES.filter(
   (c) => c.type === "out" && !["Bahan baku", "Kemasan", "Barang dagangan"].includes(c.name) && !c.name.startsWith("Selisih"),

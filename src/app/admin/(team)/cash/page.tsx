@@ -1,5 +1,5 @@
 import FinanceTabs from "@/components/admin/FinanceTabs";
-import { flowGroup, type CashType, type FlowGroup } from "@/lib/cash";
+import { flowGroup, requestNumberOf, type CashType, type FlowGroup } from "@/lib/cash";
 import { requirePermission } from "@/actions/auth";
 import { can } from "@/lib/roles";
 import { deleteCashEntry, getCashRows, getTransfers, type CashRow } from "@/actions/cash";
@@ -99,6 +99,7 @@ export default async function CashPage({
             amount: t.amount,
             accountId: selected.id,
             transferId: t.id,
+            requestNumber: requestNumberOf(t.note),
           };
         })
     : [];
@@ -227,7 +228,7 @@ export default async function CashPage({
         finance={canRecord}
         today={toWibDate(new Date())}
         materials={materials}
-        accounts={activeAccounts.map((a) => ({ id: a.id, name: accountName.get(a.id)! }))}
+        accounts={activeAccounts.map((a) => ({ id: a.id, name: accountName.get(a.id)!, cash: a.type === "tunai" }))}
         defaultAccountId={selected?.id ?? defaults.manual}
         vendors={vendors}
         tradeProducts={trade}
@@ -333,7 +334,10 @@ export default async function CashPage({
               {ledger.map((r) => (
                 <tr key={r.key}>
                   <td className="px-4 py-3 whitespace-nowrap text-gray-600">{fmt(toWibDate(r.date))}</td>
-                  <td className="px-4 py-3 text-gray-900">{r.category}</td>
+                  <td className="px-4 py-3 text-gray-900">
+                    {r.category}
+                    {r.requestNumber && <RequestBadge number={r.requestNumber} />}
+                  </td>
                   <td className="px-4 py-3 text-gray-600">{r.description}</td>
                   {!selected && accounts.length > 0 && (
                     <td className="px-4 py-3 text-gray-600 whitespace-nowrap">
@@ -356,7 +360,11 @@ export default async function CashPage({
                     {isAdmin && r.entryId && (
                       <DeleteButton
                         action={deleteCashEntry.bind(null, r.entryId)}
-                        confirmMessage={`Hapus transaksi ${r.category} ${rupiah(r.amount)}?`}
+                        confirmMessage={
+                          r.requestNumber
+                            ? `Transaksi ini dari pengajuan ${r.requestNumber} yang sudah ditransfer Direktur. Hapus hanya kalau memang salah catat — uangnya tetap sudah keluar dari bank. Hapus ${rupiah(r.amount)}?`
+                            : `Hapus transaksi ${r.category} ${rupiah(r.amount)}?`
+                        }
                         className="text-xs text-red-600 hover:underline"
                       >
                         Hapus
@@ -401,6 +409,7 @@ function Ledger({
           <div className="min-w-0">
             <p className="text-gray-900">
               <span className="text-gray-500">{fmt(toWibDate(r.date))}</span> · {r.category}
+              {r.requestNumber && <RequestBadge number={r.requestNumber} />}
             </p>
             <p className="text-xs text-gray-500 truncate">
               {[r.description, showAccount && r.accountId && accountName.get(r.accountId)].filter(Boolean).join(" · ")}
@@ -418,6 +427,19 @@ function Ledger({
 
 
 const TRANSFER = "Pindah dana";
+
+/** Marks a row the director paid from a payment request, so nobody records the same payment again. */
+function RequestBadge({ number }: { number: string }) {
+  return (
+    <Link
+      href="/admin/pengajuan"
+      title="Sudah tercatat otomatis dari pengajuan yang disetujui Direktur. Jangan dicatat lagi."
+      className="ml-2 inline-block rounded-full bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-700 ring-1 ring-blue-200 hover:bg-blue-100"
+    >
+      🏦 {number}
+    </Link>
+  );
+}
 const small = "border border-gray-300 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-green-500";
 
 function AccountCard({ href, label, sub, value, active }: { href: string; label: string; sub?: string; value: number; active: boolean }) {

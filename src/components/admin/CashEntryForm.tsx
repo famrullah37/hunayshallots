@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import CashReceiptTable from "@/components/admin/CashReceiptTable";
 
 /** Stock items a purchase can be added to (Bahan baku / Kemasan). */
@@ -40,7 +41,7 @@ export default function CashEntryForm({
   today: string;
   materials?: StockOption[];
   /** Kas / bank accounts to pick from (none = the book is not split by account yet). */
-  accounts?: { id: string; name: string }[];
+  accounts?: { id: string; name: string; cash?: boolean }[];
   defaultAccountId?: string;
   /** Active vendors from Data vendor. */
   vendors?: VendorOption[];
@@ -65,6 +66,14 @@ export default function CashEntryForm({
         </button>
       </div>
       <div hidden={tab !== "out"}>
+        <p className="mb-3 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-800">
+          🏦 Pembayaran lewat <strong>transfer bank</strong> jangan dicatat di sini. Ajukan di{" "}
+          <Link href="/admin/pengajuan" className="font-semibold underline">
+            Pengajuan pembayaran
+          </Link>
+          ; setelah Direktur menandai sudah ditransfer, pengeluarannya otomatis masuk Kas dengan tanda 🏦 PJ-….
+          Form ini untuk pengeluaran tunai dan pembelian tempo.
+        </p>
         <CashReceiptTable type="out" {...shared} />
       </div>
       <div hidden={tab !== "in"}>
