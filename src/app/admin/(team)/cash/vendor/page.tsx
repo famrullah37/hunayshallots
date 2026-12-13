@@ -5,6 +5,7 @@ import { getVendors, saveVendor, setVendorActive, type VendorRow } from "@/actio
 import ActionForm from "@/components/admin/ActionForm";
 import SubmitButton from "@/components/admin/SubmitButton";
 import { formatIDR } from "@/lib/currency";
+import { isCashOnlyVendor } from "@/lib/vendor";
 import { formatWibDate, toWibDate } from "@/lib/period";
 
 export const dynamic = "force-dynamic";
@@ -44,7 +45,12 @@ export default async function VendorsPage() {
                 <span>
                   <span className="font-semibold text-gray-900">{v.name}</span>
                   {!v.isActive && <span className="ml-2 text-xs text-gray-400">Nonaktif</span>}
-                  {!v.bankAccount && <span className="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700">⚠ Rekening belum diisi</span>}
+                  {!v.bankAccount &&
+                    (isCashOnlyVendor(v.paymentTerms) ? (
+                      <span className="ml-2 rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-600">💵 Tunai</span>
+                    ) : (
+                      <span className="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700">⚠ Rekening belum diisi</span>
+                    ))}
                   <span className="block text-sm text-gray-500">
                     {[v.contactPerson && `PJ ${v.contactPerson}`, v.phone, v.supplies || v.items.join(", "), v.paymentTerms].filter(Boolean).join(" · ") || "Belum ada detail"}
                   </span>
@@ -185,18 +191,19 @@ function VendorForm({ vendor }: { vendor?: VendorRow }) {
       <div className="grid gap-3 sm:grid-cols-4">
         <label>
           <span className={label}>Bank *</span>
-          <input name="bankName" required maxLength={60} defaultValue={vendor?.bankName ?? ""} placeholder="mis. BRI" className={field} />
+          <input name="bankName" maxLength={60} defaultValue={vendor?.bankName ?? ""} placeholder="mis. BRI" className={field} />
         </label>
         <label>
           <span className={label}>No. rekening *</span>
-          <input name="bankAccount" required inputMode="numeric" maxLength={30} defaultValue={vendor?.bankAccount ?? ""} placeholder="angka saja" className={field} />
+          <input name="bankAccount" inputMode="numeric" maxLength={30} defaultValue={vendor?.bankAccount ?? ""} placeholder="angka saja" className={field} />
         </label>
         <label>
           <span className={label}>Atas nama *</span>
-          <input name="bankHolder" required maxLength={100} defaultValue={vendor?.bankHolder ?? ""} className={field} />
+          <input name="bankHolder" maxLength={100} defaultValue={vendor?.bankHolder ?? ""} className={field} />
         </label>
         <label>
           <span className={label}>Syarat bayar</span>
+          <span className="block text-xs text-gray-500">* Rekening wajib, kecuali Syarat bayar &quot;Tunai&quot;.</span>
           <input name="paymentTerms" list="vendor-terms" maxLength={100} defaultValue={vendor?.paymentTerms ?? ""} placeholder="mis. Tunai" className={field} />
           <datalist id="vendor-terms">
             <option value="Tunai" />

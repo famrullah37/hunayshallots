@@ -9,6 +9,7 @@ import { deleteVendorPayment, getPayables, getVendorPayments, payVendor } from "
 import { deleteCashEntry } from "@/actions/cash";
 import { getAccounts } from "@/actions/accounts";
 import { pendingByVendor } from "@/actions/payment-requests";
+import { prisma } from "@/lib/prisma";
 import { formatIDR } from "@/lib/currency";
 import { formatWibDate, toWibDate } from "@/lib/period";
 
@@ -22,7 +23,15 @@ export default async function PayablesPage() {
   const user = await requirePermission("viewFinance");
   const canPay = can(user.role, "manageFinance");
   const isAdmin = user.role === "admin";
-  const [{ open, total }, payments, accounts, pending] = await Promise.all([getPayables(), getVendorPayments(), getAccounts(), pendingByVendor()]);
+  const [{ open, total }, payments, accounts, pending, banked] = await Promise.all([
+    getPayables(),
+    getVendorPayments(),
+    getAccounts(),
+    pendingByVendor(),
+    prisma.vendor.findMany({ where: { bankName: { not: null }, bankAccount: { not: null } }, select: { id: true } }),
+  ]);
+  // Vendors without bank details (Syarat bayar "Tunai") are paid in cash only: no transfer request.
+  const hasBank = new Set(banked.map((v) => v.id));
   // Only cash is paid here directly; every bank transfer goes to the director as a request.
   const active = accounts.filter((a) => a.isActive && a.type === "tunai");
   const accountName = new Map(accounts.map((a) => [a.id, a.name]));
@@ -135,7 +144,16 @@ export default async function PayablesPage() {
                     · {formatIDR(pending.get(g.key)!.amount)}. Hutang lunas otomatis setelah Direktur menandai sudah ditransfer.
                   </p>
                 )}
-                {g.remaining - (pending.get(g.key)?.amount ?? 0) > 0 && (
+                {!hasBank.has(g.key) && (
+                  <p className="mb-3 text-xs text-gray-500">
+                    💵 Vendor tanpa rekening: bayar tunai di bawah, atau lengkapi rekeningnya di{" "}
+                    <Link href="/admin/cash/vendor" className="text-green-700 underline">
+                      Data vendor
+                    </Link>{" "}
+                    untuk transfer.
+                  </p>
+                )}
+                {hasBank.has(g.key) && g.remaining - (pending.get(g.key)?.amount ?? 0) > 0 && (
                 <div className="mb-3 flex flex-wrap items-center gap-2">
                   <Link
                     href={`/admin/pengajuan?jenis=transfer&vendor=${encodeURIComponent(g.key)}&nominal=${g.remaining - (pending.get(g.key)?.amount ?? 0)}`}

@@ -102,6 +102,8 @@ export default function CashReceiptTable({
         text: transfer ? "Transfer bank: pilih vendornya (rekeningnya diambil dari Data Vendor)." : tempo ? "Pembelian tempo: pilih vendornya." : "Ada pembelian barang: isi vendornya (beli dari siapa / toko apa).",
       });
     const viaTransfer = out && tempo && transfer;
+    if (viaTransfer && picked && !picked.bankAccount)
+      return setMessage({ ok: false, text: `${picked.name} tidak punya rekening (vendor tunai). Pilih kas tunai / Tempo, atau lengkapi rekeningnya di Data vendor.` });
     const tempoDue = viaTransfer ? date : out && tempo ? due : undefined;
     const sent = filled;
     const ref = receiptNo.trim() ? `Nota ${receiptNo.trim()}` : "";

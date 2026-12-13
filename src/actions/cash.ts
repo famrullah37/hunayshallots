@@ -443,6 +443,15 @@ export async function addCashRows(
     const bad = { ok: false, message: "" };
     if (list.some((r) => r.type !== "out" || !r.dueDate || r.dueDate !== r.date) || vendors.size !== 1 || vendors.has(""))
       return { results: list.map(() => ({ ...bad, message: "Transfer bank: satu nota, satu vendor, uang keluar." })) };
+    const name = vendorKey(String(list[0]?.vendor ?? ""));
+    const v = (await prisma.vendor.findMany({ select: { name: true, bankName: true, bankAccount: true } })).find((x) => vendorKey(x.name) === name);
+    if (v && (!v.bankName || !v.bankAccount))
+      return {
+        results: list.map(() => ({
+          ...bad,
+          message: `${v.name} tidak punya rekening (vendor tunai). Bayar tunai / Tempo, atau lengkapi rekeningnya di Data vendor.`,
+        })),
+      };
   }
   const results: { ok: boolean; message: string }[] = [];
   let total = 0;

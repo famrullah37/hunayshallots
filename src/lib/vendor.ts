@@ -13,3 +13,6 @@ export const phoneKey = (phone: string | null | undefined) => {
   const d = (phone ?? "").replace(/\D/g, "");
   return d.startsWith("62") ? `0${d.slice(2)}` : d;
 };
+
+/** Syarat bayar "Tunai": a vendor always paid in cash (e.g. a market trader), bank details optional. */
+export const isCashOnlyVendor = (paymentTerms: string | null | undefined) => (paymentTerms ?? "").trim().toLowerCase() === "tunai";
