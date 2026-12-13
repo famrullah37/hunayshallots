@@ -102,6 +102,8 @@ export async function saveVendor(_prev: FormResult, formData: FormData): Promise
   const phone = text("phone", 30);
   const bankAccount = String(formData.get("bankAccount") ?? "").replace(/[\s.-]/g, "");
   if (bankAccount && !/^\d{4,30}$/.test(bankAccount)) return { ok: false, message: "No. rekening vendor hanya boleh berisi angka." };
+  if (text("bankHolder", 100) === "(terenkripsi)")
+    return { ok: false, message: "Data rekening tidak bisa dibaca dengan kunci enkripsi saat ini. Hubungi admin teknis sebelum mengubahnya." };
   if ((bankAccount || text("bankHolder", 100)) && !isEncryptionReady()) return { ok: false, message: "Kunci enkripsi data belum diatur di server (DATA_ENCRYPTION_KEY), jadi no. rekening belum bisa disimpan. Hubungi admin teknis." };
   // No double vendors: same name (case, dots, spaces ignored) or the same phone number.
   const others = await prisma.vendor.findMany({ where: id ? { NOT: { id } } : {}, select: { name: true, phone: true } });

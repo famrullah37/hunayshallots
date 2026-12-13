@@ -175,6 +175,8 @@ export async function completePaymentRequest(id: string, _prev: FormResult, form
       async (tx) => {
         const r = await tx.paymentRequest.findUnique({ where: { id } });
         if (!r || !["diajukan", "disetujui"].includes(r.status)) throw new Error("Pengajuan ini sudah diproses atau dibatalkan.");
+        // A transfer leaves a bank / e-wallet account; daily cash may come from any other account.
+        if (r.kind === "transfer" && from.type === "tunai") throw new Error("Transfer harus dari rekening bank / e-wallet, bukan kas tunai.");
         if (r.kind === "kas") {
           if (!r.toAccountId || r.toAccountId === from.id) throw new Error("Akun sumber harus berbeda dengan kas Keuangan.");
           await tx.accountTransfer.create({

@@ -136,6 +136,9 @@ export async function deleteVendorPayment(id: string): Promise<string | void> {
   const user = await requirePermission("manageFinance");
   const p = await prisma.vendorPayment.findUnique({ where: { id } });
   if (!p) return;
+  // A transfer the director made from a payment request: undoing it is the admin's call.
+  if (p.note?.startsWith("Transfer PJ-") && user.role !== "admin")
+    return "Pembayaran ini dari transfer yang diproses Direktur (pengajuan). Hanya admin yang bisa membatalkannya.";
   await prisma.vendorPayment.delete({ where: { id } });
   refresh();
   await logActivity("kas", "batal bayar hutang", `${p.vendor ?? "-"} · ${formatIDR(p.amount)} · tanggal ${toWibDate(p.date)}`, id, user);

@@ -2,7 +2,7 @@
 // sends). Works for every channel. Server only.
 
 import { prisma } from "@/lib/prisma";
-import { fetchLocalOrders, localAddress } from "@/lib/bawanghunay";
+import { fetchLocalOrders, localAddress, type LocalOrder } from "@/lib/bawanghunay";
 import { CHANNEL_LABELS, orderNumber } from "@/lib/sales";
 import type { StockChannel } from "@/lib/stock";
 
@@ -25,8 +25,15 @@ export type InvoiceSource = {
 
 const label = (c: string) => CHANNEL_LABELS[c as StockChannel] ?? c;
 
-/** One order by channel + id, or null. */
-export async function loadInvoiceSource(channel: string, orderRef: string): Promise<InvoiceSource | null> {
+/**
+ * One order by channel + id, or null. `localOrders` = bawanghunay.com orders already fetched
+ * (when loading many at once), so that site is asked once, not once per order.
+ */
+export async function loadInvoiceSource(
+  channel: string,
+  orderRef: string,
+  localOrders?: LocalOrder[] | null,
+): Promise<InvoiceSource | null> {
   if (channel === "hunayshallots") {
     const o = await prisma.order.findUnique({ where: { id: orderRef } });
     if (!o) return null;
@@ -45,7 +52,7 @@ export async function loadInvoiceSource(channel: string, orderRef: string): Prom
     };
   }
   if (channel === "bawanghunay") {
-    const o = (await fetchLocalOrders())?.find((x) => x.id === orderRef);
+    const o = (localOrders !== undefined ? localOrders : await fetchLocalOrders())?.find((x) => x.id === orderRef);
     if (!o) return null;
     const items = (o.items ?? []).map((i) => ({ name: i.productName, quantity: i.qty, price: i.price }));
     const value = items.reduce((t, i) => t + i.price * i.quantity, 0);
@@ -102,6 +109,6 @@ export async function recentInvoiceCandidates(): Promise<InvoiceSource[]> {
     ...manualOrders.map((o) => ({ channel: o.channel, ref: o.id })),
     ...(localOrders ?? []).filter((o) => o.status !== "batal" && new Date(o.createdAt) >= since).map((o) => ({ channel: "bawanghunay", ref: o.id })),
   ].filter((r) => !done.has(`${r.channel}:${r.ref}`));
-  const loaded = await Promise.all(refs.slice(0, 150).map((r) => loadInvoiceSource(r.channel, r.ref)));
+  const loaded = await Promise.all(refs.slice(0, 150).map((r) => loadInvoiceSource(r.channel, r.ref, localOrders)));
   return loaded.filter((x): x is InvoiceSource => Boolean(x)).sort((a, b) => b.date.getTime() - a.date.getTime());
 }

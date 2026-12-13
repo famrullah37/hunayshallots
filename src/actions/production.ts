@@ -116,6 +116,8 @@ export async function createProductionOrder(_prev: FormResult, formData: FormDat
   const requestId = String(formData.get("requestId") ?? "") || null;
   const request = requestId ? await prisma.stockRequest.findUnique({ where: { id: requestId } }) : null;
   if (requestId && (!request || request.status !== "diajukan")) return { ok: false, message: "Permintaan stok ini sudah diproses." };
+  // A PO answering a request is for the requested product only (production may not make other POs).
+  if (request && request.productId !== productId) return { ok: false, message: "Produk PO harus sama dengan produk yang diminta." };
   const requestText = request ? `permintaan ${request.number} dari ${request.requestedBy ?? "-"}` : "";
   if (request) note = [`Dari ${requestText}`, request.note, note].filter(Boolean).join(" · ").slice(0, 500);
   const product = await prisma.product.findUnique({ where: { id: productId }, select: { id: true, nameId: true } });

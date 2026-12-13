@@ -45,6 +45,8 @@ export async function saveAccount(_prev: FormResult, formData: FormData): Promis
   const accountNumberRaw = String(formData.get("accountNumber") ?? "").replace(/[\s.-]/g, "");
   if (type !== "tunai" && accountNumberRaw && !/^\d{4,30}$/.test(accountNumberRaw))
     return { ok: false, message: "No. rekening / akun hanya boleh berisi angka." };
+  if (text("holderName", 80) === "(terenkripsi)")
+    return { ok: false, message: "Data rekening tidak bisa dibaca dengan kunci enkripsi saat ini. Hubungi admin teknis sebelum mengubahnya." };
   if (type !== "tunai" && (accountNumberRaw || text("holderName", 80)) && !isEncryptionReady()) return { ok: false, message: "Kunci enkripsi data belum diatur di server (DATA_ENCRYPTION_KEY), jadi no. rekening belum bisa disimpan. Hubungi admin teknis." };
   const data = {
     name,
@@ -149,9 +151,12 @@ export async function addTransfer(_prev: FormResult, formData: FormData): Promis
   return { ok: true, message: `Pindah dana ${formatIDR(amount)} tersimpan.` };
 }
 
-export async function deleteTransfer(id: string) {
-  await requirePermission("manageFinance");
+export async function deleteTransfer(id: string): Promise<string | void> {
+  const user = await requirePermission("manageFinance");
   const t = await prisma.accountTransfer.findUnique({ where: { id } });
+  // Daily cash handed over by the director (payment request): only the admin may undo it.
+  if (t?.note?.startsWith("Kas harian PJ-") && user.role !== "admin")
+    return "Ini kas harian yang diserahkan Direktur (pengajuan). Hanya admin yang bisa menghapusnya.";
   await prisma.accountTransfer.deleteMany({ where: { id } });
   refresh();
   if (t) await logActivity("kas", "hapus pindah dana", `${formatIDR(t.amount)} tanggal ${toWibDate(t.date)}`, id);
