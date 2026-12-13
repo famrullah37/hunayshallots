@@ -573,3 +573,26 @@ model PaymentRequest {
   @@index([createdAt])
   @@map("payment_requests")
 }
+
+// A team member asks the admin for stock of a packed product (e.g. the shop runs low). The admin
+// turns it into a production order (PO) or declines it; the requester's name stays on record.
+model StockRequest {
+  id            String    @id @default(cuid())
+  number        String    // PS-yymmdd-NN
+  productId     String    @map("product_id")
+  productName   String    @map("product_name")
+  quantity      Int
+  note          String?
+  status        String    @default("diajukan") // diajukan | jadi_po | ditolak | dibatalkan
+  requestedBy   String?   @map("requested_by")
+  requestedById String?   @map("requested_by_id")
+  requestedRole String?   @map("requested_role")
+  decidedBy     String?   @map("decided_by")
+  decidedAt     DateTime? @map("decided_at")
+  decisionNote  String?   @map("decision_note")
+  poId          String?   @map("po_id")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  @@index([status])
+  @@map("stock_requests")
+}

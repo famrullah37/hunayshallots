@@ -59,12 +59,10 @@ export default async function AdminOrdersPage({
   const canMarkPaid = can(user.role, "markPaid");
   const canRecord = can(user.role, "recordManualOrders");
   const canEditCustomer = can(user.role, "editCustomer");
-  // Kasir only works with the sales it records: keep website customers' addresses and phone numbers out of view.
-  const manualOnly = user.role === "kasir";
 
   const [exportOrders, localOrders, marketplaceOrders, products, payments, shipments] = await Promise.all([
-    manualOnly ? [] : getOrders().catch(() => []),
-    manualOnly ? [] : fetchLocalOrders(),
+    getOrders().catch(() => []),
+    fetchLocalOrders(),
     getMarketplaceOrders().catch(() => []),
     getProducts().catch(() => []),
     getPayments().catch(() => new Map()),
@@ -220,10 +218,10 @@ export default async function AdminOrdersPage({
 
       <div className="flex flex-wrap gap-2 mb-6">
         <Link href={filterHref("all", only)} className={chip(source === "all")}>Semua</Link>
-        {!manualOnly && (
+        {(
           <Link href={filterHref("export", only)} className={chip(source === "export")}>hunayshallots.com</Link>
         )}
-        {isLocalOrdersEnabled && !manualOnly && (
+        {isLocalOrdersEnabled && (
           <Link href={filterHref("lokal", only)} className={chip(source === "lokal")}>bawanghunay.com</Link>
         )}
         <Link href={filterHref("tiktok", only)} className={chip(source === "tiktok")}>TikTok Shop</Link>

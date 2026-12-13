@@ -8,14 +8,16 @@ export const ROLES: { value: Role; label: string; desc: string }[] = [
   { value: "admin", label: "Admin", desc: "semua menu, termasuk pengaturan, tim, produk, PO Produksi, voucher dan quotation" },
   { value: "keuangan", label: "Keuangan", desc: "semua pembayaran: mencatat Kas (uang keluar & masuk), bayar hutang vendor, tandai Lunas & piutang, pindah dana, Data Vendor, laporan keuangan dan memeriksa Tutup Kasir" },
   { value: "direktur", label: "Direktur", desc: "hanya melihat: Dashboard, Kas, Piutang, Hutang, laporan penjualan & keuangan, Neraca, Stok, Pesanan, Produksi, Tutup Kasir dan Log Aktivitas" },
-  { value: "produksi", label: "Produksi", desc: "Pesanan, Pelanggan, Penawaran, Produk, Stok (produk, bahan baku, hasil produksi, kemasan), mengerjakan PO Produksi dan mencatat goreng" },
-  { value: "kasir", label: "Kasir", desc: "POS (penjualan langsung) dan tutup kasir, pesanan TikTok Shop/Shopee, mengisi no. HP pembeli dan melihat Pelanggan, melihat Stok" },
+  { value: "produksi", label: "Produksi", desc: "mengerjakan PO Produksi dan mencatat goreng, Produk, Stok (produk, bahan baku, hasil produksi, kemasan), melihat Pesanan, Pelanggan, Permintaan Ekspor" },
+  { value: "kasir", label: "Kasir", desc: "POS (penjualan langsung) dan tutup kasir, memproses & mengirim semua pesanan (termasuk website: status, no. resi, label), pesanan TikTok Shop/Shopee, Pelanggan, permintaan stok ke admin, melihat Stok" },
   { value: "gudang", label: "Gudang", desc: "update Stok (produk, bahan baku, hasil produksi, kemasan), melihat Pesanan dan PO Produksi" },
 ];
 
 const PERMISSIONS = {
   viewOrders: ["admin", "produksi", "kasir", "gudang", "keuangan", "direktur"],
-  changeOrderStatus: ["admin", "produksi"],
+  // Processing and shipping orders (status, tracking number, label): the cashier does it;
+  // production works on POs.
+  changeOrderStatus: ["admin", "kasir"],
   recordManualOrders: ["admin", "produksi", "kasir"],
   // Selling at the POS screen: cashier accounts only, so every till sale has a cashier name.
   usePos: ["kasir"],
@@ -32,9 +34,15 @@ const PERMISSIONS = {
   // Reading the books: cash, receivables, payables, sales, profit, balance sheet, vendors.
   viewFinance: ["admin", "keuangan", "direktur"],
   // Payment requests: finance (or admin) asks, the director approves and pays every transfer.
-  // When no active director account exists yet, the admin approves (see canApprovePayments).
+  // The admin is the highest role and may approve as well.
   requestPayments: ["admin", "keuangan"],
-  approvePayments: ["direktur"],
+  approvePayments: ["admin", "direktur"],
+  // Ask the admin for stock of a packed product (small team: cashier, warehouse, finance);
+  // the admin answers with a PO or declines.
+  requestStock: ["kasir", "gudang", "keuangan"],
+  viewStockRequests: ["admin", "produksi", "kasir", "gudang", "keuangan"],
+  // Production receives stock requests: turns them into a PO it then packs, or declines them.
+  handleStockRequests: ["admin", "produksi"],
   viewDashboard: ["admin", "keuangan", "direktur"],
   viewLog: ["admin", "direktur"],
   inquiries: ["admin", "produksi"],

@@ -106,11 +106,18 @@ async function nextNumber() {
 }
 
 export async function createProductionOrder(_prev: FormResult, formData: FormData): Promise<FormResult> {
-  const user = await requirePermission("createProductionOrder");
+  // A PO answering a stock request may be made by production too; other POs only by the admin.
+  const user = await requirePermission(formData.get("requestId") ? "handleStockRequests" : "createProductionOrder");
   const productId = String(formData.get("productId") ?? "");
   const quantity = Math.round(Number(formData.get("quantity")));
   const due = String(formData.get("dueDate") ?? "");
-  const note = String(formData.get("note") ?? "").trim().slice(0, 500) || null;
+  let note = String(formData.get("note") ?? "").trim().slice(0, 500) || null;
+  // Made from a team member's stock request: their name goes on the PO and in the log.
+  const requestId = String(formData.get("requestId") ?? "") || null;
+  const request = requestId ? await prisma.stockRequest.findUnique({ where: { id: requestId } }) : null;
+  if (requestId && (!request || request.status !== "diajukan")) return { ok: false, message: "Permintaan stok ini sudah diproses." };
+  const requestText = request ? `permintaan ${request.number} dari ${request.requestedBy ?? "-"}` : "";
+  if (request) note = [`Dari ${requestText}`, request.note, note].filter(Boolean).join(" · ").slice(0, 500);
   const product = await prisma.product.findUnique({ where: { id: productId }, select: { id: true, nameId: true } });
   if (!product) return { ok: false, message: "Pilih produknya." };
   if (!Number.isFinite(quantity) || quantity <= 0 || quantity > 1_000_000) return { ok: false, message: "Isi jumlah pcs yang harus dikemas." };
@@ -123,22 +130,33 @@ export async function createProductionOrder(_prev: FormResult, formData: FormDat
   // Two admins creating at the same moment could get the same number: retry once.
   for (let attempt = 0; ; attempt++) {
     try {
-      const po = await prisma.productionOrder.create({
-        data: {
-          number: await nextNumber(),
-          productId,
-          productName: product.nameId,
-          quantity,
-          dueDate: due ? startOf(due) : null,
-          note,
-          createdBy: user.name,
-        },
+      const po = await prisma.$transaction(async (tx) => {
+        const po = await tx.productionOrder.create({
+          data: {
+            number: await nextNumber(),
+            productId,
+            productName: product.nameId,
+            quantity,
+            dueDate: due ? startOf(due) : null,
+            note,
+            createdBy: user.name,
+          },
+        });
+        if (request) {
+          const { count } = await tx.stockRequest.updateMany({
+            where: { id: request.id, status: "diajukan" },
+            data: { status: "jadi_po", poId: po.id, decidedBy: user.name, decidedAt: new Date() },
+          });
+          if (!count) throw new Error("Permintaan stok ini sudah diproses.");
+        }
+        return po;
       });
+      if (request) revalidatePath("/admin/stock/permintaan");
       refresh();
       await logActivity(
         "produksi",
         "buat PO",
-        `${po.number}: ${quantity} pcs ${product.nameId}${short.length ? ` (tetap kirim, ${short.join(", ")})` : ""}`,
+        `${po.number}: ${quantity} pcs ${product.nameId}${requestText ? ` · ${requestText}` : ""}${short.length ? ` (tetap kirim, ${short.join(", ")})` : ""}`,
         po.id,
         user,
       );
@@ -147,6 +165,7 @@ export async function createProductionOrder(_prev: FormResult, formData: FormDat
         message: `${po.number} dibuat: kemas ${quantity} pcs ${product.nameId}.${short.length ? ` Perhatian: ${short.join(", ")}.` : ""}`,
       };
     } catch (err) {
+      if (err instanceof Error && err.message === "Permintaan stok ini sudah diproses.") return { ok: false, message: err.message };
       if (attempt >= 2 || (err as { code?: string }).code !== "P2002") throw err;
     }
   }

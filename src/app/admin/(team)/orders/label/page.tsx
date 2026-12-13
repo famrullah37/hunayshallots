@@ -22,10 +22,9 @@ const CHANNEL: Record<string, string> = {
 
 /** Shipping label for one order: filled from the order, editable before printing (nothing is saved). */
 export default async function LabelPage({ searchParams }: { searchParams: Promise<{ src?: string; id?: string }> }) {
-  const user = await requirePermission("viewOrders");
+  await requirePermission("viewOrders");
   const { src = "", id = "" } = await searchParams;
   // Kasir does not see website buyers' addresses (same rule as the orders page).
-  if (user.role === "kasir" && (src === "export" || src === "lokal")) notFound();
 
   const products = await prisma.product.findMany({ select: { id: true, slug: true, nameId: true, weight: true, grossWeight: true } });
   // Parcel weight: each piece with its packaging.

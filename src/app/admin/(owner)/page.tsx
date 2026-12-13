@@ -1,5 +1,6 @@
 import { getPayableTotals } from "@/actions/payables";
 import { getPaymentRequestCounts } from "@/actions/payment-requests";
+import { getOpenStockRequestCount } from "@/actions/stock-requests";
 import { requirePermission } from "@/actions/auth";
 import Link from "next/link";
 import { getSalesBetween } from "@/actions/sales";
@@ -24,14 +25,14 @@ const DAYS = 14;
  */
 export default async function AdminDashboard() {
   // Checked here too, not only in the (owner) layout: a page must not rely on its layout for auth.
-  await requirePermission("viewDashboard");
+  const user = await requirePermission("viewDashboard");
   const today = toWibDate(new Date());
   const monthStart = `${today.slice(0, 7)}-01`;
   const end = startOf(addDays(today, 1));
   const chartStart = startOf(addDays(today, -(DAYS - 1)));
   const from = startOf(monthStart) < chartStart ? startOf(monthStart) : chartStart;
 
-  const [{ sales, products, localOk }, costs, { rows: cashRows }, receivables, demand, poCounts, lowProducts, materials, newOrders, quotes, rfqs, payables, requests] =
+  const [{ sales, products, localOk }, costs, { rows: cashRows }, receivables, demand, poCounts, lowProducts, materials, newOrders, quotes, rfqs, payables, requests, stockRequests] =
     await Promise.all([
       getSalesBetween(from, end),
       getProductCosts(),
@@ -49,6 +50,8 @@ export default async function AdminDashboard() {
       prisma.inquiry.count({ where: { status: "new" } }),
       getPayableTotals(3),
       getPaymentRequestCounts(),
+      // Only the admin handles stock requests (the director and finance do not see them here).
+      user.role === "admin" ? getOpenStockRequestCount() : Promise.resolve(0),
     ]);
   // Transfers only move money between accounts: the total over all accounts is the cash rows alone.
 
@@ -80,6 +83,7 @@ export default async function AdminDashboard() {
     { show: poNew > 0, href: "/admin/production#po-berjalan", text: `${poNew} PO baru belum dikerjakan${poWork ? `, ${poWork} sedang dikerjakan` : ""}` },
     { show: lowProducts + lowMaterials > 0, href: "/admin/stock", text: `${lowProducts} produk dan ${lowMaterials} bahan / kemasan stoknya menipis atau habis` },
     { show: receivableOld > 0, href: "/admin/piutang", text: `Piutang lebih dari 30 hari: ${formatIDR(receivableOld)}` },
+    { show: stockRequests > 0, href: "/admin/stock/permintaan", text: `${stockRequests} permintaan stok dari tim menunggu dijadikan PO` },
     { show: requests.waiting > 0, href: "/admin/pengajuan", text: `${requests.waiting} pengajuan pembayaran menunggu persetujuan Direktur` },
     { show: requests.approved > 0, href: "/admin/pengajuan", text: `${requests.approved} pengajuan disetujui, belum ditransfer / diserahkan` },
     { show: requests.recentDone > 0, href: "/admin/pengajuan", text: `${requests.recentDone} pengajuan baru selesai / ditolak (2 hari terakhir)` },

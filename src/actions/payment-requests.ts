@@ -22,14 +22,9 @@ function refresh() {
   revalidatePath("/admin");
 }
 
-/**
- * Who approves: director accounts. Until an active director account exists, the admin does it,
- * so payments are never stuck.
- */
+/** Who approves: the director, and the admin (the highest role). */
 async function approverCheck(user: CurrentUser): Promise<boolean> {
-  if (can(user.role, "approvePayments")) return true;
-  if (user.role !== "admin") return false;
-  return (await prisma.adminUser.count({ where: { role: "direktur", isActive: true } })) === 0;
+  return can(user.role, "approvePayments");
 }
 
 export async function canApprovePayments(): Promise<boolean> {

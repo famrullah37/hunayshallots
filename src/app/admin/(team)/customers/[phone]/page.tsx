@@ -17,11 +17,11 @@ const channelLabel = (c: string) => CHANNEL_LABELS[c as StockChannel] ?? c;
 /** One customer: contact, totals, favourite products and every order (all channels). */
 export default async function CustomerDetailPage({ params }: { params: Promise<{ phone: string }> }) {
   const { phone } = await params;
-  const user = await requirePermission("editCustomer");
+  await requirePermission("editCustomer");
   const key = normalizePhone(decodeURIComponent(phone));
   if (key.length < 8) notFound();
 
-  const { orders: all, localOk } = await getCustomerOrders(user.role === "kasir");
+  const { orders: all, localOk } = await getCustomerOrders(false);
   const orders = all.filter((o) => normalizePhone(o.phone) === key).sort((a, b) => b.date.getTime() - a.date.getTime());
   if (orders.length === 0) notFound();
 
@@ -137,7 +137,7 @@ export default async function CustomerDetailPage({ params }: { params: Promise<{
       )}
 
       <h2 className="text-sm font-semibold text-gray-700 mb-2">Riwayat pesanan ({orders.length})</h2>
-      {!localOk && user.role !== "kasir" && <p className="text-xs text-amber-700 mb-2">Pesanan bawanghunay.com sedang tidak bisa dimuat.</p>}
+      {!localOk && <p className="text-xs text-amber-700 mb-2">Pesanan bawanghunay.com sedang tidak bisa dimuat.</p>}
       <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="bg-gray-50 text-gray-500 text-left">

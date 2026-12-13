@@ -38,10 +38,8 @@ export default async function CustomersPage({
   const { dari = "all", q = "" } = params;
   const jenis: Jenis = JENIS.includes(params.jenis as Jenis) ? (params.jenis as Jenis) : "all";
   const urut: Urut = params.urut && params.urut in URUT ? (params.urut as Urut) : "terakhir";
-  const user = await requirePermission("editCustomer");
-  // Kasir only sees buyers of the sales the team records, not website customers (same as the Pesanan page).
-  const manualOnly = user.role === "kasir";
-  const { orders: rows, localOk } = await getCustomerOrders(manualOnly);
+  await requirePermission("editCustomer");
+  const { orders: rows, localOk } = await getCustomerOrders(false);
 
   const all = summarizeCustomers(rows);
   const search = q.trim().toLowerCase();
@@ -82,9 +80,9 @@ export default async function CustomersPage({
     <div>
       <h1 className="text-2xl font-bold text-gray-900 mb-1">Pelanggan</h1>
       <p className="text-sm text-gray-500 mb-4">
-        Diambil otomatis dari {manualOnly ? "penjualan POS, TikTok Shop dan Shopee" : "semua pesanan"} yang punya no. HP (pesanan
+        Diambil otomatis dari semua pesanan yang punya no. HP (pesanan
         batal tidak dihitung). No. HP bisa diisi atau diubah di menu Pesanan.
-        {!localOk && !manualOnly && " Pesanan bawanghunay.com sedang tidak bisa dimuat."} Klik nama untuk melihat detail.
+        {!localOk && " Pesanan bawanghunay.com sedang tidak bisa dimuat."} Klik nama untuk melihat detail.
       </p>
 
       {inChannel.length > 0 && (

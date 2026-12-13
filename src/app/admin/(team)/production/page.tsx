@@ -119,6 +119,8 @@ export default async function ProductionPage() {
       for (const r of recipes.get(po.productId) ?? []) reserved[r.materialId] = (reserved[r.materialId] ?? 0) + r.quantity * po.quantity;
   const rawMaterials = materials.filter((m) => m.kind === "bahan_baku" && m.isActive);
   const outputs = materials.filter((m) => m.kind === "hasil_produksi" && m.isActive);
+  // Stock requests from the cashier (and others) waiting for production.
+  const stockRequests = can(user.role, "handleStockRequests") ? await prisma.stockRequest.count({ where: { status: "diajukan" } }) : 0;
 
   return (
     <div>
@@ -128,6 +130,17 @@ export default async function ProductionPage() {
           Resep kemasan per pcs →
         </Link>
       </div>
+      {stockRequests > 0 && (
+        <Link
+          href="/admin/stock/permintaan"
+          className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 hover:bg-amber-100"
+        >
+          <span>
+            📦 <strong>{stockRequests} permintaan stok</strong> dari kasir / tim menunggu diproses
+          </span>
+          <span className="font-semibold">Lihat →</span>
+        </Link>
+      )}
       {/* The page is long: jump straight to the part needed. */}
       <nav className="mb-3 flex flex-wrap gap-2 text-sm" aria-label="Bagian halaman">
         {demand.length > 0 && (
