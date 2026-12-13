@@ -14,14 +14,17 @@ import PeriodPicker, { periodQuery } from "@/components/admin/PeriodPicker";
 import { formatIDR as rupiah } from "@/lib/currency";
 import { formatWibDate as fmt, resolvePeriod, toWibDate } from "@/lib/period";
 import { prisma } from "@/lib/prisma";
+import { decryptField } from "@/lib/field-crypto";
 
 /** Active vendors from Data vendor, picked in the Pengeluaran table (with their details). */
 const recentVendors = async () =>
-  prisma.vendor.findMany({
-    where: { isActive: true },
-    select: { name: true, contactPerson: true, phone: true, paymentTerms: true, bankName: true, bankAccount: true, bankHolder: true },
-    orderBy: { name: "asc" },
-  });
+  (
+    await prisma.vendor.findMany({
+      where: { isActive: true },
+      select: { name: true, contactPerson: true, phone: true, paymentTerms: true, bankName: true, bankAccount: true, bankHolder: true },
+      orderBy: { name: "asc" },
+    })
+  ).map((v) => ({ ...v, bankAccount: decryptField(v.bankAccount), bankHolder: decryptField(v.bankHolder) }));
 
 /** Products a Barang dagangan purchase can restock: sold on a website or at the POS. */
 const tradeProducts = async () =>

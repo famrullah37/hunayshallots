@@ -31,6 +31,10 @@ const PERMISSIONS = {
   manageFinance: ["admin", "keuangan"],
   // Reading the books: cash, receivables, payables, sales, profit, balance sheet, vendors.
   viewFinance: ["admin", "keuangan", "direktur"],
+  // Payment requests: finance (or admin) asks, the director approves and pays every transfer.
+  // When no active director account exists yet, the admin approves (see canApprovePayments).
+  requestPayments: ["admin", "keuangan"],
+  approvePayments: ["direktur"],
   viewDashboard: ["admin", "keuangan", "direktur"],
   viewLog: ["admin", "direktur"],
   inquiries: ["admin", "produksi"],

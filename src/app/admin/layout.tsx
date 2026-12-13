@@ -49,6 +49,7 @@ const NAV: Entry[] = [
       { href: "/admin/cash", label: "Kas (catat & buku kas)", roles: BOOKS },
       { href: "/admin/piutang", label: "Piutang", roles: BOOKS },
       { href: "/admin/hutang", label: "Hutang", roles: BOOKS },
+      { href: "/admin/pengajuan", label: "Pengajuan pembayaran", roles: BOOKS },
       { href: "/admin/reports", label: "Laporan Penjualan", roles: BOOKS },
       { href: "/admin/finance", label: "Laba Rugi", roles: BOOKS },
       { href: "/admin/neraca", label: "Neraca", roles: BOOKS },

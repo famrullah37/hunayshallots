@@ -2,6 +2,7 @@
 
 import { logActivity } from "@/lib/activity";
 import { revalidatePath } from "next/cache";
+import { decryptField, encryptField, isEncryptionReady } from "@/lib/field-crypto";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/actions/auth";
 import { toWibDate } from "@/lib/period";
@@ -79,6 +80,9 @@ export async function getVendors(): Promise<VendorRow[]> {
     const receipts = [...(s?.receipts.values() ?? [])];
     return {
       ...v,
+      // Stored encrypted.
+      bankAccount: decryptField(v.bankAccount),
+      bankHolder: decryptField(v.bankHolder),
       purchases: receipts.length,
       total: s?.total ?? 0,
       lastDate: s?.lastDate ?? null,
@@ -98,6 +102,7 @@ export async function saveVendor(_prev: FormResult, formData: FormData): Promise
   const phone = text("phone", 30);
   const bankAccount = String(formData.get("bankAccount") ?? "").replace(/[\s.-]/g, "");
   if (bankAccount && !/^\d{4,30}$/.test(bankAccount)) return { ok: false, message: "No. rekening vendor hanya boleh berisi angka." };
+  if ((bankAccount || text("bankHolder", 100)) && !isEncryptionReady()) return { ok: false, message: "Kunci enkripsi data belum diatur di server (DATA_ENCRYPTION_KEY), jadi no. rekening belum bisa disimpan. Hubungi admin teknis." };
   // No double vendors: same name (case, dots, spaces ignored) or the same phone number.
   const others = await prisma.vendor.findMany({ where: id ? { NOT: { id } } : {}, select: { name: true, phone: true } });
   const sameName = others.find((o) => vendorKey(o.name) === vendorKey(name));
@@ -111,8 +116,8 @@ export async function saveVendor(_prev: FormResult, formData: FormData): Promise
     address: text("address", 200),
     supplies: text("supplies", 200),
     bankName: text("bankName", 60),
-    bankAccount: bankAccount || null,
-    bankHolder: text("bankHolder", 100),
+    bankAccount: encryptField(bankAccount || null),
+    bankHolder: encryptField(text("bankHolder", 100)),
     paymentTerms: text("paymentTerms", 100),
     note: text("note", 300),
   };

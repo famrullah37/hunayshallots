@@ -263,6 +263,16 @@ export async function addCashEntry(_prev: CashEntryState, formData: FormData): P
     if (!isDate(dueRaw) || dueRaw < date || dueRaw > addDays(date, 365))
       return { ok: false, message: "Tanggal jatuh tempo harus antara tanggal nota dan 1 tahun sesudahnya." };
   }
+  // Every transfer needs the director's approval: money out of a bank / e-wallet account is
+  // requested on the Pengajuan page and booked when the director has paid it.
+  if (type === "out" && !tempo && accountId) {
+    const acc = await prisma.account.findUnique({ where: { id: accountId }, select: { type: true, name: true } });
+    if (acc && acc.type !== "tunai")
+      return {
+        ok: false,
+        message: `Uang keluar dari ${acc.name} (bank / e-wallet) wajib diajukan ke Direktur di Keuangan → Pengajuan. Di sini hanya pembayaran tunai atau tempo.`,
+      };
+  }
   // Vendors are only for money out. Same vendor = same name ignoring case, dots and spaces;
   // only the admin adds a new one (staff pick from the list, so no double entries).
   const vendorMatch =

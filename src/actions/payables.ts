@@ -9,6 +9,7 @@ import { formatIDR } from "@/lib/currency";
 import { entryText } from "@/lib/cash";
 import { reportStart } from "@/lib/golive";
 import { isDate, startOf, toWibDate } from "@/lib/period";
+import { allocateVendorPayment } from "@/lib/payables-server";
 
 export type FormResult = { ok: boolean; message: string } | null;
 
@@ -106,51 +107,20 @@ export async function payVendor(vendorKey: string, _prev: FormResult, formData: 
   const note = String(formData.get("note") ?? "").trim().slice(0, 200) || null;
   if (!Number.isFinite(amount) || amount <= 0 || amount > 2_000_000_000) return { ok: false, message: "Isi jumlah yang dibayar." };
   if (!isDate(date) || date > toWibDate(new Date())) return { ok: false, message: "Tanggal tidak valid atau di masa depan." };
-  const account = await prisma.account.findFirst({ where: { id: accountId, isActive: true }, select: { id: true, name: true } });
+  const account = await prisma.account.findFirst({ where: { id: accountId, isActive: true }, select: { id: true, name: true, type: true } });
   if (!account) return { ok: false, message: "Pilih akun yang dipakai membayar." };
+  // Every transfer needs the director's approval: only cash is paid here directly.
+  if (account.type !== "tunai")
+    return { ok: false, message: "Pembayaran lewat bank / e-wallet wajib diajukan ke Direktur: klik \"Ajukan transfer\"." };
 
   let paidTo: { vendor: string; lines: number } | null = null;
   try {
-    paidTo = await prisma.$transaction(async (tx) => {
-      // Inside the transaction, so two payments at once cannot both settle the same debt.
-      const from = await reportStart();
-      const entries = await tx.cashEntry.findMany({
-        where: { dueDate: { not: null }, ...(from ? { date: { gte: from } } : {}) },
-        orderBy: [{ dueDate: "asc" }, { date: "asc" }, { createdAt: "asc" }],
-      });
-      const mine = entries.filter((e) => (e.vendorId ?? `name:${(e.vendor ?? "").toLowerCase()}`) === vendorKey);
-      if (mine.length === 0) throw new Error("Hutang vendor ini tidak ditemukan.");
-      const sums = await tx.vendorPayment.groupBy({ by: ["cashEntryId"], where: { cashEntryId: { in: mine.map((e) => e.id) } }, _sum: { amount: true } });
-      const paid = new Map(sums.map((s) => [s.cashEntryId, s._sum.amount ?? 0]));
-      const owed = mine.reduce((t, e) => t + Math.max(e.amount - (paid.get(e.id) ?? 0), 0), 0);
-      if (amount > owed) throw new Error(`Lebih dari sisa hutang (${formatIDR(owed)}).`);
-      let left = amount;
-      let lines = 0;
-      for (const e of mine) {
-        if (left <= 0) break;
-        const rest = Math.max(e.amount - (paid.get(e.id) ?? 0), 0);
-        if (!rest) continue;
-        const pay = Math.min(rest, left);
-        if (startOf(date) < e.date) throw new Error(`Tanggal bayar sebelum tanggal pembelian (${toWibDate(e.date)}).`);
-        await tx.vendorPayment.create({
-          data: {
-            cashEntryId: e.id,
-            vendor: e.vendor,
-            vendorId: e.vendorId,
-            amount: pay,
-            date: startOf(date),
-            accountId: account.id,
-            note: [entryText({ ...e, vendor: null, note: null }), note].filter(Boolean).join(" · ") || null,
-            createdBy: user.name,
-          },
-        });
-        left -= pay;
-        lines++;
-      }
-      return { vendor: mine[0].vendor ?? "vendor", lines };
+    paidTo = await prisma.$transaction(
+      (tx) => allocateVendorPayment(tx, { vendorKey, amount, date, accountId: account.id, note, createdBy: user.name }),
       // Serializable: two payments saved at the same moment (double click) cannot both pass the
       // "not more than what is owed" check; the second one fails and is asked to try again.
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
   } catch (e) {
     if ((e as { code?: string }).code === "P2034")
       return { ok: false, message: "Ada pembayaran lain yang sedang disimpan untuk vendor ini. Muat ulang halaman, lalu coba lagi." };

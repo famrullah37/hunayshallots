@@ -2,6 +2,7 @@
 
 import { logActivity } from "@/lib/activity";
 import { revalidatePath } from "next/cache";
+import { decryptField, encryptField, isEncryptionReady } from "@/lib/field-crypto";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, requirePermission } from "@/actions/auth";
 import { ROUTES, isAccountType, parseQris, routeSettingKey } from "@/lib/accounts";
@@ -17,14 +18,16 @@ function refresh() {
   revalidatePath("/admin/pos");
 }
 
-/** Active accounts first, in the admin's order. Any role that records cash may list them. */
+/** Active accounts first, in the admin's order. Everyone who reads the books may list them. */
 export async function getAccounts() {
-  await requirePermission("recordCash");
-  return prisma.account.findMany({ orderBy: [{ isActive: "desc" }, { sortOrder: "asc" }, { createdAt: "asc" }] });
+  await requirePermission("viewFinance");
+  const rows = await prisma.account.findMany({ orderBy: [{ isActive: "desc" }, { sortOrder: "asc" }, { createdAt: "asc" }] });
+  // Account numbers and holder names are stored encrypted.
+  return rows.map((a) => ({ ...a, accountNumber: decryptField(a.accountNumber), holderName: decryptField(a.holderName) }));
 }
 
 export async function getDefaults() {
-  await requirePermission("recordCash");
+  await requirePermission("viewFinance");
   return getAccountDefaults();
 }
 
@@ -42,12 +45,13 @@ export async function saveAccount(_prev: FormResult, formData: FormData): Promis
   const accountNumberRaw = String(formData.get("accountNumber") ?? "").replace(/[\s.-]/g, "");
   if (type !== "tunai" && accountNumberRaw && !/^\d{4,30}$/.test(accountNumberRaw))
     return { ok: false, message: "No. rekening / akun hanya boleh berisi angka." };
+  if (type !== "tunai" && (accountNumberRaw || text("holderName", 80)) && !isEncryptionReady()) return { ok: false, message: "Kunci enkripsi data belum diatur di server (DATA_ENCRYPTION_KEY), jadi no. rekening belum bisa disimpan. Hubungi admin teknis." };
   const data = {
     name,
     type,
     bankName: type === "tunai" ? null : text("bankName", 60),
-    accountNumber: type === "tunai" ? null : accountNumberRaw || null,
-    holderName: type === "tunai" ? null : text("holderName", 80),
+    accountNumber: type === "tunai" ? null : encryptField(accountNumberRaw || null),
+    holderName: type === "tunai" ? null : encryptField(text("holderName", 80)),
     // QRIS is set in its own section; a cash drawer account never keeps one.
     ...(type === "tunai" ? { qrisPayload: null } : {}),
     sortOrder: Math.round(Number(formData.get("sortOrder")) || 0),

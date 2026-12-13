@@ -22,7 +22,8 @@ export default async function PayablesPage() {
   const canPay = can(user.role, "manageFinance");
   const isAdmin = user.role === "admin";
   const [{ open, total }, payments, accounts] = await Promise.all([getPayables(), getVendorPayments(), getAccounts()]);
-  const active = accounts.filter((a) => a.isActive);
+  // Only cash is paid here directly; every bank transfer goes to the director as a request.
+  const active = accounts.filter((a) => a.isActive && a.type === "tunai");
   const accountName = new Map(accounts.map((a) => [a.id, a.name]));
   const today = toWibDate(new Date());
   const dueLabel = (d: Date) => {
@@ -124,8 +125,17 @@ export default async function PayablesPage() {
               </table>
               {canPay && (
               <div className="border-t border-gray-100 px-4 py-3">
+                <div className="mb-3 flex flex-wrap items-center gap-2">
+                  <Link
+                    href={`/admin/pengajuan?jenis=transfer&vendor=${encodeURIComponent(g.key)}&nominal=${g.remaining}`}
+                    className="rounded-lg bg-green-700 px-4 py-2 text-sm font-semibold text-white hover:bg-green-800"
+                  >
+                    🏦 Ajukan transfer ke Direktur
+                  </Link>
+                  <span className="text-xs text-gray-500">Rekening vendor terisi otomatis dari Data Vendor. Atau bayar tunai di bawah.</span>
+                </div>
                 {active.length === 0 ? (
-                  <p className="text-sm text-amber-700">Belum ada akun kas / bank. Tambahkan di Keuangan → Kas → Kelola akun.</p>
+                  <p className="text-sm text-gray-500">Belum ada akun kas tunai untuk bayar tunai.</p>
                 ) : (
                   <ActionForm action={payVendor.bind(null, g.key)} className="grid gap-2 sm:grid-cols-5 items-end">
                     <label className="text-sm">
@@ -133,7 +143,7 @@ export default async function PayablesPage() {
                       <input name="amount" inputMode="numeric" defaultValue={g.remaining} required className={input} />
                     </label>
                     <label className="text-sm">
-                      <span className="block text-gray-600 mb-1">Dari akun</span>
+                      <span className="block text-gray-600 mb-1">Tunai dari</span>
                       <select name="accountId" className={input} defaultValue={active[0].id}>
                         {active.map((a) => (
                           <option key={a.id} value={a.id}>
@@ -148,10 +158,10 @@ export default async function PayablesPage() {
                     </label>
                     <label className="text-sm">
                       <span className="block text-gray-600 mb-1">Catatan</span>
-                      <input name="note" maxLength={200} placeholder="opsional, mis. transfer BCA" className={input} />
+                      <input name="note" maxLength={200} placeholder="opsional, mis. dibayar ke sopir" className={input} />
                     </label>
-                    <SubmitButton className="bg-green-700 hover:bg-green-800 text-white font-semibold rounded-lg px-4 py-2 text-sm transition disabled:opacity-60">
-                      Bayar
+                    <SubmitButton className="rounded-lg border border-green-700 bg-white px-4 py-2 text-sm font-semibold text-green-800 hover:bg-green-50 transition disabled:opacity-60">
+                      Bayar tunai
                     </SubmitButton>
                   </ActionForm>
                 )}

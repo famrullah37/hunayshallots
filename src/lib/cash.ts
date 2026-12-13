@@ -87,3 +87,8 @@ export function entryText(e: EntryInfo): string {
   const what = [e.item, qty && qty + price].filter(Boolean).join(" ");
   return [what, e.vendor && `dari ${e.vendor}`, e.note].filter(Boolean).join(" · ");
 }
+
+/** Categories a bank transfer request (not for a vendor debt) may have: costs, owner and loan payments. */
+export const TRANSFER_CATEGORIES = CATEGORIES.filter(
+  (c) => c.type === "out" && !["Bahan baku", "Kemasan", "Barang dagangan"].includes(c.name) && !c.name.startsWith("Selisih"),
+).map((c) => c.name);

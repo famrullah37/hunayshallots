@@ -537,3 +537,39 @@ model VendorPayment {
   @@index([date])
   @@map("vendor_payments")
 }
+
+// Payment request: the finance department (or admin) asks, the director approves and pays.
+// kind "kas" = daily cash for finance (handed over → AccountTransfer into the finance cash account);
+// kind "transfer" = a bank transfer (vendor debt → VendorPayment, otherwise a CashEntry out).
+// Bank account number and holder are stored encrypted (src/lib/field-crypto.ts).
+model PaymentRequest {
+  id            String    @id @default(cuid())
+  number        String    // PJ-yymmdd-NN
+  kind          String    // "kas" | "transfer"
+  amount        Int
+  purpose       String    @db.Text // what it is for / the breakdown
+  category      String?   // transfer not for a vendor debt: cash category of the payment
+  vendorKey     String?   @map("vendor_key") // transfer paying a vendor's tempo purchases
+  payeeName     String?   @map("payee_name")
+  bankName      String?   @map("bank_name")
+  bankAccount   String?   @map("bank_account") // encrypted
+  bankHolder    String?   @map("bank_holder") // encrypted
+  forDate       DateTime? @map("for_date") // kas: the day the money is for
+  toAccountId   String?   @map("to_account_id") // kas: finance cash account receiving it
+  status        String    @default("diajukan") // diajukan | disetujui | ditolak | selesai | dibatalkan
+  requestedBy   String?   @map("requested_by")
+  requestedById String?   @map("requested_by_id")
+  decidedBy     String?   @map("decided_by")
+  decidedAt     DateTime? @map("decided_at")
+  decisionNote  String?   @map("decision_note")
+  doneBy        String?   @map("done_by")
+  doneAt        DateTime? @map("done_at")
+  paidDate      DateTime? @map("paid_date") // start of the WIB day the money moved
+  fromAccountId String?   @map("from_account_id") // account (bank) the director paid from
+  doneNote      String?   @map("done_note")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  @@index([status])
+  @@index([createdAt])
+  @@map("payment_requests")
+}

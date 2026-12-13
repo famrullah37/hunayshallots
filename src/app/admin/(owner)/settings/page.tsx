@@ -1,3 +1,4 @@
+import { encryptExistingData, getEncryptionStatus } from "@/actions/encryption";
 import { requireAdmin } from "@/actions/auth";
 import { getUsdRate, updateUsdRate } from "@/actions/settings";
 import { getPlatformFeeRates, updatePlatformFeeRates } from "@/actions/costs";
@@ -14,10 +15,34 @@ export default async function SettingsPage() {
   await requireAdmin();
   const [{ rate: usdRate, updatedAt }, feeRates, goLive] = await Promise.all([getUsdRate(), getPlatformFeeRates(), getGoLiveSettings()]);
   const preview = goLive.live ? [] : await getResetPreview();
+  const encryption = await getEncryptionStatus();
 
   return (
     <div className="space-y-8">
       <h1 className="text-2xl font-bold text-gray-900">Pengaturan</h1>
+
+      {/* Encryption of bank account numbers and holder names */}
+      <div className="bg-white rounded-xl border border-gray-200 p-6 max-w-2xl">
+        <h2 className="text-lg font-semibold text-gray-800 mb-1">🔒 Enkripsi data rekening</h2>
+        <p className="text-sm text-gray-500 mb-3">
+          No. rekening dan nama pemilik rekening (vendor, akun kas/bank, pengajuan transfer) disimpan terenkripsi, jadi tetap aman
+          kalau salinan database atau backup bocor. Kuncinya hanya ada di server.
+        </p>
+        {!encryption.ready ? (
+          <p className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700">
+            Kunci enkripsi belum diatur di server (<code>DATA_ENCRYPTION_KEY</code>). No. rekening baru belum bisa disimpan. Hubungi admin teknis.
+          </p>
+        ) : encryption.pending > 0 ? (
+          <ActionForm action={encryptExistingData} className="flex flex-wrap items-center gap-3">
+            <span className="text-sm text-amber-800">{encryption.pending} data rekening lama masih belum terenkripsi.</span>
+            <SubmitButton className="px-4 py-2 bg-green-700 text-white rounded-lg text-sm font-semibold hover:bg-green-800 disabled:opacity-60">
+              Enkripsi sekarang
+            </SubmitButton>
+          </ActionForm>
+        ) : (
+          <p className="text-sm text-green-700">✓ Aktif. Semua data rekening terenkripsi.</p>
+        )}
+      </div>
 
       {/* Go-live date and trial reset */}
       <div className="bg-white rounded-xl border border-gray-200 p-6 max-w-2xl">
