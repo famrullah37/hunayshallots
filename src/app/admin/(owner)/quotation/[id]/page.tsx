@@ -95,9 +95,17 @@ export default async function QuotationPage({ params }: { params: Promise<{ id: 
             </DeleteButton>
           )}
           {q.orderId && (
-            <Link href="/admin/orders?source=reseller" className="text-sm text-green-700 hover:underline">
-              Lihat pesanannya →
-            </Link>
+            <>
+              <Link href="/admin/orders?source=reseller" className="text-sm text-green-700 hover:underline">
+                Lihat pesanannya →
+              </Link>
+              <Link
+                href={`/admin/invoice/new?kanal=reseller&ref=${q.orderId}`}
+                className="px-4 py-2 rounded-lg bg-green-700 text-sm font-semibold text-white hover:bg-green-800"
+              >
+                Buat invoice
+              </Link>
+            </>
           )}
         </div>
         <p className="mt-2 text-xs text-gray-500">

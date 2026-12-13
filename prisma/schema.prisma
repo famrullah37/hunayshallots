@@ -596,3 +596,34 @@ model StockRequest {
   @@index([status])
   @@map("stock_requests")
 }
+
+// Invoice for an order (any channel): a snapshot of the buyer, items and amounts when it was made,
+// so it does not change later. Paid / unpaid is read live from OrderPayment (channel + orderRef).
+model Invoice {
+  id           String   @id @default(cuid())
+  number       String   // INV-yymmdd-NN
+  channel      String
+  orderRef     String   @map("order_ref")
+  orderNumber  String?  @map("order_number")
+  customerName String   @map("customer_name")
+  company      String?
+  phone        String?
+  address      String?  @db.Text
+  // [{ name, quantity, price, listPrice? }] — price after discounts, listPrice before
+  items        Json
+  subtotal     Int // items at list price
+  discount     Int      @default(0)
+  shippingCost Int      @default(0) @map("shipping_cost")
+  total        Int
+  issueDate    DateTime @map("issue_date")
+  dueDate      DateTime @map("due_date")
+  paymentTerms String?  @map("payment_terms")
+  notes        String?  @db.Text
+  status       String   @default("aktif") // aktif | batal
+  createdBy    String?  @map("created_by")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([channel, orderRef])
+  @@index([createdAt])
+  @@map("invoices")
+}

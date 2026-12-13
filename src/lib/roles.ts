@@ -33,6 +33,8 @@ const PERMISSIONS = {
   manageFinance: ["admin", "keuangan"],
   // Reading the books: cash, receivables, payables, sales, profit, balance sheet, vendors.
   viewFinance: ["admin", "keuangan", "direktur"],
+  // Invoices for buyers: made by finance or the admin; the director reads them.
+  manageInvoices: ["admin", "keuangan"],
   // Payment requests: finance (or admin) asks, the director approves and pays every transfer.
   // The admin is the highest role and may approve as well.
   requestPayments: ["admin", "keuangan"],
