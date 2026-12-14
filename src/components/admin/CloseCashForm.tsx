@@ -33,7 +33,7 @@ export default function CloseCashForm({ date, cashSales }: { date: string; cashS
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Diambil dari laci</label>
           <input name="drawerExpenses" inputMode="numeric" value={expenses} onChange={(e) => setExpenses(e.target.value)} placeholder="0" className={input} />
-          <p className="text-xs text-gray-400 mt-1">Belanja/pengeluaran yang dibayar pakai uang laci (catat juga di Catat Kas)</p>
+          <p className="text-xs text-gray-400 mt-1">Biasanya 0: uang laci tidak dipakai untuk belanja, semua pembayaran lewat Pengeluaran oleh Keuangan</p>
         </div>
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Uang dihitung di laci *</label>
