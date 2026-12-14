@@ -135,7 +135,7 @@ export async function logoutAction() {
   }
 
   cookieStore.delete(COOKIE_NAME);
-  redirect("/admin/login");
+  // No redirect here: the browser loads /admin/login in full (LogoutButton), so the menu bar goes too.
 }
 
 /**
@@ -169,7 +169,7 @@ export async function idleLogoutAction() {
     await redis.del(getSessionKey(token), getActiveKey(token)).catch(() => {});
   }
   cookieStore.delete(COOKIE_NAME);
-  redirect("/admin/login?idle=1");
+  // No redirect here: IdleGuard loads /admin/login?idle=1 in full, so the menu bar goes too.
 }
 
 // Role and active flag are read from the database on every call, so

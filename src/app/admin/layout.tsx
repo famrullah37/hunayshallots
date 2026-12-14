@@ -1,6 +1,7 @@
 import Link from "next/link";
 import Image from "next/image";
-import { getCurrentUser, keepAlive, logoutAction } from "@/actions/auth";
+import { getCurrentUser, keepAlive } from "@/actions/auth";
+import LogoutButton from "@/components/admin/LogoutButton";
 import IdleGuard from "@/components/admin/IdleGuard";
 import { can, homeFor, roleLabel, type Role } from "@/lib/roles";
 import AdminNav, { type NavEntry } from "@/components/admin/AdminNav";
@@ -100,7 +101,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     <div className="min-h-screen bg-gray-50">
       {/* Dark mode before the first paint, so the page does not flash white at night. */}
       <script dangerouslySetInnerHTML={{ __html: DARK_MODE_SCRIPT }} />
-      <nav className="print:hidden bg-green-800 text-white px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <nav data-admin-nav className="print:hidden bg-green-800 text-white px-6 py-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <Link href={homeFor(user.role)} className="flex items-center gap-2">
             <Image src="/hunay_logo.png" alt="Hunay" width={36} height={36} className="rounded-md" />
@@ -118,11 +119,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           <span className="text-green-200">
             {user.name} · {roleLabel(user.role)}
           </span>
-          <form action={logoutAction}>
-            <button type="submit" className="text-green-200 hover:text-white transition">
-              Keluar
-            </button>
-          </form>
+          <LogoutButton />
         </div>
       </nav>
       {!goLive.live && (

@@ -1,8 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { idleLogoutAction, keepAlive } from "@/actions/auth";
+
+/** Ends the session, then loads the login page in full (a client redirect would keep the menu bar). */
+async function idleLogout() {
+  await idleLogoutAction().catch(() => {});
+  window.location.replace("/admin/login?idle=1");
+}
 import { IDLE_MINUTES, IDLE_WARNING_SECONDS } from "@/lib/idle";
 
 const EVENTS = ["mousemove", "mousedown", "keydown", "touchstart", "scroll", "wheel"] as const;
@@ -19,7 +25,6 @@ const ALWAYS_ON = ["/admin/pos"];
  */
 export default function IdleGuard() {
   const pathname = usePathname();
-  const router = useRouter();
   const lastActive = useRef(0);
   const lastPing = useRef(0);
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
@@ -42,7 +47,7 @@ export default function IdleGuard() {
 
       if (idleMs >= limitMs) {
         clearInterval(timer);
-        void idleLogoutAction();
+        void idleLogout();
         return;
       }
       const left = Math.ceil((limitMs - idleMs) / 1000);
@@ -53,7 +58,7 @@ export default function IdleGuard() {
         const active = lastActive.current > lastPing.current;
         lastPing.current = t;
         keepAlive(active).then((alive) => {
-          if (!alive) router.replace("/admin/login?idle=1");
+          if (!alive) window.location.replace("/admin/login?idle=1");
         });
       }
     }, 1000);
@@ -62,7 +67,7 @@ export default function IdleGuard() {
       clearInterval(timer);
       EVENTS.forEach((e) => window.removeEventListener(e, onActivity));
     };
-  }, [alwaysOn, pathname, router]);
+  }, [alwaysOn, pathname]);
 
   if (secondsLeft === null) return null;
   return (
@@ -88,7 +93,7 @@ export default function IdleGuard() {
           </button>
           <button
             type="button"
-            onClick={() => void idleLogoutAction()}
+            onClick={() => void idleLogout()}
             className="rounded-lg border border-gray-300 px-5 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
           >
             Keluar
