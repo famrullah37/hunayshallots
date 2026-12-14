@@ -5,7 +5,7 @@
 export type Role = "admin" | "produksi" | "kasir" | "gudang" | "keuangan" | "direktur";
 
 export const ROLES: { value: Role; label: string; desc: string }[] = [
-  { value: "admin", label: "Admin", desc: "semua menu, termasuk pengaturan, tim, produk, PO Produksi, voucher dan quotation" },
+  { value: "admin", label: "Admin", desc: "semua menu: pengaturan, tim, produk, PO Produksi, voucher, quotation, POS, permintaan stok, keuangan dan persetujuan pembayaran" },
   { value: "keuangan", label: "Keuangan", desc: "semua pembayaran: mencatat Kas (uang keluar & masuk), bayar hutang vendor, tandai Lunas & piutang, pindah dana, Data Vendor, laporan keuangan dan memeriksa Tutup Kasir" },
   { value: "direktur", label: "Direktur", desc: "hanya melihat: Dashboard, Kas, Piutang, Hutang, laporan penjualan & keuangan, Neraca, Stok, Pesanan, Produksi, Tutup Kasir dan Log Aktivitas" },
   { value: "produksi", label: "Produksi", desc: "mengerjakan PO Produksi dan mencatat goreng, Produk, Stok (produk, bahan baku, hasil produksi, kemasan), melihat Pesanan, Pelanggan, Permintaan Ekspor" },
@@ -13,14 +13,15 @@ export const ROLES: { value: Role; label: string; desc: string }[] = [
   { value: "gudang", label: "Gudang", desc: "update Stok (produk, bahan baku, hasil produksi, kemasan), melihat Pesanan dan PO Produksi" },
 ];
 
+// The admin is the highest role and has every permission (every menu).
 const PERMISSIONS = {
   viewOrders: ["admin", "produksi", "kasir", "gudang", "keuangan", "direktur"],
   // Processing and shipping orders (status, tracking number, label): the cashier does it;
   // production works on POs.
   changeOrderStatus: ["admin", "kasir"],
   recordManualOrders: ["admin", "produksi", "kasir"],
-  // Selling at the POS screen: cashier accounts only, so every till sale has a cashier name.
-  usePos: ["kasir"],
+  // Selling at the POS screen: the cashier, and the admin (the admin has every menu).
+  usePos: ["admin", "kasir"],
   // Tutup kasir: the cashier closes the day; the admin can close a missed day.
   closeCash: ["admin", "kasir"],
   // See the Tutup Kasir page; admin, finance and director also see every receipt per cashier.
@@ -41,7 +42,7 @@ const PERMISSIONS = {
   approvePayments: ["admin", "direktur"],
   // Ask the admin for stock of a packed product (small team: cashier, warehouse, finance);
   // the admin answers with a PO or declines.
-  requestStock: ["kasir", "gudang", "keuangan"],
+  requestStock: ["admin", "kasir", "gudang", "keuangan"],
   viewStockRequests: ["admin", "produksi", "kasir", "gudang", "keuangan"],
   // Production receives stock requests: turns them into a PO it then packs, or declines them.
   handleStockRequests: ["admin", "produksi"],
