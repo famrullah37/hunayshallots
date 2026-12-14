@@ -88,9 +88,17 @@ export function entryText(e: EntryInfo): string {
   return [what, e.vendor && `dari ${e.vendor}`, e.note].filter(Boolean).join(" · ");
 }
 
-/** "PJ-261213-01" from a note written when the director pays a request ("Transfer PJ-…" / "Kas harian PJ-…"). */
+/**
+ * "PJ-261213-01" from a note written when the director pays a request ("Transfer PJ-…" /
+ * "Kas harian PJ-…"). Vendor payments put the purchase text first, so the mark may follow " · ".
+ */
 export function requestNumberOf(note: string | null | undefined): string | undefined {
-  return note?.match(/^(?:Transfer|Kas harian) (PJ-[\w-]+)/)?.[1];
+  return note?.match(/(?:^|· )(?:Transfer|Kas harian) (PJ-[\w-]+)/)?.[1];
+}
+
+/** Hand-typed notes may not look like a paid request (that mark locks undo to the admin and shows the 🏦 badge). */
+export function looksLikeRequestNote(note: string | null | undefined): boolean {
+  return /(?:transfer|kas harian)\s+pj-/i.test(note ?? "");
 }
 
 /** Categories a bank transfer request (not for a vendor debt) may have: costs, owner and loan payments. */

@@ -8,7 +8,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, requirePermission } from "@/actions/auth";
 import { fetchLocalOrders } from "@/lib/bawanghunay";
-import { SALES_CATEGORY, STAFF_BACKDATE_DAYS, STOCK_KIND, TRADE_CATEGORY, VENDOR_PAYMENT_CATEGORY, categoriesFor, entryText, flowGroup, isCashType, requestNumberOf } from "@/lib/cash";
+import { SALES_CATEGORY, STAFF_BACKDATE_DAYS, STOCK_KIND, TRADE_CATEGORY, VENDOR_PAYMENT_CATEGORY, categoriesFor, entryText, flowGroup, isCashType, looksLikeRequestNote, requestNumberOf } from "@/lib/cash";
 import { formatIDR } from "@/lib/currency";
 import { addDays, isDate, startOf, toWibDate } from "@/lib/period";
 import { paymentKey, toSales } from "@/lib/sales";
@@ -17,6 +17,7 @@ import { routeFor } from "@/lib/accounts";
 import { getAccountDefaults } from "@/lib/accounts-server";
 import { MAX_QTY, moveMaterial, parseQty, reverseMovements } from "@/lib/materials";
 import { decryptField } from "@/lib/field-crypto";
+import { debtKey } from "@/lib/payables-server";
 import { createPaymentRequest } from "@/actions/payment-requests";
 
 export type CashRow = {
@@ -253,6 +254,7 @@ export async function addCashEntry(_prev: CashEntryState, formData: FormData): P
   }
 
   const note = String(formData.get("note") ?? "").trim().slice(0, 300) || null;
+  if (looksLikeRequestNote(note)) return { ok: false, message: "Keterangan tidak boleh berisi \"Transfer PJ-…\": itu tanda pembayaran dari pengajuan Direktur." };
   // Paid from / into which account; empty = the default for hand entries.
   const accountIdRaw = String(formData.get("accountId") ?? "");
   const accountId = accountIdRaw
@@ -382,6 +384,14 @@ export async function deleteCashEntry(id: string): Promise<string | void> {
   const before = await prisma.cashEntry.findUnique({ where: { id } });
   const paidOff = await prisma.vendorPayment.count({ where: { cashEntryId: id } });
   if (paidOff) return `Pembelian tempo ini sudah dibayar ${paidOff}×. Hapus dulu pembayarannya di halaman Hutang.`;
+  // A tempo purchase whose vendor has a transfer request waiting: the director would pay a debt that is gone.
+  if (before?.dueDate) {
+    const waiting = await prisma.paymentRequest.findMany({
+      where: { kind: "transfer", vendorKey: debtKey(before), status: { in: ["diajukan", "disetujui"] } },
+      select: { number: true },
+    });
+    if (waiting.length) return `Hutang vendor ini sedang diajukan ke Direktur (${waiting.map((w) => w.number).join(", ")}). Batalkan / tolak pengajuannya dulu.`;
+  }
   // A purchase that added stock takes it back out (refused when that stock is already used).
   try {
     await prisma.$transaction(async (tx) => {

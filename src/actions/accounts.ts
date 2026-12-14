@@ -4,6 +4,7 @@ import { logActivity } from "@/lib/activity";
 import { revalidatePath } from "next/cache";
 import { decryptField, encryptField, isEncryptionReady } from "@/lib/field-crypto";
 import { prisma } from "@/lib/prisma";
+import { looksLikeRequestNote, requestNumberOf } from "@/lib/cash";
 import { requireAdmin, requirePermission } from "@/actions/auth";
 import { ROUTES, isAccountType, parseQris, routeSettingKey } from "@/lib/accounts";
 import { getAccountDefaults } from "@/lib/accounts-server";
@@ -136,13 +137,20 @@ export async function addTransfer(_prev: FormResult, formData: FormData): Promis
   if ((await prisma.account.count({ where: { id: { in: [fromId, toId] } } })) !== 2) return { ok: false, message: "Akun tidak ditemukan." };
   if (!Number.isFinite(amount) || amount <= 0 || amount > 2_000_000_000) return { ok: false, message: "Isi jumlah uangnya." };
   if (!isDate(date) || date > toWibDate(new Date())) return { ok: false, message: "Tanggal tidak valid atau di masa depan." };
+  const note = String(formData.get("note") ?? "").trim().slice(0, 200) || null;
+  if (looksLikeRequestNote(note)) return { ok: false, message: "Catatan tidak boleh berisi \"Kas harian PJ-…\": itu tanda pengajuan Direktur." };
+  // Money out of a bank / e-wallet goes through the director; only the admin records a move from one
+  // (ATM withdrawal, bank to bank), so it cannot be used to skip the approval.
+  const from = await prisma.account.findUnique({ where: { id: fromId }, select: { type: true } });
+  if (from?.type !== "tunai" && user.role !== "admin")
+    return { ok: false, message: "Pindah dana dari rekening bank / e-wallet hanya oleh admin. Kebutuhan uang tunai: ajukan Kas harian ke Direktur." };
   await prisma.accountTransfer.create({
     data: {
       fromId,
       toId,
       amount,
       date: startOf(date),
-      note: String(formData.get("note") ?? "").trim().slice(0, 200) || null,
+      note,
       createdBy: user.name,
     },
   });
@@ -155,7 +163,7 @@ export async function deleteTransfer(id: string): Promise<string | void> {
   const user = await requirePermission("manageFinance");
   const t = await prisma.accountTransfer.findUnique({ where: { id } });
   // Daily cash handed over by the director (payment request): only the admin may undo it.
-  if (t?.note?.startsWith("Kas harian PJ-") && user.role !== "admin")
+  if (requestNumberOf(t?.note) && user.role !== "admin")
     return "Ini kas harian yang diserahkan Direktur (pengajuan). Hanya admin yang bisa menghapusnya.";
   await prisma.accountTransfer.deleteMany({ where: { id } });
   refresh();

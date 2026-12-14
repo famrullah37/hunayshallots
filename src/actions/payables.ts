@@ -6,10 +6,10 @@ import { Prisma } from "@/generated/prisma/client";
 import { requirePermission } from "@/actions/auth";
 import { logActivity } from "@/lib/activity";
 import { formatIDR } from "@/lib/currency";
-import { entryText } from "@/lib/cash";
+import { entryText, looksLikeRequestNote, requestNumberOf } from "@/lib/cash";
 import { reportStart } from "@/lib/golive";
 import { isDate, startOf, toWibDate } from "@/lib/period";
-import { allocateVendorPayment } from "@/lib/payables-server";
+import { allocateVendorPayment, owedToVendor } from "@/lib/payables-server";
 
 export type FormResult = { ok: boolean; message: string } | null;
 
@@ -112,6 +112,21 @@ export async function payVendor(vendorKey: string, _prev: FormResult, formData: 
   // Every transfer needs the director's approval: only cash is paid here directly.
   if (account.type !== "tunai")
     return { ok: false, message: "Pembayaran lewat bank / e-wallet wajib diajukan ke Direktur: klik \"Ajukan transfer\"." };
+  if (looksLikeRequestNote(note)) return { ok: false, message: "Catatan tidak boleh berisi \"Transfer PJ-…\": itu tanda pembayaran dari pengajuan Direktur." };
+  // Part of the debt already asked of the director is not paid again in cash.
+  const waiting = await prisma.paymentRequest.findMany({
+    where: { kind: "transfer", vendorKey, status: { in: ["diajukan", "disetujui"] } },
+    select: { number: true, amount: true },
+  });
+  if (waiting.length) {
+    const asked = waiting.reduce((t, w) => t + w.amount, 0);
+    const { owed } = await owedToVendor(prisma, vendorKey);
+    if (amount > owed - asked)
+      return {
+        ok: false,
+        message: `${waiting.map((w) => w.number).join(", ")} (${formatIDR(asked)}) masih menunggu Direktur. Yang boleh dibayar tunai paling banyak ${formatIDR(Math.max(owed - asked, 0))}; atau batalkan pengajuannya dulu.`,
+      };
+  }
 
   let paidTo: { vendor: string; lines: number } | null = null;
   try {
@@ -137,7 +152,7 @@ export async function deleteVendorPayment(id: string): Promise<string | void> {
   const p = await prisma.vendorPayment.findUnique({ where: { id } });
   if (!p) return;
   // A transfer the director made from a payment request: undoing it is the admin's call.
-  if (p.note?.startsWith("Transfer PJ-") && user.role !== "admin")
+  if (requestNumberOf(p.note) && user.role !== "admin")
     return "Pembayaran ini dari transfer yang diproses Direktur (pengajuan). Hanya admin yang bisa membatalkannya.";
   await prisma.vendorPayment.delete({ where: { id } });
   refresh();
