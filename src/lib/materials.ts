@@ -11,14 +11,14 @@ export type MaterialKind = "bahan_baku" | "hasil_produksi" | "kemasan";
 export const MATERIAL_KINDS: { value: MaterialKind; label: string; hint: string; units: string[] }[] = [
   { value: "bahan_baku", label: "Bahan Baku", hint: "bawang merah, minyak goreng, tepung, garam", units: ["kg", "liter", "gram", "pcs"] },
   { value: "hasil_produksi", label: "Hasil Produksi", hint: "satu per grade: Bawang goreng curah – Grade A / Grade B / Grade C", units: ["kg", "gram"] },
-  { value: "kemasan", label: "Kemasan", hint: "pouch, toples, stiker, kardus, lakban", units: ["pcs", "lembar", "roll", "pak", "dus"] },
+  { value: "kemasan", label: "Kemasan", hint: "pouch, toples, stiker, kardus, lakban, plastik rol (meter / kg)", units: ["pcs", "lembar", "roll", "meter", "kg", "pak", "dus"] },
 ];
 
 export const isMaterialKind = (v: string): v is MaterialKind => MATERIAL_KINDS.some((k) => k.value === v);
 export const kindLabel = (k: string) => MATERIAL_KINDS.find((x) => x.value === k)?.label ?? k;
 
 /** Units offered in the cash book form (free text is allowed too). */
-export const COMMON_UNITS = ["kg", "gram", "liter", "pcs", "pak", "dus", "lembar", "roll", "karung", "ikat", "tabung", "hari", "orang", "kali"];
+export const COMMON_UNITS = ["kg", "gram", "liter", "pcs", "pak", "dus", "lembar", "roll", "meter", "karung", "ikat", "tabung", "hari", "orang", "kali"];
 
 /** Why a material's stock changed. */
 export const MOVEMENT_REASONS: Record<string, string> = {
@@ -53,6 +53,9 @@ const SMALL_UNITS: Record<string, { unit: string; factor: number }> = {
   kg: { unit: "gr", factor: 1000 },
   liter: { unit: "ml", factor: 1000 },
   l: { unit: "ml", factor: 1000 },
+  // Plastic on a roll cut into one bag per piece: bought in meters, a recipe in cm.
+  meter: { unit: "cm", factor: 100 },
+  m: { unit: "cm", factor: 100 },
 };
 export const smallUnit = (unit: string) => SMALL_UNITS[unit.trim().toLowerCase()] ?? { unit, factor: 1 };
 
