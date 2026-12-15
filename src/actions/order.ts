@@ -1,7 +1,6 @@
 "use server";
 
 import { statusText, describeOrder } from "@/lib/order-ref";
-import { toWibDate } from "@/lib/period";
 import { markPaidWhenDone } from "@/lib/payments-server";
 import { logActivity } from "@/lib/activity";
 import { headers } from "next/headers";
@@ -9,6 +8,7 @@ import { clientIp } from "@/lib/client-ip";
 import { withExportPrice } from "@/lib/exportPrice";
 import { shippingWeight } from "@/lib/shipping";
 import { prisma } from "@/lib/prisma";
+import { nextDocNumber } from "@/lib/doc-number";
 import { redis } from "@/lib/redis";
 import { requirePermission } from "@/actions/auth";
 import { revalidatePath } from "next/cache";
@@ -90,18 +90,15 @@ export async function submitOrder(input: OrderInput): Promise<{ ok: boolean }> {
     /* ignore */
   }
 
-  // HS-yymmdd-NN, numbered per day; two buyers at the same moment: retry with the next number.
+  // HS-yymmdd-NN, numbered per day; two buyers at the same moment wait for each other (doc-number lock).
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      const today = toWibDate(new Date());
-      const prefix = `HS-${today.slice(2).replaceAll("-", "")}-`;
-      const count = await prisma.order.count({ where: { number: { startsWith: prefix } } });
-      const number = `${prefix}${String(count + 1 + attempt).padStart(2, "0")}`;
-      // Taken by a buyer at the same moment: try the next number.
-      if (await prisma.order.findFirst({ where: { number }, select: { id: true } })) continue;
-      await prisma.order.create({
+      await prisma.$transaction(async (tx) =>
+        tx.order.create({
         data: {
-          number,
+          number: await nextDocNumber(tx, "HS", async (t, prefix) =>
+            (await t.order.findMany({ where: { number: { startsWith: prefix } }, select: { number: true } })).map((x) => x.number),
+          ),
           customerName,
           whatsapp,
           address,
@@ -115,7 +112,8 @@ export async function submitOrder(input: OrderInput): Promise<{ ok: boolean }> {
           subtotal,
           shippingEstimate: input.shippingEstimate == null ? null : toInt(input.shippingEstimate),
         },
-      });
+        }),
+      );
       return { ok: true };
     } catch (err) {
       if ((err as { code?: string }).code === "P2002" && attempt < 2) continue;

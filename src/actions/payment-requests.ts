@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { nextDocNumber } from "@/lib/doc-number";
 import { Prisma } from "@/generated/prisma/client";
 import { getCurrentUser, requirePermission, type CurrentUser } from "@/actions/auth";
 import { logActivity } from "@/lib/activity";
@@ -32,11 +33,6 @@ export async function canApprovePayments(): Promise<boolean> {
   return user ? approverCheck(user) : false;
 }
 
-async function nextNumber(): Promise<string> {
-  const prefix = `PJ-${toWibDate(new Date()).slice(2).replaceAll("-", "")}-`;
-  const n = await prisma.paymentRequest.count({ where: { number: { startsWith: prefix } } });
-  return `${prefix}${String(n + 1).padStart(2, "0")}`;
-}
 
 export type PaymentRequestRow = Awaited<ReturnType<typeof getPaymentRequests>>[number];
 
@@ -90,8 +86,9 @@ export async function createPaymentRequest(_prev: FormResult, formData: FormData
   if (!Number.isFinite(amount) || amount <= 0 || amount > 2_000_000_000) return { ok: false, message: "Isi nominalnya." };
   if (!purpose) return { ok: false, message: kind === "kas" ? "Isi rincian kebutuhannya." : "Isi untuk apa transfer ini." };
 
+  // The number is picked when the request is saved (see below), so two at once never share one.
   const data: Prisma.PaymentRequestCreateInput = {
-    number: await nextNumber(),
+    number: "",
     kind,
     amount,
     purpose,
@@ -143,7 +140,16 @@ export async function createPaymentRequest(_prev: FormResult, formData: FormData
     });
   }
 
-  const r = await prisma.paymentRequest.create({ data });
+  const r = await prisma.$transaction(async (tx) =>
+    tx.paymentRequest.create({
+      data: {
+        ...data,
+        number: await nextDocNumber(tx, "PJ", async (t, prefix) =>
+          (await t.paymentRequest.findMany({ where: { number: { startsWith: prefix } }, select: { number: true } })).map((x) => x.number),
+        ),
+      },
+    }),
+  );
   refresh();
   await logActivity("kas", "ajukan pembayaran", `${r.number} · ${kind === "kas" ? "kas harian" : "transfer"} ${formatIDR(amount)} · ${purpose.slice(0, 80)}`, r.id, user);
   return { ok: true, message: `${r.number} diajukan ke Direktur: ${formatIDR(amount)}.` };

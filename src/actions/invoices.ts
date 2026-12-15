@@ -3,12 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { nextDocNumber } from "@/lib/doc-number";
 import { requirePermission } from "@/actions/auth";
 import { logActivity } from "@/lib/activity";
 import { formatIDR } from "@/lib/currency";
 import { loadInvoiceSource } from "@/lib/invoice-server";
 import { paymentKey } from "@/lib/sales";
-import { isDate, startOf, toWibDate } from "@/lib/period";
+import { isDate, startOf } from "@/lib/period";
 
 export type FormResult = { ok: boolean; message: string } | null;
 
@@ -18,11 +19,6 @@ const money = (v: FormDataEntryValue | null) => {
   return Number.isFinite(n) ? Math.min(n, 1_000_000_000) : 0;
 };
 
-async function nextNumber(): Promise<string> {
-  const prefix = `INV-${toWibDate(new Date()).slice(2).replaceAll("-", "")}-`;
-  const n = await prisma.invoice.count({ where: { number: { startsWith: prefix } } });
-  return `${prefix}${String(n + 1).padStart(2, "0")}`;
-}
 
 /** Invoices, newest first, with whether the order is marked paid. */
 export async function getInvoices() {
@@ -66,9 +62,12 @@ export async function createInvoice(channel: string, orderRef: string, _prev: Fo
   const total = net + shippingCost;
   if (total > 2_000_000_000) return { ok: false, message: "Total terlalu besar." };
 
-  const inv = await prisma.invoice.create({
+  const inv = await prisma.$transaction(async (tx) =>
+    tx.invoice.create({
     data: {
-      number: await nextNumber(),
+      number: await nextDocNumber(tx, "INV", async (t, prefix) =>
+        (await t.invoice.findMany({ where: { number: { startsWith: prefix } }, select: { number: true } })).map((r) => r.number),
+      ),
       channel,
       orderRef,
       orderNumber: src.orderNumber,
@@ -87,7 +86,8 @@ export async function createInvoice(channel: string, orderRef: string, _prev: Fo
       notes: text(formData.get("notes"), 1000),
       createdBy: user.name,
     },
-  });
+    }),
+  );
   revalidatePath("/admin/invoice");
   await logActivity("pesanan", "buat invoice", `${inv.number} · ${src.channelLabel} ${src.orderNumber} · ${customerName} · ${formatIDR(total)}`, inv.id, user);
   redirect(`/admin/invoice/${inv.id}`);

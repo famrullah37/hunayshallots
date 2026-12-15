@@ -2,10 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { nextDocNumber } from "@/lib/doc-number";
 import { requirePermission } from "@/actions/auth";
 import { logActivity } from "@/lib/activity";
 import { roleLabel } from "@/lib/roles";
-import { toWibDate } from "@/lib/period";
 
 export type FormResult = { ok: boolean; message: string } | null;
 
@@ -15,11 +15,6 @@ function refresh() {
   revalidatePath("/admin");
 }
 
-async function nextNumber(): Promise<string> {
-  const prefix = `PS-${toWibDate(new Date()).slice(2).replaceAll("-", "")}-`;
-  const n = await prisma.stockRequest.count({ where: { number: { startsWith: prefix } } });
-  return `${prefix}${String(n + 1).padStart(2, "0")}`;
-}
 
 /** Open requests (oldest first) and the last 40 handled ones, with the PO number when there is one. */
 export async function getStockRequests() {
@@ -53,9 +48,12 @@ export async function createStockRequest(_prev: FormResult, formData: FormData):
   });
   if (!product) return { ok: false, message: "Pilih produknya (barang dagangan dibeli, bukan diproduksi)." };
   if (!Number.isFinite(quantity) || quantity <= 0 || quantity > 100_000) return { ok: false, message: "Isi jumlah pcs yang dibutuhkan." };
-  const r = await prisma.stockRequest.create({
+  const r = await prisma.$transaction(async (tx) =>
+    tx.stockRequest.create({
     data: {
-      number: await nextNumber(),
+      number: await nextDocNumber(tx, "PS", async (t, prefix) =>
+        (await t.stockRequest.findMany({ where: { number: { startsWith: prefix } }, select: { number: true } })).map((x) => x.number),
+      ),
       productId: product.id,
       productName: product.nameId,
       quantity,
@@ -64,7 +62,8 @@ export async function createStockRequest(_prev: FormResult, formData: FormData):
       requestedById: user.id,
       requestedRole: roleLabel(user.role),
     },
-  });
+    }),
+  );
   refresh();
   await logActivity("produksi", "minta stok", `${r.number}: ${quantity} pcs ${product.nameId}${note ? ` · ${note}` : ""}`, r.id, user);
   return { ok: true, message: `${r.number} terkirim ke Produksi: ${quantity} pcs ${product.nameId}.` };
