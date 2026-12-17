@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { encryptExistingData, getEncryptionStatus } from "@/actions/encryption";
 import { requireAdmin } from "@/actions/auth";
 import { getUsdRate, updateUsdRate } from "@/actions/settings";
@@ -46,7 +47,12 @@ export default async function SettingsPage() {
 
       {/* Go-live date and trial reset */}
       <div className="bg-white rounded-xl border border-gray-200 p-6 max-w-2xl">
-        <h2 className="text-lg font-semibold text-gray-800 mb-1">Tanggal go-live</h2>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-lg font-semibold text-gray-800 mb-1">Tanggal go-live</h2>
+          <Link href="/admin/settings/golive" className="text-sm font-semibold text-green-700 hover:underline">
+            ✅ Daftar periksa go-live →
+          </Link>
+        </div>
         <p className="text-sm text-gray-500 mb-4">
           {goLive.live
             ? `Sudah live sejak ${formatWibDate(goLive.date)}. Laporan Kas, Laba Rugi, Neraca dan Penjualan hanya menghitung transaksi mulai tanggal ini.`

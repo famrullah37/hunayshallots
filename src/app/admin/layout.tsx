@@ -126,9 +126,14 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         <div className="print:hidden bg-amber-100 text-amber-900 text-sm px-6 py-1.5 text-center">
           🧪 Mode uji coba · pembukuan resmi mulai {formatWibDate(goLive.date)}
           {user.role === "admin" && (
-            <Link href="/admin/settings" className="ml-2 underline">
-              atur
-            </Link>
+            <>
+              <Link href="/admin/settings" className="ml-2 underline">
+                atur
+              </Link>
+              <Link href="/admin/settings/golive" className="ml-2 underline">
+                daftar periksa go-live
+              </Link>
+            </>
           )}
         </div>
       )}
