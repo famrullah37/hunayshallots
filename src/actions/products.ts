@@ -89,8 +89,17 @@ export async function createProduct(formData: FormData) {
 
 export async function updateProduct(id: string, formData: FormData) {
   const user = await requireTeam();
-  const before = await prisma.product.findUnique({ where: { id }, select: { price: true, isActive: true, showInPos: true } });
-  const after = await prisma.product.update({ where: { id }, data: readProduct(formData) });
+  const before = await prisma.product.findUnique({ where: { id }, select: { price: true, isActive: true, showInPos: true, category: true } });
+  const data = readProduct(formData);
+  if (before && before.category !== data.category) {
+    // A paket satuan in a box's recipe must stay a paket (else the box would take sellable
+    // stock); a product whose recipe holds paket satuan cannot become one (no paket in paket).
+    if (before.category === PAKET_CATEGORY && (await prisma.productComponent.count({ where: { componentId: id } })))
+      throw new Error("Paket satuan ini masih dipakai di resep box. Hapus dulu dari resep box itu (Produksi → Resep), baru ganti kategorinya.");
+    if (data.category === PAKET_CATEGORY && (await prisma.productComponent.count({ where: { productId: id } })))
+      throw new Error("Resep produk ini berisi paket satuan, jadi tidak bisa dijadikan paket satuan.");
+  }
+  const after = await prisma.product.update({ where: { id }, data });
   if (user.role === "admin" && formData.has("costPrice")) await saveProductCost(id, formData.get("costPrice"));
   const changes = [
     before && before.price !== after.price && `harga ${before.price.toLocaleString("id-ID")} → ${after.price.toLocaleString("id-ID")}`,
@@ -113,6 +122,8 @@ export async function deleteProduct(id: string): Promise<string | void> {
     return `${product.nameId} masih punya stok ${product.stock} pcs. Habiskan atau koreksi lewat Stock Opname dulu, atau sembunyikan saja (hapus centang Website dan POS).`;
   const openPo = await prisma.productionOrder.count({ where: { productId: id, status: { in: ["baru", "dikerjakan"] } } });
   if (openPo) return `${product.nameId} masih punya ${openPo} PO yang belum selesai.`;
+  const inBox = await prisma.productComponent.count({ where: { componentId: id } });
+  if (inBox) return `${product.nameId} masih dipakai di resep ${inBox} produk lain. Hapus dulu dari resepnya (Produksi → Resep).`;
   const gone = await prisma.product.delete({ where: { id } });
   await logActivity("produk", "hapus produk", `${gone.nameId} (stok terakhir ${gone.stock})`, id);
   await prisma.productCost.deleteMany({ where: { productId: id } });

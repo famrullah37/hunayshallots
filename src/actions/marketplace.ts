@@ -77,7 +77,8 @@ export async function createMarketplaceOrder(formData: FormData) {
   const quantities = formData.getAll("quantity");
   const prices = formData.getAll("price");
   // Paket satuan only go inside a box: they are never sold on their own.
-  const products = (await prisma.product.findMany({ where: { id: { in: productIds } } })).filter((p) => !isPaket(p.category));
+  const products = await prisma.product.findMany({ where: { id: { in: productIds } } });
+  if (products.some((p) => isPaket(p.category))) throw new Error("Paket satuan tidak dijual sendiri; jual box-nya.");
   const items: MarketplaceItem[] = productIds
     .map((productId, idx) => {
       const product = products.find((p) => p.id === productId);
@@ -198,6 +199,10 @@ export async function createPosSale(
       return { productId: String(l.productId), name: product?.nameId ?? "", quantity: toInt(l.quantity, 9999), price };
     })
     .filter((i) => i.name && i.quantity > 0);
+  // A line whose product is gone or no longer sold at the till: refuse rather than drop it
+  // from the receipt while the buyer pays for it.
+  const unsold = lines.filter((l) => toInt(l.quantity, 9999) > 0 && !products.some((p) => p.id === String(l.productId)));
+  if (unsold.length) return { ok: false, error: "Ada barang yang tidak lagi dijual di POS. Muat ulang halaman kasir, lalu ulangi." };
   if (items.length === 0) return { ok: false, error: "Keranjang masih kosong" };
   const subtotal = items.reduce((sum, i) => sum + i.price * i.quantity, 0);
   if (subtotal > 2_000_000_000) return { ok: false, error: "Total terlalu besar" };

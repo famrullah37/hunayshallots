@@ -6,6 +6,7 @@ import { nextDocNumber } from "@/lib/doc-number";
 import { requirePermission } from "@/actions/auth";
 import { logActivity } from "@/lib/activity";
 import { roleLabel } from "@/lib/roles";
+import { PAKET_CATEGORY } from "@/lib/paket";
 
 export type FormResult = { ok: boolean; message: string } | null;
 
@@ -43,7 +44,8 @@ export async function createStockRequest(_prev: FormResult, formData: FormData):
   const quantity = Math.round(Number(formData.get("quantity")));
   const note = String(formData.get("note") ?? "").trim().slice(0, 300) || null;
   const product = await prisma.product.findFirst({
-    where: { id: productId, NOT: { category: "dagangan" } },
+    // Trading goods are bought, paket satuan only go inside a box: neither is requested here.
+    where: { id: productId, NOT: { category: { in: ["dagangan", PAKET_CATEGORY] } } },
     select: { id: true, nameId: true },
   });
   if (!product) return { ok: false, message: "Pilih produknya (barang dagangan dibeli, bukan diproduksi)." };

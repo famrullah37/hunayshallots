@@ -11,6 +11,7 @@ import { CAPITAL } from "@/lib/cash";
 import { isCashOnlyVendor } from "@/lib/vendor";
 import { isEncrypted, isEncryptionReady } from "@/lib/field-crypto";
 import { MANUAL_CHECKS } from "@/lib/golive-checklist";
+import { PAKET_CATEGORY, isPaket } from "@/lib/paket";
 
 const CHECKS_KEY = "golive_checks";
 
@@ -37,7 +38,8 @@ export async function getGoLiveChecklist() {
     getAccountDefaults(),
     prisma.vendor.findMany({ where: { isActive: true }, select: { name: true, bankName: true, bankAccount: true, bankHolder: true, paymentTerms: true } }),
     prisma.product.findMany({
-      where: { OR: [{ isActive: true }, { showInPos: true }] },
+      // Paket satuan too: never sold, but packed by PO, so they need a recipe, HPP and weight.
+      where: { OR: [{ isActive: true }, { showInPos: true }, { category: PAKET_CATEGORY }] },
       select: { id: true, nameId: true, price: true, category: true, weight: true },
     }),
     prisma.productCost.findMany({ select: { productId: true } }),
@@ -67,7 +69,7 @@ export async function getGoLiveChecklist() {
     vendorCount: vendors.length,
     products: {
       count: products.length,
-      noPrice: products.filter((p) => p.price <= 0).map((p) => p.nameId),
+      noPrice: products.filter((p) => p.price <= 0 && !isPaket(p.category)).map((p) => p.nameId),
       noCost: products.filter((p) => !hasCost.has(p.id)).map((p) => p.nameId),
       noRecipe: products.filter((p) => p.category !== "dagangan" && !hasRecipe.has(p.id)).map((p) => p.nameId),
       noWeight: products.filter((p) => p.weight <= 0).map((p) => p.nameId),
