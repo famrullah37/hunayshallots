@@ -13,6 +13,7 @@ import { StockShortage, applyStock, isStockShortage, type StockChannel } from "@
 import { findUsableVoucher } from "@/lib/voucher-server";
 import { spreadDiscount, voucherDiscount } from "@/lib/voucher";
 import { formatIDR } from "@/lib/currency";
+import { isPaket } from "@/lib/paket";
 
 export type MarketplaceItem = { productId: string; name: string; quantity: number; price: number };
 
@@ -75,7 +76,8 @@ export async function createMarketplaceOrder(formData: FormData) {
   const productIds = formData.getAll("productId").map(String).slice(0, MAX_ITEMS);
   const quantities = formData.getAll("quantity");
   const prices = formData.getAll("price");
-  const products = await prisma.product.findMany({ where: { id: { in: productIds } } });
+  // Paket satuan only go inside a box: they are never sold on their own.
+  const products = (await prisma.product.findMany({ where: { id: { in: productIds } } })).filter((p) => !isPaket(p.category));
   const items: MarketplaceItem[] = productIds
     .map((productId, idx) => {
       const product = products.find((p) => p.id === productId);
@@ -185,7 +187,9 @@ export async function createPosSale(
   const paymentMethod = PAYMENT_METHODS.some((m) => m.value === input.paymentMethod) ? input.paymentMethod : "tunai";
 
   const lines = (Array.isArray(input.items) ? input.items : []).slice(0, MAX_ITEMS);
-  const products = await prisma.product.findMany({ where: { id: { in: lines.map((l) => String(l.productId)) } } });
+  const products = (await prisma.product.findMany({ where: { id: { in: lines.map((l) => String(l.productId)) } } })).filter(
+    (p) => p.showInPos && !isPaket(p.category),
+  );
   const items: MarketplaceItem[] = lines
     .map((l) => {
       const product = products.find((p) => p.id === l.productId);

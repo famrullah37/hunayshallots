@@ -10,6 +10,7 @@ import { formatIDR } from "@/lib/currency";
 import { isMaterialKind, kindLabel, moveMaterial, parseQty, reverseMovements } from "@/lib/materials";
 import { startOf, toWibDate } from "@/lib/period";
 import type { FormResult } from "@/actions/materials";
+import { PAKET_CATEGORY } from "@/lib/paket";
 
 export type OpeningItem = { id: string; name: string; unit: string; quantity: number; unitCost: number };
 
@@ -30,7 +31,7 @@ export async function getOpeningSheet(scope: string) {
   if (scope === "produk") {
     const [products, costs] = await Promise.all([
       prisma.product.findMany({
-        where: { OR: [{ isActive: true }, { showInPos: true }] },
+        where: { OR: [{ isActive: true }, { showInPos: true }, { category: PAKET_CATEGORY }] },
         select: { id: true, nameId: true, stock: true },
         orderBy: [{ sortOrder: "asc" }, { nameId: "asc" }],
       }),

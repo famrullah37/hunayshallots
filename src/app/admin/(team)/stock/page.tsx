@@ -200,6 +200,7 @@ async function MaterialStock({
                       <p className="font-medium text-gray-900">{m.name}</p>
                       <p className="text-xs text-gray-400">
                         {m.minStock > 0 ? `min. ${showQty(m.minStock, m.unit, kind)}` : "tanpa batas minimum"}
+                        {m.usedInPacking && " · dipakai saat kemas"}
                         {!m.isActive && " · Nonaktif"}
                       </p>
                       {canManage && (
@@ -318,7 +319,7 @@ function MaterialFields({
 }: {
   action: typeof saveMaterial;
   kind: MaterialKind;
-  material?: { id: string; name: string; unit: string; minStock: number };
+  material?: { id: string; name: string; unit: string; minStock: number; usedInPacking: boolean | null };
 }) {
   const info = MATERIAL_KINDS.find((k) => k.value === kind)!;
   const listId = `units-${kind}-${material?.id ?? "new"}`;
@@ -351,6 +352,15 @@ function MaterialFields({
           className={`w-full ${input}`}
         />
       </label>
+      {kind === "bahan_baku" && (
+        <label className="col-span-2 flex items-start gap-2 text-xs text-gray-600">
+          <input type="checkbox" name="usedInPacking" value="1" defaultChecked={!!material?.usedInPacking} className="mt-0.5 accent-green-600" />
+          <span>
+            <strong>Dipakai saat kemas</strong> (mis. bumbu rasa): muncul di resep kemas, tidak di Catat Goreng. Kosongkan untuk
+            bawang, minyak, tepung.
+          </span>
+        </label>
+      )}
       <div className="col-span-2">
         <SubmitButton className="px-4 py-1.5 bg-green-700 text-white rounded-lg text-sm font-semibold hover:bg-green-800 disabled:opacity-60">
           {material ? "Simpan" : "Tambah"}

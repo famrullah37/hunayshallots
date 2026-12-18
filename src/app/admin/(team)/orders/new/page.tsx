@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { getProducts } from "@/actions/products";
+import { isPaket } from "@/lib/paket";
 import { createMarketplaceOrder } from "@/actions/marketplace";
 import { requirePermission } from "@/actions/auth";
 import { getPlatformFeeRates } from "@/actions/costs";
@@ -25,7 +26,7 @@ export default async function NewMarketplaceOrderPage({ searchParams }: { search
         </div>
       )}
       <MarketplaceOrderForm
-        products={products.map((p) => ({ id: p.id, nameId: p.nameId, price: p.price, resellerPrice: p.resellerPrice, stock: p.stock }))}
+        products={products.filter((p) => !isPaket(p.category)).map((p) => ({ id: p.id, nameId: p.nameId, price: p.price, resellerPrice: p.resellerPrice, stock: p.stock }))}
         action={createMarketplaceOrder}
         feeRates={feeRates}
       />

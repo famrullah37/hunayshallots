@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAdmin, requireTeam } from "@/actions/auth";
 import { saveProductCost } from "@/actions/costs";
+import { PAKET_CATEGORY } from "@/lib/paket";
 
 function toSlug(text: string) {
   return text
@@ -22,7 +23,7 @@ function optionalInt(value: FormDataEntryValue | null, max = 1_000_000_000) {
   return Number.isNaN(n) || n < 0 || n > max ? null : n;
 }
 
-const CATEGORIES = ["bawang-putih", "bawang-merah", "sambal", "dagangan"];
+const CATEGORIES = ["bawang-putih", "bawang-merah", "sambal", "dagangan", PAKET_CATEGORY];
 const text = (formData: FormData, key: string, max: number) => String(formData.get(key) ?? "").trim().slice(0, max);
 
 /**
@@ -42,6 +43,8 @@ function readProduct(formData: FormData) {
   if (!Number.isFinite(weight) || weight < 0 || weight > 1_000_000) throw new Error("Berat tidak valid.");
   if (!CATEGORIES.includes(category)) throw new Error("Kategori tidak dikenal.");
   if (imageUrl && !/^(https:\/\/|\/(?!\/))/.test(imageUrl)) throw new Error("Alamat gambar harus diawali https:// atau /.");
+  // A paket satuan is only used inside a box: never on the website or in the POS.
+  const paket = category === PAKET_CATEGORY;
   return {
     nameId,
     nameEn,
@@ -56,8 +59,8 @@ function readProduct(formData: FormData) {
     imageUrl: imageUrl || null,
     whatsappText: text(formData, "whatsappText", 1000) || null,
     keywords: text(formData, "keywords", 500) || null,
-    isActive: formData.get("isActive") === "true",
-    showInPos: formData.get("showInPos") === "true",
+    isActive: !paket && formData.get("isActive") === "true",
+    showInPos: !paket && formData.get("showInPos") === "true",
     sortOrder: Math.max(-100_000, Math.min(100_000, parseInt(String(formData.get("sortOrder") || "0"), 10) || 0)),
   };
 }
@@ -113,6 +116,7 @@ export async function deleteProduct(id: string): Promise<string | void> {
   await logActivity("produk", "hapus produk", `${gone.nameId} (stok terakhir ${gone.stock})`, id);
   await prisma.productCost.deleteMany({ where: { productId: id } });
   await prisma.productMaterial.deleteMany({ where: { productId: id } });
+  await prisma.productComponent.deleteMany({ where: { OR: [{ productId: id }, { componentId: id }] } });
   revalidatePath("/admin/products");
   revalidatePath("/");
   revalidatePath("/products");

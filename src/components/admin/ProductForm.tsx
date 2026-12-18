@@ -9,6 +9,7 @@ const CATEGORIES = [
   { value: "bawang-merah", labelId: "Bawang Merah", labelEn: "Fried Shallot" },
   { value: "sambal", labelId: "Sambal", labelEn: "Sambal Sauce" },
   { value: "dagangan", labelId: "Barang dagangan", labelEn: "Other goods" },
+  { value: "paket", labelId: "Paket satuan (isi box, tidak dijual)", labelEn: "Pack inside a box" },
 ];
 
 interface Props {
@@ -124,6 +125,10 @@ export default function ProductForm({ product, action, submitLabel = "Simpan", c
               </option>
             ))}
           </select>
+          <p className="text-xs text-gray-400 mt-1">
+            Paket satuan (mis. 50 gr satu rasa) dikemas lewat PO lalu dipakai di resep box. Tidak tampil di website, POS
+            maupun pesanan, walaupun dicentang di bawah.
+          </p>
         </div>
       </div>
 

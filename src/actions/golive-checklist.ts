@@ -31,7 +31,7 @@ export async function getGoLiveChecklist() {
   // Saldo awal and stok awal only count when entered after the last trial reset.
   const since = goLive.resetAt ? new Date(goLive.resetAt) : null;
   const after = since ? { createdAt: { gte: since } } : {};
-  const [users, accounts, defaults, vendors, products, costs, recipes, materials, capital, openings, done] = await Promise.all([
+  const [users, accounts, defaults, vendors, products, costs, recipes, packRecipes, materials, capital, openings, done] = await Promise.all([
     prisma.adminUser.groupBy({ by: ["role"], where: { isActive: true }, _count: true }),
     prisma.account.findMany({ where: { isActive: true }, select: { id: true, name: true, type: true, accountNumber: true, holderName: true } }),
     getAccountDefaults(),
@@ -42,6 +42,7 @@ export async function getGoLiveChecklist() {
     }),
     prisma.productCost.findMany({ select: { productId: true } }),
     prisma.productMaterial.findMany({ select: { productId: true }, distinct: ["productId"] }),
+    prisma.productComponent.findMany({ select: { productId: true }, distinct: ["productId"] }),
     prisma.material.groupBy({ by: ["kind"], where: { isActive: true }, _count: true }),
     prisma.cashEntry.groupBy({ by: ["accountId"], where: { type: "in", category: CAPITAL, ...after }, _sum: { amount: true } }),
     prisma.stockOpening.groupBy({ by: ["scope"], where: after, _count: true }),
@@ -54,7 +55,7 @@ export async function getGoLiveChecklist() {
     accounts.filter((a) => plain(a.accountNumber) || plain(a.holderName)).length;
 
   const hasCost = new Set(costs.map((c) => c.productId));
-  const hasRecipe = new Set(recipes.map((r) => r.productId));
+  const hasRecipe = new Set([...recipes, ...packRecipes].map((r) => r.productId));
   const capitalBy = new Map(capital.map((c) => [c.accountId, c._sum.amount ?? 0]));
   return {
     goLive,

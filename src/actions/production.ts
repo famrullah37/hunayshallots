@@ -8,6 +8,7 @@ import { requirePermission } from "@/actions/auth";
 import { MAX_QTY, formatQty, moveMaterial, parseQty, reverseMovements, smallUnit } from "@/lib/materials";
 import { isDate, startOf, toWibDate } from "@/lib/period";
 import type { FormResult } from "@/actions/materials";
+import { isPaket, packable } from "@/lib/paket";
 
 /**
  * What a new PO of `pcs` pieces lacks, after the stock already promised to open POs
@@ -18,7 +19,7 @@ async function shortages(productId: string, pcs: number) {
     prisma.productMaterial.findMany({ where: { productId } }),
     prisma.productionOrder.findMany({ where: { status: { in: ["baru", "dikerjakan"] } }, select: { productId: true, quantity: true } }),
   ]);
-  if (recipe.length === 0) return [];
+  if (recipe.length === 0) return componentShortages(productId, pcs, openPos);
   const [materials, openRecipes] = await Promise.all([
     prisma.material.findMany({ where: { id: { in: recipe.map((r) => r.materialId) } } }),
     prisma.productMaterial.findMany({
@@ -29,12 +30,36 @@ async function shortages(productId: string, pcs: number) {
   for (const po of openPos)
     for (const r of openRecipes.filter((x) => x.productId === po.productId))
       reserved.set(r.materialId, (reserved.get(r.materialId) ?? 0) + r.quantity * po.quantity);
-  return recipe.flatMap((r) => {
+  const short = recipe.flatMap((r) => {
     const m = materials.find((x) => x.id === r.materialId);
     if (!m) return [];
     const available = m.stock - (reserved.get(m.id) ?? 0);
     const need = r.quantity * pcs;
     return need > available + 1e-9 ? [`${m.name} kurang ${formatQty(need - Math.max(available, 0))} ${m.unit}`] : [];
+  });
+  return [...short, ...(await componentShortages(productId, pcs, openPos))];
+}
+
+/** Paket satuan a new PO of `pcs` pieces lacks, after the packs promised to open POs. */
+async function componentShortages(productId: string, pcs: number, openPos: { productId: string; quantity: number }[]) {
+  const parts = await prisma.productComponent.findMany({ where: { productId } });
+  if (parts.length === 0) return [];
+  const [packs, openParts] = await Promise.all([
+    prisma.product.findMany({ where: { id: { in: parts.map((c) => c.componentId) } }, select: { id: true, nameId: true, stock: true } }),
+    prisma.productComponent.findMany({
+      where: { productId: { in: openPos.map((p) => p.productId) }, componentId: { in: parts.map((c) => c.componentId) } },
+    }),
+  ]);
+  const reserved = new Map<string, number>();
+  for (const po of openPos)
+    for (const c of openParts.filter((x) => x.productId === po.productId))
+      reserved.set(c.componentId, (reserved.get(c.componentId) ?? 0) + c.quantity * po.quantity);
+  return parts.flatMap((c) => {
+    const p = packs.find((x) => x.id === c.componentId);
+    if (!p) return [];
+    const available = p.stock - (reserved.get(p.id) ?? 0);
+    const need = c.quantity * pcs;
+    return need > available ? [`${p.nameId} kurang ${need - Math.max(available, 0)} pcs`] : [];
   });
 }
 
@@ -70,6 +95,15 @@ export async function getRecipes() {
   return map;
 }
 
+/** productId → [{ componentId, quantity per piece }]: the paket satuan in each recipe. */
+export async function getComponents() {
+  await requirePermission("viewProduction");
+  const rows = await prisma.productComponent.findMany();
+  const map = new Map<string, { componentId: string; quantity: number }[]>();
+  for (const r of rows) map.set(r.productId, [...(map.get(r.productId) ?? []), { componentId: r.componentId, quantity: r.quantity }]);
+  return map;
+}
+
 /** Replace a product's packing recipe with the rows in the form (empty quantity = remove). */
 export async function saveRecipe(productId: string, _prev: FormResult, formData: FormData): Promise<FormResult> {
   await requirePermission("manageMaterials");
@@ -81,12 +115,34 @@ export async function saveRecipe(productId: string, _prev: FormResult, formData:
     if (!Number.isFinite(qtys[i]) || qtys[i] < 0 || qtys[i] > 10_000_000) return { ok: false, message: "Ada jumlah yang tidak valid." };
     rows.set(ids[i], qtys[i]);
   }
-  const mats = await prisma.material.findMany({ where: { id: { in: [...rows.keys()] } }, select: { id: true, unit: true, kind: true, name: true } });
+  const mats = await prisma.material.findMany({
+    where: { id: { in: [...rows.keys()] } },
+    select: { id: true, unit: true, kind: true, name: true, usedInPacking: true },
+  });
   if (mats.length !== rows.size) return { ok: false, message: "Ada bahan yang tidak dikenal." };
-  // Raw materials are used up at Catat Goreng; a recipe holds production output and packaging only.
-  const raw = mats.filter((m) => m.kind === "bahan_baku");
+  // Raw materials are used up at Catat Goreng; a recipe holds production output, packaging and
+  // the bumbu marked as used while packing.
+  const raw = mats.filter((m) => !packable(m));
   if (raw.length) {
     return { ok: false, message: `${raw.map((m) => m.name).join(", ")} adalah bahan baku (sudah dipotong saat Catat Goreng), tidak bisa masuk resep kemas.` };
+  }
+
+  // Paket satuan used by this product (whole pieces), e.g. 1 pack of each flavour in a box.
+  const partIds = formData.getAll("componentId").map(String);
+  const partQtys = formData.getAll("componentQty").map((v) => (String(v).trim() ? Number(v) : 0));
+  const parts = new Map<string, number>();
+  for (let i = 0; i < partIds.length; i++) {
+    if (!partIds[i] || !partQtys[i]) continue;
+    if (!Number.isInteger(partQtys[i]) || partQtys[i] < 0 || partQtys[i] > 10_000) return { ok: false, message: "Jumlah paket satuan harus bilangan bulat." };
+    parts.set(partIds[i], partQtys[i]);
+  }
+  const product = await prisma.product.findUnique({ where: { id: productId }, select: { nameId: true, category: true } });
+  if (!product) return { ok: false, message: "Produk tidak ditemukan." };
+  if (parts.size) {
+    if (isPaket(product.category)) return { ok: false, message: "Paket satuan tidak bisa berisi paket satuan lain." };
+    if (parts.has(productId)) return { ok: false, message: "Produk tidak bisa memakai dirinya sendiri." };
+    const packs = await prisma.product.findMany({ where: { id: { in: [...parts.keys()] } }, select: { category: true } });
+    if (packs.length !== parts.size || packs.some((p) => !isPaket(p.category))) return { ok: false, message: "Ada paket satuan yang tidak dikenal." };
   }
   // Typed in the smallest unit (gr / ml): store per piece in the stock unit (kg / liter).
   for (const m of mats) rows.set(m.id, rows.get(m.id)! / smallUnit(m.unit).factor);
@@ -96,10 +152,20 @@ export async function saveRecipe(productId: string, _prev: FormResult, formData:
     prisma.productMaterial.createMany({
       data: [...rows].map(([materialId, quantity]) => ({ productId, materialId, quantity })),
     }),
+    prisma.productComponent.deleteMany({ where: { productId } }),
+    prisma.productComponent.createMany({
+      data: [...parts].map(([componentId, quantity]) => ({ productId, componentId, quantity })),
+    }),
   ]);
   refresh();
-  await logActivity("produksi", "ubah resep", `${(await prisma.product.findUnique({ where: { id: productId }, select: { nameId: true } }))?.nameId ?? productId}: ${rows.size} bahan per pcs`, productId);
-  return { ok: true, message: rows.size ? `Tersimpan (${rows.size} bahan per pcs).` : "Resep dikosongkan." };
+  const count = rows.size + parts.size;
+  await logActivity(
+    "produksi",
+    "ubah resep",
+    `${product.nameId}: ${rows.size} bahan${parts.size ? ` + ${parts.size} paket satuan` : ""} per pcs`,
+    productId,
+  );
+  return { ok: true, message: count ? `Tersimpan (${count} isi per pcs).` : "Resep dikosongkan." };
 }
 
 /** PO-yymmdd-NN, numbered per day. */
@@ -205,12 +271,14 @@ export async function completeProductionOrder(id: string, _prev: FormResult, for
     const po = await tx.productionOrder.findUnique({ where: { id } });
     if (!po || !["baru", "dikerjakan"].includes(po.status)) return null;
     const recipe = await tx.productMaterial.findMany({ where: { productId: po.productId } });
+    const parts = await tx.productComponent.findMany({ where: { productId: po.productId } });
     // Without a recipe nothing would be taken from stock: goods would appear from nothing.
-    // Fried onion products must also use a bawang goreng curah (hasil produksi).
-    if (recipe.length === 0)
+    // Fried onion products must also use a bawang goreng curah (hasil produksi), or paket
+    // satuan that hold it.
+    if (recipe.length === 0 && parts.length === 0)
       throw new StockShortage(`Resep kemas ${po.productName} belum diisi (Produksi → Resep), jadi curah dan kemasan tidak bisa dikurangi.`);
     const product = await tx.product.findUnique({ where: { id: po.productId }, select: { category: true } });
-    if (product && ["bawang-merah", "bawang-putih"].includes(product.category)) {
+    if (product && ["bawang-merah", "bawang-putih", "paket"].includes(product.category) && parts.length === 0) {
       const fried = await tx.material.count({ where: { id: { in: recipe.map((r) => r.materialId) }, kind: "hasil_produksi" } });
       if (!fried)
         throw new StockShortage(`Resep ${po.productName} belum memuat bawang goreng curah (hasil produksi). Lengkapi di Produksi → Resep.`);
@@ -230,12 +298,24 @@ export async function completeProductionOrder(id: string, _prev: FormResult, for
         createdBy: user.name,
       });
     }
+    // Paket satuan go into the box: their stock comes down, and the PO keeps what it took.
+    for (const c of parts) {
+      const used = c.quantity * produced;
+      const { count } = await tx.product.updateMany({ where: { id: c.componentId, stock: { gte: used } }, data: { stock: { decrement: used } } });
+      if (!count) {
+        const pack = await tx.product.findUnique({ where: { id: c.componentId }, select: { nameId: true, stock: true } });
+        throw new StockShortage(
+          `Paket satuan ${pack?.nameId ?? "?"} kurang: perlu ${used} pcs, stok ${Math.max(pack?.stock ?? 0, 0)} pcs. Selesaikan PO paketnya dulu, atau kurangi jumlah jadi.`,
+        );
+      }
+      await tx.productionOrderComponent.create({ data: { poId: po.id, productId: c.componentId, quantity: used } });
+    }
     await tx.product.updateMany({ where: { id: po.productId }, data: { stock: { increment: produced } } });
     await tx.productionOrder.update({
       where: { id },
       data: { status: "selesai", producedQty: produced, doneNote, doneBy: user.name, doneAt: new Date() },
     });
-    return { po, recipe: recipe.length };
+    return { po, recipe: recipe.length + parts.length };
   });
   } catch (e) {
     // Curah / kemasan not in stock: the PO cannot be finished yet.
@@ -272,6 +352,10 @@ export async function cancelProductionOrder(id: string): Promise<string | void> 
         // Only while the goods are still in stock: once sold, undoing would make the stock negative.
         if (po.producedQty) await takeBackProductStock(tx, po.productId, po.producedQty);
         await reverseMovements(tx, "po", po.id);
+        // Paket satuan the box used go back into stock.
+        const used = await tx.productionOrderComponent.findMany({ where: { poId: po.id } });
+        for (const u of used) await tx.product.updateMany({ where: { id: u.productId }, data: { stock: { increment: u.quantity } } });
+        await tx.productionOrderComponent.deleteMany({ where: { poId: po.id } });
       }
       await tx.productionOrder.update({ where: { id }, data: { status: "batal" } });
       return po;

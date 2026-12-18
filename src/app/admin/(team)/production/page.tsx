@@ -4,6 +4,7 @@ import {
   cancelProductionOrder,
   completeProductionOrder,
   getProductionOrders,
+  getComponents,
   getRecipes,
   startProductionOrder,
 } from "@/actions/production";
@@ -11,6 +12,7 @@ import { deleteFryingBatch, getFryingBatches } from "@/actions/materials";
 import { prisma } from "@/lib/prisma";
 import { can } from "@/lib/roles";
 import { FRY_YIELD, formatQty, showQty } from "@/lib/materials";
+import { PAKET_CATEGORY, isPaket, usedAtFrying } from "@/lib/paket";
 import { addDays, formatWibDate, toWibDate } from "@/lib/period";
 import ActionForm from "@/components/admin/ActionForm";
 import DeleteButton from "@/components/admin/DeleteButton";
@@ -89,20 +91,34 @@ export default async function ProductionPage() {
   const canWork = can(user.role, "workProduction");
   const today = toWibDate(new Date());
 
-  const [{ open, closed }, recipes, materials, products, batches, demand] = await Promise.all([
+  const [{ open, closed }, materialRecipes, components, materials, products, batches, demand] = await Promise.all([
     getProductionOrders(),
     getRecipes(),
+    getComponents(),
     prisma.material.findMany({ orderBy: { name: "asc" } }),
-    // Products that are packed here: on the website or in the POS, but not bought-in trading goods.
+    // Products that are packed here: on the website or in the POS, or a paket satuan, but not
+    // bought-in trading goods.
     prisma.product.findMany({
-      where: { OR: [{ isActive: true }, { showInPos: true }], NOT: { category: "dagangan" } },
-      select: { id: true, nameId: true, stock: true },
+      where: { OR: [{ isActive: true }, { showInPos: true }, { category: PAKET_CATEGORY }], NOT: { category: "dagangan" } },
+      select: { id: true, nameId: true, stock: true, category: true },
       orderBy: [{ sortOrder: "asc" }, { nameId: "asc" }],
     }),
     getFryingBatches(),
     getOrderDemand(),
   ]);
-  const matById = new Map(materials.map((m) => [m.id, m]));
+  // Paket satuan in a box's recipe are checked like materials: id "p:<productId>", in pcs.
+  const packMats = products
+    .filter((p) => isPaket(p.category))
+    .map((p) => ({ id: `p:${p.id}`, name: p.nameId, unit: "pcs", kind: "paket", stock: p.stock }));
+  const recipes = new Map<string, { materialId: string; quantity: number }[]>();
+  for (const id of new Set([...materialRecipes.keys(), ...components.keys()]))
+    recipes.set(id, [
+      ...(materialRecipes.get(id) ?? []),
+      ...(components.get(id) ?? []).map((c) => ({ materialId: `p:${c.componentId}`, quantity: c.quantity })),
+    ]);
+  const matById = new Map<string, { name: string; unit: string; kind: string; stock: number }>(
+    [...materials, ...packMats].map((m) => [m.id, m]),
+  );
   const stockOf = new Map(products.map((p) => [p.id, p.stock]));
   const undoFrom = addDays(today, -7);
   const undoable = closed.filter(
@@ -117,7 +133,8 @@ export default async function ProductionPage() {
   for (const po of open)
     if (po.status === "baru" || po.status === "dikerjakan")
       for (const r of recipes.get(po.productId) ?? []) reserved[r.materialId] = (reserved[r.materialId] ?? 0) + r.quantity * po.quantity;
-  const rawMaterials = materials.filter((m) => m.kind === "bahan_baku" && m.isActive);
+  // Bumbu added while packing is not weighed at Catat Goreng.
+  const rawMaterials = materials.filter((m) => usedAtFrying(m) && m.isActive);
   const outputs = materials.filter((m) => m.kind === "hasil_produksi" && m.isActive);
   // Stock requests from the cashier (and others) waiting for production.
   const stockRequests = can(user.role, "handleStockRequests") ? await prisma.stockRequest.count({ where: { status: "diajukan" } }) : 0;
@@ -250,7 +267,7 @@ export default async function ProductionPage() {
           <ProductionOrderForm
             products={products.map((p) => ({ id: p.id, name: p.nameId, stock: p.stock }))}
             recipes={Object.fromEntries(recipes)}
-            materials={materials.map((m) => ({ id: m.id, name: m.name, unit: m.unit, kind: m.kind, stock: m.stock, reserved: reserved[m.id] ?? 0 }))}
+            materials={[...materials, ...packMats].map((m) => ({ id: m.id, name: m.name, unit: m.unit, kind: m.kind, stock: m.stock, reserved: reserved[m.id] ?? 0 }))}
             today={today}
           />
         </section>

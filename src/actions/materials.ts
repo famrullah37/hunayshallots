@@ -94,16 +94,18 @@ export async function saveMaterial(_prev: FormResult, formData: FormData): Promi
   if (!isMaterialKind(kind)) return { ok: false, message: "Pilih jenisnya." };
   if (!unit) return { ok: false, message: "Isi satuannya (mis. kg, liter, pcs)." };
   if (!Number.isFinite(minStock) || minStock < 0 || minStock > MAX_QTY) return { ok: false, message: "Batas stok minimum tidak valid." };
+  // Bumbu added while packing: offered in packing recipes, left out of Catat Goreng.
+  const usedInPacking = kind === "bahan_baku" ? formData.get("usedInPacking") === "1" : null;
 
   if (id) {
-    await prisma.material.updateMany({ where: { id }, data: { name, kind, unit, minStock } });
+    await prisma.material.updateMany({ where: { id }, data: { name, kind, unit, minStock, usedInPacking } });
   } else {
     const dup = await prisma.material.findFirst({ where: { kind, name: { equals: name, mode: "insensitive" } } });
     if (dup) return { ok: false, message: `"${name}" sudah ada.` };
-    await prisma.material.create({ data: { name, kind, unit, minStock } });
+    await prisma.material.create({ data: { name, kind, unit, minStock, usedInPacking } });
   }
   refresh();
-  await logActivity("stok", id ? "ubah bahan" : "tambah bahan", `${name} (${kind}, ${unit})`, id || null);
+  await logActivity("stok", id ? "ubah bahan" : "tambah bahan", `${name} (${kind}, ${unit}${usedInPacking ? ", dipakai saat kemas" : ""})`, id || null);
   return { ok: true, message: id ? `Tersimpan: ${name}` : `Ditambahkan: ${name} (${unit})` };
 }
 

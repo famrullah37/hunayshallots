@@ -282,6 +282,9 @@ model Material {
   stock     Float    @default(0) // never below zero: taking out more than is in stock is refused
   minStock  Float    @default(0) @map("min_stock") // warn at or below this; 0 = no warning
   isActive  Boolean  @default(true) @map("is_active")
+  // A raw material added while packing (bumbu / seasoning), not at frying: offered in packing
+  // recipes and left out of Catat Goreng. Null / false = used at frying (onion, oil).
+  usedInPacking Boolean? @map("used_in_packing")
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
@@ -319,6 +322,28 @@ model ProductMaterial {
 
   @@id([productId, materialId])
   @@map("product_materials")
+}
+
+// Paket satuan in a product's recipe: a box holds e.g. 1 pack of each flavour. The packs are
+// products of category "paket" (stocked, packed by their own PO, never sold on their own).
+model ProductComponent {
+  productId   String @map("product_id") // the product being packed (the box)
+  componentId String @map("component_id") // the paket satuan product it uses
+  quantity    Int // pieces per piece of productId
+
+  @@id([productId, componentId])
+  @@map("product_components")
+}
+
+// Paket satuan taken out of stock by a finished PO, so undoing the PO puts back exactly these.
+model ProductionOrderComponent {
+  id        String @id @default(cuid())
+  poId      String @map("po_id")
+  productId String @map("product_id")
+  quantity  Int
+
+  @@index([poId])
+  @@map("production_order_components")
 }
 
 // Production order (PO) from admin to the production team: pack N pieces of a product.

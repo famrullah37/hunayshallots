@@ -10,6 +10,7 @@ import { requireAdmin, requirePermission } from "@/actions/auth";
 import { isMaterialKind, kindLabel, moveMaterial, parseQty, reverseMovements, roundQty, smallUnit } from "@/lib/materials";
 import { startOf, toWibDate } from "@/lib/period";
 import type { FormResult } from "@/actions/materials";
+import { PAKET_CATEGORY } from "@/lib/paket";
 
 export type OpnameScope = "produk" | "bahan_baku" | "hasil_produksi" | "kemasan";
 export type OpnameItem = {
@@ -56,7 +57,7 @@ export async function getOpnameSheet(scope: OpnameScope) {
   await requirePermission("editStock");
   if (scope === "produk") {
     const products = await prisma.product.findMany({
-      where: { OR: [{ isActive: true }, { showInPos: true }, { stock: { not: 0 } }] },
+      where: { OR: [{ isActive: true }, { showInPos: true }, { stock: { not: 0 } }, { category: PAKET_CATEGORY }] },
       select: { id: true, nameId: true, stock: true },
       orderBy: [{ sortOrder: "asc" }, { nameId: "asc" }],
     });
