@@ -61,6 +61,7 @@ function readProduct(formData: FormData) {
     keywords: text(formData, "keywords", 500) || null,
     isActive: !paket && formData.get("isActive") === "true",
     showInPos: !paket && formData.get("showInPos") === "true",
+    flavored: formData.get("flavored") === "true",
     sortOrder: Math.max(-100_000, Math.min(100_000, parseInt(String(formData.get("sortOrder") || "0"), 10) || 0)),
   };
 }

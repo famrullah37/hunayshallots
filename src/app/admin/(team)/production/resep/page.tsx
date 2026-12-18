@@ -27,7 +27,7 @@ export default async function RecipePage() {
     // bought-in trading goods.
     prisma.product.findMany({
       where: { OR: [{ isActive: true }, { showInPos: true }, { category: PAKET_CATEGORY }], NOT: { category: "dagangan" } },
-      select: { id: true, nameId: true, weight: true, grossWeight: true, category: true },
+      select: { id: true, nameId: true, weight: true, grossWeight: true, category: true, flavored: true },
       orderBy: [{ sortOrder: "asc" }, { nameId: "asc" }],
     }),
   ]);
@@ -72,6 +72,8 @@ export default async function RecipePage() {
             const weightOff = contentGrams > 0 && p.weight > 0 && Math.abs(contentGrams - p.weight) > 0.5;
             const rawUsed = used.filter((m) => !packable(m));
             const empty = used.length === 0 && parts.length === 0;
+            // Flavoured products must take their bumbu (raw material used while packing).
+            const noBumbu = !!p.flavored && !used.some((m) => m.kind === "bahan_baku" && m.usedInPacking);
             return (
               <div key={p.id} className="bg-white rounded-xl border border-gray-200 p-5">
                 <div className="flex items-start justify-between gap-2">
@@ -115,6 +117,11 @@ export default async function RecipePage() {
                 {weightOff && (
                   <p className="mt-2 text-xs text-amber-700">
                     ⚠ Isi di resep {formatQty(contentGrams)} gr, isi produk {p.weight} gr. Periksa resep atau berat produk.
+                  </p>
+                )}
+                {noBumbu && (
+                  <p className="mt-2 text-xs font-medium text-red-700">
+                    ⚠ Produk berasa: bumbu belum diisi. PO produk ini tidak bisa diselesaikan sampai bumbunya ada di resep.
                   </p>
                 )}
                 {rawUsed.length > 0 && (

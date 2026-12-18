@@ -277,7 +277,15 @@ export async function completeProductionOrder(id: string, _prev: FormResult, for
     // satuan that hold it.
     if (recipe.length === 0 && parts.length === 0)
       throw new StockShortage(`Resep kemas ${po.productName} belum diisi (Produksi → Resep), jadi curah dan kemasan tidak bisa dikurangi.`);
-    const product = await tx.product.findUnique({ where: { id: po.productId }, select: { category: true } });
+    const product = await tx.product.findUnique({ where: { id: po.productId }, select: { category: true, flavored: true } });
+    // A flavoured product must take its bumbu, or the bumbu stock would never go down.
+    if (product?.flavored) {
+      const bumbu = await tx.material.count({ where: { id: { in: recipe.map((r) => r.materialId) }, kind: "bahan_baku", usedInPacking: true } });
+      if (!bumbu)
+        throw new StockShortage(
+          `${po.productName} ditandai produk berasa, tetapi resepnya belum berisi bumbu. Isi bumbunya di Produksi → Resep (bahan baku bertanda Dipakai saat kemas).`,
+        );
+    }
     if (product && ["bawang-merah", "bawang-putih", "paket"].includes(product.category) && parts.length === 0) {
       const fried = await tx.material.count({ where: { id: { in: recipe.map((r) => r.materialId) }, kind: "hasil_produksi" } });
       if (!fried)

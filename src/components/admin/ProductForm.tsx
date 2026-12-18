@@ -210,6 +210,24 @@ export default function ProductForm({ product, action, submitLabel = "Simpan", c
         </label>
       </div>
 
+      <div className="flex items-start gap-3">
+        <input
+          type="checkbox"
+          id="flavored"
+          name="flavored"
+          value="true"
+          defaultChecked={!!product?.flavored}
+          className="w-4 h-4 mt-0.5 accent-green-600"
+        />
+        <label htmlFor="flavored" className="text-sm font-medium text-gray-700">
+          Produk berasa (mis. Ayam Bakar, Barbeque){" "}
+          <span className="font-normal text-gray-500">
+            — resep kemasnya wajib berisi bumbu (bahan baku bertanda Dipakai saat kemas). Kosongkan untuk rasa Original dan
+            untuk box yang berisi paket satuan.
+          </span>
+        </label>
+      </div>
+
       <div className="flex items-center gap-3 pt-2 border-t border-gray-100">
         <button
           type="submit"
