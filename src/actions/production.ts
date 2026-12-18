@@ -81,8 +81,13 @@ export async function saveRecipe(productId: string, _prev: FormResult, formData:
     if (!Number.isFinite(qtys[i]) || qtys[i] < 0 || qtys[i] > 10_000_000) return { ok: false, message: "Ada jumlah yang tidak valid." };
     rows.set(ids[i], qtys[i]);
   }
-  const mats = await prisma.material.findMany({ where: { id: { in: [...rows.keys()] } }, select: { id: true, unit: true } });
+  const mats = await prisma.material.findMany({ where: { id: { in: [...rows.keys()] } }, select: { id: true, unit: true, kind: true, name: true } });
   if (mats.length !== rows.size) return { ok: false, message: "Ada bahan yang tidak dikenal." };
+  // Raw materials are used up at Catat Goreng; a recipe holds production output and packaging only.
+  const raw = mats.filter((m) => m.kind === "bahan_baku");
+  if (raw.length) {
+    return { ok: false, message: `${raw.map((m) => m.name).join(", ")} adalah bahan baku (sudah dipotong saat Catat Goreng), tidak bisa masuk resep kemas.` };
+  }
   // Typed in the smallest unit (gr / ml): store per piece in the stock unit (kg / liter).
   for (const m of mats) rows.set(m.id, rows.get(m.id)! / smallUnit(m.unit).factor);
 
