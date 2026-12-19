@@ -134,13 +134,3 @@ export async function deleteProduct(id: string): Promise<string | void> {
   revalidatePath("/products");
 }
 
-export async function getProducts(activeOnly = false) {
-  return prisma.product.findMany({
-    where: activeOnly ? { isActive: true } : undefined,
-    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
-  });
-}
-
-export async function getProductBySlug(slug: string) {
-  return prisma.product.findUnique({ where: { slug } });
-}

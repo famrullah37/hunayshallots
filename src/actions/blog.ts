@@ -80,13 +80,3 @@ export async function deletePost(id: string) {
   revalidatePath("/blog");
 }
 
-export async function getPosts(publishedOnly = false) {
-  return prisma.blogPost.findMany({
-    where: publishedOnly ? { isPublished: true } : undefined,
-    orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
-  });
-}
-
-export async function getPostBySlug(slug: string) {
-  return prisma.blogPost.findUnique({ where: { slug } });
-}

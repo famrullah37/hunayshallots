@@ -1,7 +1,8 @@
 import { requireAdmin } from "@/actions/auth";
 import Link from "next/link";
 import Image from "next/image";
-import { getPosts, deletePost } from "@/actions/blog";
+import { deletePost } from "@/actions/blog";
+import { getPosts } from "@/lib/catalog";
 import DeleteButton from "@/components/admin/DeleteButton";
 
 export const dynamic = "force-dynamic";

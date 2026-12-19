@@ -12,23 +12,6 @@ cloudinary.config({
   api_secret: process.env.CLOUDINARY_API_SECRET,
 });
 
-export async function getGalleryVideos() {
-  try {
-    const rows = await prisma.galleryVideo.findMany({ orderBy: { slot: "asc" } });
-    return DEFAULT_VIDEOS.map((def) => {
-      const row = rows.find((r) => r.slot === def.slot);
-      return {
-        slot: def.slot,
-        titleId: row?.titleId ?? def.titleId,
-        titleEn: row?.titleEn ?? def.titleEn,
-        videoUrl: row?.videoUrl ?? def.videoUrl,
-      };
-    });
-  } catch {
-    return DEFAULT_VIDEOS;
-  }
-}
-
 export async function updateGalleryVideo(slot: number, videoUrl: string | null) {
   await requireAdmin();
   const def = DEFAULT_VIDEOS[slot - 1];

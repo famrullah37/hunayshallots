@@ -1,5 +1,5 @@
 import { jsonLd } from "@/lib/json-ld";
-import { getPostBySlug, getPosts } from "@/actions/blog";
+import { getPostBySlug, getPosts } from "@/lib/catalog";
 import Image from "next/image";
 import { cache } from "react";
 import Link from "next/link";
@@ -22,7 +22,7 @@ const getPost = cache((slug: string) => getPostBySlug(slug).catch(() => null));
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const post = await getPost(slug);
-  if (!post) return { title: "Article Not Found" };
+  if (!post || !post.isPublished) return { title: "Article Not Found" };
 
   const title = post.titleEn || post.titleId;
   const description = post.excerptEn || post.excerptId || "";

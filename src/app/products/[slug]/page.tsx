@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import ProductDetail from "@/components/ProductDetail";
-import { getProductBySlug, getProducts } from "@/actions/products";
+import { getProductBySlug, getProducts } from "@/lib/catalog";
 import { publicProduct } from "@/lib/exportPrice";
 
 // Rendered per request: the Docker build has no database to prerender from.

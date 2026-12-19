@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getProducts } from "@/actions/products";
+import { getProducts } from "@/lib/catalog";
 import { getFifoBatches, getMaterialMovements, getMaterials, saveMaterial, setMaterialActive } from "@/actions/materials";
 import { LOW_STOCK } from "@/lib/stock";
 import { MATERIAL_KINDS, MOVEMENT_REASONS, formatQty, isMaterialKind, showQty, type MaterialKind } from "@/lib/materials";

@@ -13,7 +13,7 @@ import {
   type MarketplaceItem,
 } from "@/actions/marketplace";
 import CustomerEdit from "@/components/admin/CustomerEdit";
-import { getProducts } from "@/actions/products";
+import { getProducts } from "@/lib/catalog";
 import StockAlert from "@/components/admin/StockAlert";
 import PaidToggle from "@/components/admin/PaidToggle";
 import { getPayments, setPaid } from "@/actions/payments";

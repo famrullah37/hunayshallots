@@ -16,12 +16,15 @@ const FALLBACK: Record<string, object> = {
 export async function GET(_req: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   try {
-    const product = await prisma.product.findUnique({ where: { slug } });
+    // Website products only: POS-only goods and paket satuan are not public.
+    const product = await prisma.product.findFirst({ where: { slug, isActive: true } });
     if (product) return NextResponse.json(publicProduct(product));
+    // Hidden or removed: not found, never the built-in copy (it would show it again).
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
   } catch {
-    // fall through to fallback
+    // Database down: the built-in copy keeps the page working.
+    const fallback = FALLBACK[slug];
+    if (fallback) return NextResponse.json(fallback);
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
-  const fallback = FALLBACK[slug];
-  if (fallback) return NextResponse.json(fallback);
-  return NextResponse.json({ error: "Not found" }, { status: 404 });
 }

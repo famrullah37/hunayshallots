@@ -1,6 +1,7 @@
 import Link from "next/link";
 import Image from "next/image";
-import { getProducts, deleteProduct } from "@/actions/products";
+import { deleteProduct } from "@/actions/products";
+import { getProducts } from "@/lib/catalog";
 import { requirePermission } from "@/actions/auth";
 import DeleteButton from "@/components/admin/DeleteButton";
 import { getProductCosts } from "@/actions/costs";

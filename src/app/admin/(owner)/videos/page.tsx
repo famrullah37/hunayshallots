@@ -1,5 +1,5 @@
 import { requireAdmin } from "@/actions/auth";
-import { getGalleryVideos } from "@/actions/videos";
+import { getGalleryVideos } from "@/lib/catalog";
 import VideoManager from "@/components/admin/VideoManager";
 
 export const dynamic = "force-dynamic";

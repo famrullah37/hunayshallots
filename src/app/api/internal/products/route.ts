@@ -5,7 +5,7 @@
 
 import { NextResponse } from "next/server";
 import { timingSafeEqual } from "crypto";
-import { getProducts } from "@/actions/products";
+import { getProducts } from "@/lib/catalog";
 
 function authorized(req: Request): boolean {
   const key = process.env.BAWANGHUNAY_API_KEY;

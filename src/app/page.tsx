@@ -13,8 +13,8 @@ import LatestArticles from "@/components/LatestArticles";
 import Footer from "@/components/Footer";
 import WhatsAppFloat from "@/components/WhatsAppFloat";
 import type { Metadata } from "next";
-import { getGalleryVideos } from "@/actions/videos";
-import { getPosts } from "@/actions/blog";
+import { getGalleryVideos } from "@/lib/catalog";
+import { getPosts } from "@/lib/catalog";
 
 const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://hunayshallots.com";
 

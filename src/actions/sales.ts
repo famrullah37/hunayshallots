@@ -4,7 +4,7 @@ import { clampStart, reportStart } from "@/lib/golive";
 import { requirePermission } from "@/actions/auth";
 import { getOrdersBetween } from "@/actions/order";
 import { getMarketplaceOrdersBetween } from "@/actions/marketplace";
-import { getProducts } from "@/actions/products";
+import { getProducts } from "@/lib/catalog";
 import { getPayments } from "@/actions/payments";
 import { fetchLocalOrders } from "@/lib/bawanghunay";
 import { toSales } from "@/lib/sales";

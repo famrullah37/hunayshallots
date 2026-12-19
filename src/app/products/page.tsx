@@ -4,7 +4,7 @@ import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import WhatsAppFloat from "@/components/WhatsAppFloat";
 import ProductCatalog from "@/components/ProductCatalog";
-import { getProducts } from "@/actions/products";
+import { getProducts } from "@/lib/catalog";
 import { publicProduct } from "@/lib/exportPrice";
 
 const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://hunayshallots.com";

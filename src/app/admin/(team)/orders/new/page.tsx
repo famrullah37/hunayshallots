@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getProducts } from "@/actions/products";
+import { getProducts } from "@/lib/catalog";
 import { isPaket } from "@/lib/paket";
 import { createMarketplaceOrder } from "@/actions/marketplace";
 import { requirePermission } from "@/actions/auth";

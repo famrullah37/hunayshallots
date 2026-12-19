@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getProducts } from "@/actions/products";
+import { getProducts } from "@/lib/catalog";
 import { requirePermission } from "@/actions/auth";
 import { prisma } from "@/lib/prisma";
 import { getAccountDefaults } from "@/lib/accounts-server";
