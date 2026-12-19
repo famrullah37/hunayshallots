@@ -7,7 +7,7 @@ export function formatIDR(amountIdr: number): string {
   return `Rp ${Math.round(amountIdr).toLocaleString("id-ID")}`;
 }
 
-export function formatUSD(amountIdr: number, usdRate: number): string {
+function formatUSD(amountIdr: number, usdRate: number): string {
   return `$${(amountIdr / usdRate).toFixed(2)}`;
 }
 

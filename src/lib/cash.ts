@@ -7,7 +7,7 @@ export type FlowGroup = "operasi" | "investasi" | "pendanaan";
 
 type CategoryInfo = { name: string; type: CashType; group: FlowGroup; hint: string; adminOnly?: boolean };
 
-export const CATEGORIES: CategoryInfo[] = [
+const CATEGORIES: CategoryInfo[] = [
   { type: "out", name: "Bahan baku", group: "operasi", hint: "bawang merah, bawang putih, minyak goreng" },
   { type: "out", name: "Kemasan", group: "operasi", hint: "toples, pouch, stiker, kardus" },
   { type: "out", name: "Barang dagangan", group: "operasi", hint: "air minum, kerupuk, barang yang dibeli lalu dijual lagi tanpa diolah" },
@@ -29,19 +29,12 @@ export const CATEGORIES: CategoryInfo[] = [
   { type: "in", name: "Pinjaman diterima", group: "pendanaan", hint: "pinjaman bank / koperasi yang cair", adminOnly: true },
 ];
 
-/** Category names per direction, e.g. CASH_CATEGORIES.out. */
-export const CASH_CATEGORIES: Record<CashType, string[]> = {
-  in: CATEGORIES.filter((c) => c.type === "in").map((c) => c.name),
-  out: CATEGORIES.filter((c) => c.type === "out").map((c) => c.name),
-};
-
 // Owner's capital paid in and money the owner takes out: shown separately in the financial report.
 export const CAPITAL = "Modal / saldo awal";
 export const DRAWINGS = "Prive (ambil pemilik)";
 export const EQUIPMENT = "Peralatan / mesin";
 export const LOAN_IN = "Pinjaman diterima";
 export const LOAN_OUT = "Bayar pinjaman";
-export const ADMIN_ONLY = new Set(CATEGORIES.filter((c) => c.adminOnly).map((c) => c.name));
 
 /** Orders marked Lunas are booked as this operating cash-in category. */
 export const SALES_CATEGORY = "Penjualan";

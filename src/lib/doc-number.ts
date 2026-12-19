@@ -11,7 +11,7 @@ import { toWibDate } from "@/lib/period";
 type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 
 /** "PJ" → "PJ-261215-" (today in WIB). */
-export const dayPrefix = (code: string) => `${code}-${toWibDate(new Date()).slice(2).replaceAll("-", "")}-`;
+const dayPrefix = (code: string) => `${code}-${toWibDate(new Date()).slice(2).replaceAll("-", "")}-`;
 
 /**
  * Next free number for today's prefix, e.g. PJ-261215-03. Call inside a transaction and create the

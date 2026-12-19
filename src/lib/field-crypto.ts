@@ -55,5 +55,3 @@ export function decryptField(value: string | null | undefined): string | null {
   }
 }
 
-/** "1234567890" → "••••7890" for lists where the full number is not needed. */
-export const maskAccount = (v: string | null | undefined) => (v && v.length > 4 ? `••••${v.slice(-4)}` : (v ?? null));

@@ -58,7 +58,7 @@ function parseTlv(payload: string): Tag[] | null {
 const tlv = (id: string, value: string) => `${id}${String(value.length).padStart(2, "0")}${value}`;
 
 /** CRC-16/CCITT-FALSE (poly 0x1021, init 0xFFFF), as QRIS requires. */
-export function crc16(s: string): string {
+function crc16(s: string): string {
   let crc = 0xffff;
   for (let i = 0; i < s.length; i++) {
     crc ^= s.charCodeAt(i) << 8;

@@ -46,7 +46,7 @@ const CERT_LABELS = {
 
 const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://hunayshallots.com";
 
-export function wholesaleSchemas(copy: WholesaleCopy) {
+function wholesaleSchemas(copy: WholesaleCopy) {
   const url = `${BASE_URL}${copy.path}`;
   return [
     {

@@ -6,7 +6,7 @@ import { accountForPayment } from "@/lib/accounts-server";
 import { logActivity } from "@/lib/activity";
 
 /** Order statuses that mean "done": the order is then marked Lunas automatically. */
-export const DONE_STATUSES = new Set(["done", "selesai"]);
+const DONE_STATUSES = new Set(["done", "selesai"]);
 
 /**
  * Mark an order Lunas when it is set to Selesai (if it is not already). The money goes to the

@@ -22,7 +22,7 @@ export type InquiryLabels = {
   required: string;
 };
 
-export const INQUIRY_LABELS_EN: InquiryLabels = {
+const INQUIRY_LABELS_EN: InquiryLabels = {
   name: "Your name",
   company: "Company",
   email: "Business email",

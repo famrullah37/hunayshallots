@@ -162,22 +162,13 @@ export async function getCashEntriesBetween(start: Date, end: Date) {
   return prisma.cashEntry.findMany({ where: { date: { gte: clampStart(start, await reportStart()), lt: end } } });
 }
 
-/** Entries the signed-in employee recorded recently (no balances). */
-export async function getMyCashEntries() {
-  const user = await requirePermission("recordCash");
-  // Only team accounts land here (the owner account is admin and sees the full book).
-  if (!user.id) return [];
-  return prisma.cashEntry.findMany({
-    where: { createdById: user.id },
-    orderBy: [{ date: "desc" }, { createdAt: "desc" }],
-    take: 30,
-  });
-}
-
 export type CashEntryState = { ok: boolean; message: string; amount?: number; vendorId?: string | null } | null;
 
-/** For useActionState: problems come back as a message on the form instead of an error page. */
-export async function addCashEntry(_prev: CashEntryState, formData: FormData): Promise<CashEntryState> {
+/**
+ * One cash row; problems come back as a message instead of an error page. Not exported: the
+ * forms save through addCashRows, which also runs the transfer / vendor checks.
+ */
+async function addCashEntry(_prev: CashEntryState, formData: FormData): Promise<CashEntryState> {
   const user = await requirePermission("recordCash");
   const isAdmin = user.role === "admin";
   // Finance (admin or the keuangan department): every category, any date, new vendors.

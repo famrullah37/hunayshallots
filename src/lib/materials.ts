@@ -17,9 +17,6 @@ export const MATERIAL_KINDS: { value: MaterialKind; label: string; hint: string;
 export const isMaterialKind = (v: string): v is MaterialKind => MATERIAL_KINDS.some((k) => k.value === v);
 export const kindLabel = (k: string) => MATERIAL_KINDS.find((x) => x.value === k)?.label ?? k;
 
-/** Units offered in the cash book form (free text is allowed too). */
-export const COMMON_UNITS = ["kg", "gram", "liter", "pcs", "pak", "dus", "lembar", "roll", "meter", "karung", "ikat", "tabung", "hari", "orang", "kali"];
-
 /** Why a material's stock changed. */
 export const MOVEMENT_REASONS: Record<string, string> = {
   beli: "Beli (dari Kas)",
@@ -157,9 +154,3 @@ export async function reverseMovements(tx: Tx, refType: string, refId: string) {
   await tx.materialMovement.deleteMany({ where: { refType, refId } });
 }
 
-/** "50 kg × Rp 30.000" for the cash book, or "" when the entry has no unit breakdown. */
-export function unitLabel(e: { quantity: number | null; unit: string | null; unitPrice: number | null }) {
-  if (e.quantity == null || !e.unit) return "";
-  const price = e.unitPrice != null ? ` × Rp ${e.unitPrice.toLocaleString("id-ID")}` : "";
-  return `${formatQty(e.quantity)} ${e.unit}${price}`;
-}

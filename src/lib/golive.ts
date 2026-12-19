@@ -5,7 +5,7 @@
 import { prisma } from "@/lib/prisma";
 import { isDate, startOf, toWibDate } from "@/lib/period";
 
-export const DEFAULT_GO_LIVE = "2027-01-01";
+const DEFAULT_GO_LIVE = "2027-01-01";
 export const GO_LIVE_KEY = "go_live_date";
 export const TRIAL_RESET_KEY = "trial_reset_at";
 
