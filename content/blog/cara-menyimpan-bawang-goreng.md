@@ -52,3 +52,5 @@ A single drop of water or one damp spoon is enough to ruin the crispiness of the
 ## Why Hunay Fried Shallots Stay Crispy Longer
 
 Hunay fried shallots use the **biru lancor variety** from Probolinggo, which has naturally low water content. Combined with a precise frying process and vacuum packaging, Hunay fried shallots maintain their crispiness far longer than other products — even without any preservatives.
+
+Need a steady supply for a restaurant, shop or food business? Hunay fried shallots are available in bulk from 10 kg per order. See our [wholesale and export terms](/wholesale).

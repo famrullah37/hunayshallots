@@ -57,3 +57,5 @@ Relatively small and uniform bulbs make it easy to slice them thinly and consist
 | Suitable for frying? | Highly ideal | Less optimal |
 
 This is why Hunay does not use other varieties, even if they are cheaper. Raw material quality is a foundation that cannot be compromised.
+
+Want biru lancor fried shallots in your own product or menu? We supply them in bulk and under private label: see our [wholesale terms](/wholesale) or the [private label guide](/blog/private-label-fried-shallots-guide).

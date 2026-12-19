@@ -66,7 +66,7 @@ Crispy fried shallots (bawang goreng) are the classic finishing touch, adding cr
 
 ---
 
-Bring the authentic flavor home with **Hunay's crispy fried shallots** — halal-certified, made from Probolinggo's premium biru lancor variety. [Order via WhatsApp.](https://wa.me/6285233658619)
+Bring the authentic flavor home with **Hunay's crispy fried shallots** — halal-certified, made from Probolinggo's premium biru lancor variety. [Order via WhatsApp.](https://wa.me/6285233658619) Buying for a restaurant or food business? See our [wholesale terms](/wholesale).
 
 ===EN===
 

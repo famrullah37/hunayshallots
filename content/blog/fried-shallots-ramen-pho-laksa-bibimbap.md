@@ -79,3 +79,5 @@ Keep the jar closed between uses and store it away from the stove. Steam from co
 - Add fried shallots at the end, about 1 tablespoon per bowl.
 - They fit ramen, pho, laksa, bibimbap and many other bowls.
 - Use fried garlic for a stronger, more savory flavor.
+
+Cooking for a ramen shop or restaurant? We supply [fried shallots and fried garlic in bulk](/wholesale), from 10 kg per order.
