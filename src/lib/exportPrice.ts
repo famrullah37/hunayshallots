@@ -1,3 +1,5 @@
+import type { Product } from "@/generated/prisma/client";
+
 // hunayshallots.com sells at the export price when one is set; `price` stays the retail
 // price that bawanghunay.com reads from /api/internal/products. Both are IDR.
 export function withExportPrice<T extends { price: number; exportPrice: number | null }>(p: T): T {
@@ -5,12 +7,34 @@ export function withExportPrice<T extends { price: number; exportPrice: number |
 }
 
 /**
- * Product as shown to the public (pages, /api/products): export price applied, and internal
- * fields left out, so shared stock, the retail price behind the export price and POS settings
- * are not sent to every visitor.
+ * The only product fields shown to the public (pages, /api/products). A list of what may go
+ * out, not of what to leave out: a new internal column (stock, HPP, reseller price, POS or
+ * recipe settings, ...) stays private until it is added here on purpose.
  */
-export function publicProduct<T extends { price: number; exportPrice: number | null; stock?: number; showInPos?: boolean; resellerPrice?: number | null }>(p: T) {
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { stock, showInPos, exportPrice, resellerPrice, ...rest } = withExportPrice(p);
-  return rest;
+const PUBLIC_FIELDS = [
+  "id",
+  "slug",
+  "nameId",
+  "nameEn",
+  "descriptionId",
+  "descriptionEn",
+  "price",
+  "category",
+  "imageUrl",
+  "weight",
+  "grossWeight",
+  "isActive",
+  "sortOrder",
+  "whatsappText",
+  "keywords",
+  "createdAt",
+  "updatedAt",
+] as const satisfies readonly (keyof Product)[];
+
+export type PublicProduct = Pick<Product, (typeof PUBLIC_FIELDS)[number]>;
+
+/** Product as shown to the public: export price applied, public fields only. */
+export function publicProduct(p: Product): PublicProduct {
+  const priced = withExportPrice(p);
+  return Object.fromEntries(PUBLIC_FIELDS.map((k) => [k, priced[k]])) as PublicProduct;
 }
