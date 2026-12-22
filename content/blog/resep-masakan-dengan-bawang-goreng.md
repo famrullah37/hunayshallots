@@ -54,4 +54,4 @@ Sauté shallots and garlic, add chilies and crispy fried tempeh, season with kec
 
 ## The Secret from Hunay's Kitchen
 
-Across all five recipes, one common thread: **fried shallots are always the final touch that perfects the dish**. Make sure you always have Hunay fried shallots stocked in your kitchen. [Contact us via WhatsApp to order.](https://wa.me/6285233658619) For restaurants and catering, see our [bulk supply terms](/wholesale).
+Across all five recipes, one common thread: **fried shallots are always the final touch that perfects the dish**. Make sure you always have Hunay fried shallots stocked in your kitchen. [Contact us via WhatsApp to order.](https://wa.me/6281335704143) For restaurants and catering, see our [bulk supply terms](/wholesale).

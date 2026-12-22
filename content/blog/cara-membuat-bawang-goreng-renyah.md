@@ -55,7 +55,7 @@ Iris melintang untuk hasil yang merata. Gunakan mandolin untuk hasil sempurna.
 
 ---
 
-**[Pesan Bawang Goreng Hunay via WhatsApp](https://wa.me/6285233658619?text=Halo+Hunay,+saya+ingin+pesan+bawang+goreng)**
+**[Pesan Bawang Goreng Hunay via WhatsApp](https://wa.me/6281335704143?text=Halo+Hunay,+saya+ingin+pesan+bawang+goreng)**
 
 ===EN===
 
@@ -105,4 +105,4 @@ Slice crosswise for more even results. Use a mandolin slicer for perfect consist
 
 ---
 
-**[Order Hunay Fried Onions via WhatsApp](https://wa.me/6285233658619?text=Hello+Hunay,+I+would+like+to+order+fried+onions)**
+**[Order Hunay Fried Onions via WhatsApp](https://wa.me/6281335704143?text=Hello+Hunay,+I+would+like+to+order+fried+onions)**

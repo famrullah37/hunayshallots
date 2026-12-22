@@ -175,7 +175,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
               Request a Quote
             </Link>
             <a
-              href="https://api.whatsapp.com/send/?phone=6285233658619&text=I+would+like+to+ask+about+wholesale+supply&type=phone_number"
+              href="https://api.whatsapp.com/send/?phone=6281335704143&text=I+would+like+to+ask+about+wholesale+supply&type=phone_number"
               target="_blank"
               rel="noopener noreferrer"
               className="inline-block border border-green-700 text-green-700 px-8 py-3 rounded-full font-medium hover:bg-green-100 transition"

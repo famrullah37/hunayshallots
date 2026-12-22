@@ -46,7 +46,7 @@ Semua potongan matang pada waktu yang sama — tidak ada yang gosong atau mentah
 
 Di Hunay, **100% Biru Lancor pilihan** — tidak dicampur varietas lain. Itulah mengapa produk kami dipercaya ekspor ke Jepang, Korea Selatan, Kanada, dan Singapura.
 
-**[Pesan sekarang via WhatsApp](https://wa.me/6285233658619)**
+**[Pesan sekarang via WhatsApp](https://wa.me/6281335704143)**
 
 ===EN===
 
@@ -87,4 +87,4 @@ All slices cook at the same rate — no burnt edges or undercooked centers.
 
 At Hunay, every batch uses **100% select Biru Lancor** — no blending with other varieties. That is why our products are trusted for export to Japan, South Korea, Canada, and Singapore.
 
-**[Order now via WhatsApp](https://wa.me/6285233658619)**
+**[Order now via WhatsApp](https://wa.me/6281335704143)**

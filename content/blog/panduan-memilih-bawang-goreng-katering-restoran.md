@@ -47,7 +47,7 @@ Tanyakan: program loyalitas, skema pembayaran, fleksibilitas repeat order.
 
 ---
 
-Hunay melayani katering, restoran, dan usaha kuliner di seluruh Indonesia. **Konsultasi gratis** via WhatsApp: [085233658619](https://wa.me/6285233658619)
+Hunay melayani katering, restoran, dan usaha kuliner di seluruh Indonesia. **Konsultasi gratis** via WhatsApp: [081335704143](https://wa.me/6281335704143)
 
 ===EN===
 
@@ -89,4 +89,4 @@ Ask about: loyalty programs, payment schemes, repeat order flexibility.
 
 ---
 
-Hunay serves catering, restaurants, and food businesses across Indonesia. **Free consultation** via WhatsApp: [085233658619](https://wa.me/6285233658619)
+Hunay serves catering, restaurants, and food businesses across Indonesia. **Free consultation** via WhatsApp: [081335704143](https://wa.me/6281335704143)

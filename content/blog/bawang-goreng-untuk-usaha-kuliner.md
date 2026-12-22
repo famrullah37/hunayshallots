@@ -41,13 +41,13 @@ Untuk kebutuhan skala menengah hingga besar, tersedia kemasan **kiloan** mulai 1
 
 ## Cara Mulai Bermitra
 
-1. Hubungi via WhatsApp: **+62 852-3365-8619**
+1. Hubungi via WhatsApp: **+62 813-3570-4143**
 2. Ceritakan kebutuhan usaha Anda
 3. Terima penawaran harga grosir
 4. Coba sampel gratis
 5. Mulai kerjasama suplai reguler
 
-**[Chat WhatsApp Sekarang](https://wa.me/6285233658619?text=Halo+Hunay,+saya+ingin+tanya+harga+grosir+bawang+goreng+untuk+usaha+kuliner+saya)**
+**[Chat WhatsApp Sekarang](https://wa.me/6281335704143?text=Halo+Hunay,+saya+ingin+tanya+harga+grosir+bawang+goreng+untuk+usaha+kuliner+saya)**
 
 ===EN===
 
@@ -83,10 +83,10 @@ For medium to large scale needs, **bulk packaging** is available from 10 kg at s
 
 ## How to Start a Partnership
 
-1. Contact via WhatsApp: **+62 852-3365-8619**
+1. Contact via WhatsApp: **+62 813-3570-4143**
 2. Tell us about your business needs
 3. Receive a wholesale price offer
 4. Try a free sample
 5. Start a regular supply cooperation
 
-**[Chat on WhatsApp Now](https://wa.me/6285233658619?text=Hello+Hunay,+I+would+like+to+ask+about+wholesale+prices+for+fried+onions+for+my+food+business)**
+**[Chat on WhatsApp Now](https://wa.me/6281335704143?text=Hello+Hunay,+I+would+like+to+ask+about+wholesale+prices+for+fried+onions+for+my+food+business)**

@@ -39,13 +39,13 @@ export default function Footer() {
             </h4>
             <div className="space-y-3 text-gray-400">
               <a
-                href="https://api.whatsapp.com/send/?phone=6285233658619&text&type=phone_number&app_absent=0"
+                href="https://api.whatsapp.com/send/?phone=6281335704143&text&type=phone_number&app_absent=0"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex items-center gap-2 hover:text-golden-yellow transition"
               >
                 <Phone size={20} />
-                <span>+62 852-3365-8619</span>
+                <span>+62 813-3570-4143</span>
               </a>
               <a
                 href={`mailto:${CONTACT_EMAIL}`}

@@ -47,7 +47,7 @@ Ada satu produk yang permintaannya **tidak pernah turun sepanjang tahun**: bawan
 
 ---
 
-Tertarik jadi reseller Hunay? Hubungi kami via WhatsApp: [085233658619](https://wa.me/6285233658619)
+Tertarik jadi reseller Hunay? Hubungi kami via WhatsApp: [081335704143](https://wa.me/6281335704143)
 
 ===EN===
 
@@ -89,4 +89,4 @@ There is one product whose demand **never drops throughout the year**: fried oni
 
 ---
 
-Interested in becoming a Hunay reseller? Contact us via WhatsApp: [085233658619](https://wa.me/6285233658619)
+Interested in becoming a Hunay reseller? Contact us via WhatsApp: [081335704143](https://wa.me/6281335704143)

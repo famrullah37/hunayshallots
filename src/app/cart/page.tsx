@@ -10,7 +10,7 @@ import { useCurrency } from "@/contexts/CurrencyContext";
 import { submitOrder } from "@/actions/order";
 import { tagWhatsAppHref } from "@/lib/whatsapp-tag";
 
-const WHATSAPP_NUMBER = "6285233658619";
+const WHATSAPP_NUMBER = "6281335704143";
 
 interface ShippingForm {
   nama: string;

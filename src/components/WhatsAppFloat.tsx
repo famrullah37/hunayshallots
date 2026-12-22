@@ -6,7 +6,7 @@ import { motion } from "framer-motion";
 export default function WhatsAppFloat() {
   return (
     <motion.a
-      href="https://api.whatsapp.com/send/?phone=6285233658619&text=Halo%20Hunay,%20saya%20ingin%20bertanya%20tentang%20produk&type=phone_number&app_absent=0"
+      href="https://api.whatsapp.com/send/?phone=6281335704143&text=Halo%20Hunay,%20saya%20ingin%20bertanya%20tentang%20produk&type=phone_number&app_absent=0"
       target="_blank"
       rel="noopener noreferrer"
       className="fixed bottom-6 right-6 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-green-500 shadow-lg md:h-16 md:w-16"

@@ -39,7 +39,7 @@ Masukkan 5–10 butir ke segelas air:
 
 Seluruh produk Bawang Goreng Hunay menggunakan **100% bawang merah Biru Lancor tanpa campuran apapun** — tanpa tepung, tanpa bahan pengisi, tanpa pengawet.
 
-[Hubungi kami via WhatsApp](https://wa.me/6285233658619)
+[Hubungi kami via WhatsApp](https://wa.me/6281335704143)
 
 ===EN===
 
@@ -73,4 +73,4 @@ Drop 5–10 pieces into a glass of water:
 
 Every Hunay product uses **100% Biru Lancor shallots with no additives** — no flour, no fillers, no preservatives.
 
-[Contact us via WhatsApp](https://wa.me/6285233658619)
+[Contact us via WhatsApp](https://wa.me/6281335704143)

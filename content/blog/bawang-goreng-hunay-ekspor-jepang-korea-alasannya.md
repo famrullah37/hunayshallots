@@ -61,7 +61,7 @@ Bukan dua kualitas berbeda — **satu standar untuk semua**.
 
 Pelanggan ekspor kami di Jepang tidak membeli satu kali lalu selesai. Mereka **repeat order** karena kualitas yang mereka terima konsisten.
 
-**Coba Bawang Goreng Hunay** dan rasakan sendiri standar kualitas ekspor. Pesan via WhatsApp: [085233658619](https://wa.me/6285233658619)
+**Coba Bawang Goreng Hunay** dan rasakan sendiri standar kualitas ekspor. Pesan via WhatsApp: [081335704143](https://wa.me/6281335704143)
 
 ===EN===
 
@@ -117,4 +117,4 @@ Not two different quality levels — **one standard for all**.
 
 Our export customers in Japan don't buy once and stop. They **repeat order** because the quality they receive is consistent.
 
-**Try Hunay Fried Onions** and experience export-quality standards yourself. Order via WhatsApp: [085233658619](https://wa.me/6285233658619)
+**Try Hunay Fried Onions** and experience export-quality standards yourself. Order via WhatsApp: [081335704143](https://wa.me/6281335704143)

@@ -143,7 +143,7 @@ const organizationSchema = {
   contactPoint: [
     {
       "@type": "ContactPoint",
-      telephone: "+62-852-3365-8619",
+      telephone: "+62-813-3570-4143",
       contactType: "sales",
       email: CONTACT_EMAIL,
       areaServed: ["JP", "KR", "CA", "SG", "US", "AU"],
