@@ -4,6 +4,7 @@ import { describeOrder } from "@/lib/order-ref";
 import { prisma } from "@/lib/prisma";
 import { accountForPayment } from "@/lib/accounts-server";
 import { logActivity } from "@/lib/activity";
+import { isPayoutChannel } from "@/lib/payout";
 
 /** Order statuses that mean "done": the order is then marked Lunas automatically. */
 const DONE_STATUSES = new Set(["done", "selesai"]);
@@ -20,6 +21,8 @@ export async function markPaidWhenDone(
   user: { id: string | null; name: string; role: string },
 ) {
   if (!DONE_STATUSES.has(status)) return;
+  // TikTok Shop / Shopee pay out days later: recorded in Keuangan -> Pencairan, not here.
+  if (isPayoutChannel(channel)) return;
   const existing = await prisma.orderPayment.findUnique({ where: { channel_orderRef: { channel, orderRef } } });
   if (existing) return;
   const accountId = await accountForPayment(prisma, channel, method);

@@ -8,9 +8,11 @@ interface Props {
   value?: string;
   onChange: (url: string) => void;
   label?: string;
+  /** Cloudinary API key (public, not the secret): with it uploads are signed by the server. */
+  apiKey?: string;
 }
 
-export default function CloudinaryUpload({ value, onChange, label = "Upload Image" }: Props) {
+export default function CloudinaryUpload({ value, onChange, label = "Upload Image", apiKey }: Props) {
   const [error, setError] = useState<string | null>(null);
   const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
 
@@ -23,6 +25,8 @@ export default function CloudinaryUpload({ value, onChange, label = "Upload Imag
       )}
       <CldUploadWidget
         uploadPreset={process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET || "hunay_uploads"}
+        // Signed by /api/admin/cloudinary-sign (signed-in team only) when the key is known.
+        {...(apiKey && cloudName ? { signatureEndpoint: "/api/admin/cloudinary-sign", config: { cloud: { cloudName, apiKey } } } : {})}
         onOpen={() => setError(null)}
         onSuccess={(result) => {
           if (result.info && typeof result.info === "object" && "secure_url" in result.info) {

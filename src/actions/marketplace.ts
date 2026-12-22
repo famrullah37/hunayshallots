@@ -132,6 +132,7 @@ export async function createMarketplaceOrder(formData: FormData) {
         notes: String(formData.get("notes") ?? "").trim().slice(0, 1000) || null,
         status,
         handledBy: status === "baru" ? null : user.name,
+        completedAt: status === "selesai" ? new Date() : null,
       },
     });
     await applyStock(tx, channel as StockChannel, order.id, items, status);
@@ -334,10 +335,12 @@ export async function updateMarketplaceOrderStatus(id: string, status: string): 
   let order;
   try {
   order = await prisma.$transaction(async (tx) => {
-    const before = await tx.marketplaceOrder.findUnique({ where: { id }, select: { status: true } });
+    const before = await tx.marketplaceOrder.findUnique({ where: { id }, select: { status: true, completedAt: true } });
+    // Received by the buyer: the payout clock (TikTok / Shopee) starts on the first Selesai.
+    const completedAt = status === "selesai" ? (before?.completedAt ?? new Date()) : null;
     const order = await tx.marketplaceOrder.update({
       where: { id },
-      data: { status, handledBy: status === "baru" ? null : user.name },
+      data: { status, handledBy: status === "baru" ? null : user.name, completedAt },
     });
     await applyStock(tx, order.channel as StockChannel, id, order.items as MarketplaceItem[], status);
     // A cancelled sale gives its voucher use back; un-cancelling takes it again.

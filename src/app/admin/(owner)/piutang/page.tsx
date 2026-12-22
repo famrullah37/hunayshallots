@@ -1,5 +1,6 @@
 import { requirePermission } from "@/actions/auth";
 import Link from "next/link";
+import { isPayoutChannel } from "@/lib/payout";
 import FinanceTabs from "@/components/admin/FinanceTabs";
 import PaidToggle from "@/components/admin/PaidToggle";
 import { can } from "@/lib/roles";
@@ -106,7 +107,14 @@ export default async function ReceivablesPage() {
                           <td className="py-2 text-right text-gray-600">{o.age} hari</td>
                           <td className="py-2 text-right font-semibold whitespace-nowrap">{formatIDR(o.amount)}</td>
                           <td className="py-2 pl-3 text-right">
-                            {canMarkPaid && <PaidToggle paid={false} onChange={setPaid.bind(null, o.channel, o.orderRef)} />}
+                            {canMarkPaid &&
+                              (isPayoutChannel(o.channel) ? (
+                                <Link href="/admin/pencairan" className="text-xs font-semibold text-amber-800 hover:underline">
+                                  ⏳ Catat di Pencairan
+                                </Link>
+                              ) : (
+                                <PaidToggle paid={false} onChange={setPaid.bind(null, o.channel, o.orderRef)} />
+                              ))}
                           </td>
                         </tr>
                       ))}

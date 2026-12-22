@@ -1,9 +1,15 @@
 import type { NextConfig } from "next";
 import { readFileSync } from "fs";
 
-// Security headers for every route. No strict Content-Security-Policy on purpose:
-// the site loads third-party scripts and frames (YouTube, Cloudinary, Umami).
+// Security headers for every route. No strict script/style Content-Security-Policy on purpose:
+// the site loads third-party scripts and frames (YouTube, Cloudinary, Umami). The CSP below only
+// sets directives that break nothing: no plugins (<object>), no <base> rewriting, no framing by
+// other sites, forms post only to this site, and http sub-resources are upgraded to https.
 const securityHeaders = [
+  {
+    key: "Content-Security-Policy",
+    value: "object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'; upgrade-insecure-requests",
+  },
   { key: "Strict-Transport-Security", value: "max-age=31536000" },
   { key: "X-Frame-Options", value: "SAMEORIGIN" },
   { key: "X-Content-Type-Options", value: "nosniff" },

@@ -25,7 +25,7 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
         <h1 className="text-2xl font-bold text-gray-900">Edit Produk</h1>
       </div>
       <div className="bg-white rounded-xl border border-gray-200 p-6">
-        <ProductForm product={product} action={action} submitLabel="Update Produk" costPrice={cost} />
+        <ProductForm product={product} action={action} submitLabel="Update Produk" costPrice={cost} uploadKey={process.env.CLOUDINARY_API_KEY} />
       </div>
     </div>
   );

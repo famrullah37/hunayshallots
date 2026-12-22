@@ -50,6 +50,7 @@ const NAV: Entry[] = [
     children: [
       { href: "/admin/cash", label: "Kas (catat & buku kas)", roles: BOOKS },
       { href: "/admin/piutang", label: "Piutang", roles: BOOKS },
+      { href: "/admin/pencairan", label: "Pencairan marketplace", roles: BOOKS },
       { href: "/admin/hutang", label: "Hutang", roles: BOOKS },
       { href: "/admin/pengajuan", label: "Pengajuan pembayaran", roles: BOOKS },
       { href: "/admin/invoice", label: "Invoice", roles: BOOKS },

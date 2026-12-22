@@ -1,11 +1,12 @@
 import Link from "next/link";
+import { isPayoutChannel } from "@/lib/payout";
 import { getOrders, updateOrderStatus, updateLocalOrderStatus } from "@/actions/order";
 import StatusSelect from "@/components/admin/StatusSelect";
 import type { OrderItemInput } from "@/actions/order";
 import { fetchLocalOrders, isLocalOrdersEnabled, localAddress, type LocalOrder } from "@/lib/bawanghunay";
 import { getShipments } from "@/actions/shipments";
 import ShipmentBox from "@/components/admin/ShipmentBox";
-import { LOCAL_STATUSES, MARKETPLACE_STATUSES, PAYMENT_METHODS } from "@/lib/status";
+import { LOCAL_STATUSES, PAYMENT_METHODS, marketplaceStatusesFor } from "@/lib/status";
 import {
   getMarketplaceOrders,
   updateMarketplaceCustomer,
@@ -126,13 +127,24 @@ export default async function AdminOrdersPage({
           🏷️ Label
         </Link>
       )}
-      <PaidToggle
-        paid={Boolean(p)}
-        paidBy={p?.paidBy}
-        paidAt={p?.paidAt}
-        onChange={setPaid.bind(null, channelOf(e), e.order.id)}
-        readOnly={!canMarkPaid}
-      />
+      {!p && isPayoutChannel(channelOf(e)) ? (
+        // TikTok Shop / Shopee: Lunas only once the payout is recorded (date, account, amount).
+        <Link
+          href="/admin/pencairan"
+          className="text-xs font-semibold text-amber-800 bg-amber-100 rounded-full px-2 py-1 hover:underline"
+          title="Dana cair 3–7 hari setelah diterima pembeli; dicatat di Keuangan → Pencairan"
+        >
+          {e.order.status === "selesai" ? "⏳ Menunggu cair" : "Belum lunas"}
+        </Link>
+      ) : (
+        <PaidToggle
+          paid={Boolean(p)}
+          paidBy={p?.paidBy}
+          paidAt={p?.paidAt}
+          onChange={setPaid.bind(null, channelOf(e), e.order.id)}
+          readOnly={!canMarkPaid}
+        />
+      )}
       </>
     );
   };
@@ -377,7 +389,7 @@ function MarketplaceOrderCard({
           <StatusSelect
             status={o.status}
             handledBy={o.handledBy}
-            options={MARKETPLACE_STATUSES}
+            options={marketplaceStatusesFor(o.channel)}
             onChange={updateMarketplaceOrderStatus.bind(null, o.id)}
             readOnly={readOnly}
           />

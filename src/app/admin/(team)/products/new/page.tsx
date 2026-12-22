@@ -15,7 +15,7 @@ export default async function NewProductPage() {
         <h1 className="text-2xl font-bold text-gray-900">Tambah Produk Baru</h1>
       </div>
       <div className="bg-white rounded-xl border border-gray-200 p-6">
-        <ProductForm action={createProduct} submitLabel="Simpan Produk" costPrice={user.role === "admin" ? null : undefined} />
+        <ProductForm action={createProduct} submitLabel="Simpan Produk" uploadKey={process.env.CLOUDINARY_API_KEY} costPrice={user.role === "admin" ? null : undefined} />
       </div>
     </div>
   );

@@ -24,7 +24,7 @@ export default async function EditBlogPage({ params }: { params: Promise<{ id: s
         <h1 className="text-2xl font-bold text-gray-900">Edit Artikel</h1>
       </div>
       <div className="bg-white rounded-xl border border-gray-200 p-6">
-        <BlogForm post={post} action={action} submitLabel="Update Artikel" />
+        <BlogForm post={post} action={action} submitLabel="Update Artikel" uploadKey={process.env.CLOUDINARY_API_KEY} />
       </div>
     </div>
   );

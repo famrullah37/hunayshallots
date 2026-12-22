@@ -15,7 +15,7 @@ export default async function NewBlogPage() {
         <h1 className="text-2xl font-bold text-gray-900">Tulis Artikel Baru</h1>
       </div>
       <div className="bg-white rounded-xl border border-gray-200 p-6">
-        <BlogForm action={createPost} submitLabel="Simpan Artikel" />
+        <BlogForm action={createPost} submitLabel="Simpan Artikel" uploadKey={process.env.CLOUDINARY_API_KEY} />
       </div>
     </div>
   );

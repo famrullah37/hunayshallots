@@ -1,3 +1,5 @@
+import { isPayoutChannel } from "@/lib/payout";
+
 // Processing status shared by quote requests (Inquiry) and retail orders (Order).
 export const STATUSES = [
   { value: "new", label: "Baru", className: "bg-red-100 text-red-700" },
@@ -24,6 +26,15 @@ export const MARKETPLACE_STATUSES = [
   { value: "selesai", label: "Selesai", className: "bg-green-100 text-green-700" },
   { value: "batal", label: "Batal", className: "bg-gray-200 text-gray-600" },
 ] as const;
+
+/**
+ * Status choices for one marketplace order. On TikTok Shop / Shopee "Selesai" means the buyer
+ * received the goods (as in the seller apps); payment follows days later in Keuangan -> Pencairan.
+ */
+export function marketplaceStatusesFor(channel: string) {
+  if (!isPayoutChannel(channel)) return MARKETPLACE_STATUSES;
+  return MARKETPLACE_STATUSES.map((s) => (s.value === "selesai" ? { ...s, label: "Selesai (diterima pembeli)" } : s));
+}
 
 // Payment methods for direct sales (POS).
 export const PAYMENT_METHODS = [

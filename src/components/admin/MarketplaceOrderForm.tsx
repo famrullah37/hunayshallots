@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useFormStatus } from "react-dom";
-import { MARKETPLACE_STATUSES, PAYMENT_METHODS } from "@/lib/status";
+import { PAYMENT_METHODS, marketplaceStatusesFor } from "@/lib/status";
 
 // Disabled while saving: a double click would otherwise submit the order twice.
 function SubmitButton() {
@@ -104,7 +104,7 @@ export default function MarketplaceOrderForm({
           <label className="block text-sm font-medium text-gray-700 mb-1">Status</label>
           {/* key: re-mount so the default follows the channel — POS sales are usually done on the spot */}
           <select key={isPos ? "pos" : "mp"} name="status" defaultValue={isPos ? "selesai" : "diproses"} className={input}>
-            {MARKETPLACE_STATUSES.map((s) => (
+            {marketplaceStatusesFor(channel).map((s) => (
               <option key={s.value} value={s.value}>{s.label}</option>
             ))}
           </select>

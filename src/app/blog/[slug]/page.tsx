@@ -208,15 +208,22 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
   );
 }
 
+// Post text is escaped first, so HTML typed into a post (or a hijacked admin account) never
+// runs on the public page; only the markdown below turns into tags.
+const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+// Links: site paths, anchors, web, mail and phone only (no javascript: or data: URLs).
+const SAFE_HREF = /^(\/(?!\/)|#|https?:\/\/|mailto:|tel:)/i;
+
 function inline(text: string): string {
-  return text
+  return escapeHtml(text)
     .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
     .replace(/\*(.+?)\*/g, "<em>$1</em>")
-    .replace(/\[(.+?)\]\((.+?)\)/g, (_, label: string, href: string) =>
-      href.startsWith("/") || href.startsWith("#")
+    .replace(/\[(.+?)\]\((.+?)\)/g, (_, label: string, href: string) => {
+      if (!SAFE_HREF.test(href)) return label;
+      return href.startsWith("/") || href.startsWith("#")
         ? `<a href="${href}">${label}</a>`
-        : `<a href="${href}" target="_blank" rel="noopener noreferrer">${label}</a>`
-    );
+        : `<a href="${href}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+    });
 }
 
 function tableRow(line: string, cell: "th" | "td"): string {

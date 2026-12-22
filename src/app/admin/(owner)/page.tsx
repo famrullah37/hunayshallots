@@ -1,4 +1,5 @@
 import { getPayableTotals } from "@/actions/payables";
+import { getLatePayoutCount } from "@/actions/payouts";
 import { getPaymentRequestCounts } from "@/actions/payment-requests";
 import { getOpenStockRequestCount } from "@/actions/stock-requests";
 import { requirePermission } from "@/actions/auth";
@@ -32,7 +33,7 @@ export default async function AdminDashboard() {
   const chartStart = startOf(addDays(today, -(DAYS - 1)));
   const from = startOf(monthStart) < chartStart ? startOf(monthStart) : chartStart;
 
-  const [{ sales, products, localOk }, costs, { rows: cashRows }, receivables, demand, poCounts, lowProducts, materials, newOrders, quotes, rfqs, payables, requests, stockRequests] =
+  const [{ sales, products, localOk }, costs, { rows: cashRows }, receivables, demand, poCounts, lowProducts, materials, newOrders, quotes, rfqs, payables, requests, stockRequests, latePayouts] =
     await Promise.all([
       getSalesBetween(from, end),
       getProductCosts(),
@@ -52,6 +53,7 @@ export default async function AdminDashboard() {
       getPaymentRequestCounts(),
       // Only the admin handles stock requests (the director and finance do not see them here).
       user.role === "admin" ? getOpenStockRequestCount() : Promise.resolve(0),
+      getLatePayoutCount(),
     ]);
   // Transfers only move money between accounts: the total over all accounts is the cash rows alone.
 
@@ -87,6 +89,7 @@ export default async function AdminDashboard() {
     { show: requests.waiting > 0, href: "/admin/pengajuan", text: `${requests.waiting} pengajuan pembayaran menunggu persetujuan Direktur` },
     { show: requests.approved > 0, href: "/admin/pengajuan", text: `${requests.approved} pengajuan disetujui, belum ditransfer / diserahkan` },
     { show: requests.recentDone > 0, href: "/admin/pengajuan", text: `${requests.recentDone} pengajuan baru selesai / ditolak (2 hari terakhir)` },
+    { show: latePayouts.count > 0, href: "/admin/pencairan", text: `${latePayouts.count} pesanan TikTok / Shopee belum cair lewat 7 hari: ${formatIDR(latePayouts.amount)}` },
     { show: payables.overdue > 0, href: "/admin/hutang", text: `Hutang vendor lewat jatuh tempo: ${formatIDR(payables.overdue)}` },
     { show: payables.dueSoon > 0, href: "/admin/hutang", text: `Hutang vendor jatuh tempo ≤ 3 hari: ${formatIDR(payables.dueSoon)}` },
     { show: quotes > 0, href: "/admin/quotation", text: `${quotes} quotation terkirim menunggu jawaban pembeli` },

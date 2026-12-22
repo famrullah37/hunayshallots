@@ -18,9 +18,11 @@ interface Props {
   submitLabel?: string;
   /** Admin only: undefined hides the HPP field (production team does not see cost prices). */
   costPrice?: number | null;
+  /** Cloudinary API key for signed photo uploads. */
+  uploadKey?: string;
 }
 
-export default function ProductForm({ product, action, submitLabel = "Simpan", costPrice }: Props) {
+export default function ProductForm({ product, action, submitLabel = "Simpan", costPrice, uploadKey }: Props) {
   const [imageUrl, setImageUrl] = useState(product?.imageUrl || "");
 
   return (
@@ -178,7 +180,7 @@ export default function ProductForm({ product, action, submitLabel = "Simpan", c
 
       <div>
         <label className="block text-sm font-medium text-gray-700 mb-2">Foto Produk</label>
-        <CloudinaryUpload value={imageUrl} onChange={setImageUrl} label="Upload Foto" />
+        <CloudinaryUpload value={imageUrl} onChange={setImageUrl} label="Upload Foto" apiKey={uploadKey} />
       </div>
 
       <div className="flex items-center gap-3">

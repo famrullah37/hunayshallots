@@ -166,6 +166,9 @@ model MarketplaceOrder {
   status       String   @default("baru")
   handledBy    String?  @map("handled_by")
   createdAt    DateTime @default(now()) @map("created_at")
+  // When it was set to Selesai (received by the buyer). TikTok Shop / Shopee pay out 3-7 days
+  // later (src/lib/payout.ts); cleared when the status moves back.
+  completedAt  DateTime? @map("completed_at")
 
   @@index([createdAt])
   @@map("marketplace_orders")
@@ -230,6 +233,9 @@ model OrderPayment {
   // Account the money went into, chosen from the payment route when marked paid
   // (src/lib/accounts.ts). Null on older rows: resolved from the current defaults.
   accountId String? @map("account_id")
+  // Marketplace payout: what was added to the order's platformFee so that total - fee equals the
+  // amount actually paid out (negative = paid more than expected). Undoing the payout takes it back.
+  feeAdjust Int?    @map("fee_adjust")
 
   @@unique([channel, orderRef])
   @@map("order_payments")

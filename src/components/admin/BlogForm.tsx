@@ -8,9 +8,10 @@ interface Props {
   post?: BlogPost;
   action: (formData: FormData) => Promise<void>;
   submitLabel?: string;
+  uploadKey?: string;
 }
 
-export default function BlogForm({ post, action, submitLabel = "Simpan" }: Props) {
+export default function BlogForm({ post, action, submitLabel = "Simpan", uploadKey }: Props) {
   const [coverImage, setCoverImage] = useState(post?.coverImage || "");
   const [isPublished, setIsPublished] = useState(post?.isPublished ?? false);
   const [titleEn, setTitleEn] = useState(post?.titleEn || "");
@@ -62,7 +63,7 @@ export default function BlogForm({ post, action, submitLabel = "Simpan" }: Props
       {/* Shared: Cover Image */}
       <div>
         <label className="block text-sm font-medium text-gray-700 mb-2">Cover Image</label>
-        <CloudinaryUpload value={coverImage} onChange={setCoverImage} label="Upload Cover" />
+        <CloudinaryUpload value={coverImage} onChange={setCoverImage} label="Upload Cover" apiKey={uploadKey} />
       </div>
 
       {/* Shared: Publish toggle */}
