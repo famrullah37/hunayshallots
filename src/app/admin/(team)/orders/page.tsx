@@ -64,6 +64,8 @@ export default async function AdminOrdersPage({
   const canMarkPaid = can(user.role, "markPaid");
   const canRecord = can(user.role, "recordManualOrders");
   const canEditCustomer = can(user.role, "editCustomer");
+  // Not rendered at all (so never sent to the browser) for roles without it.
+  const canSeeContact = can(user.role, "viewBuyerContact");
 
   const [exportOrders, localOrders, marketplaceOrders, products, payments, shipments] = await Promise.all([
     getOrders().catch(() => []),
@@ -131,7 +133,7 @@ export default async function AdminOrdersPage({
           ⏳ Menunggu stok
         </Link>
       )}
-      {labelSrc && (
+      {labelSrc && canChangeStatus && (
         <Link
           href={`/admin/orders/label?src=${labelSrc}&id=${encodeURIComponent(e.order.id)}`}
           className="text-xs font-semibold text-gray-600 border border-gray-300 rounded-lg px-2 py-1 hover:border-green-700 hover:text-green-700"
@@ -179,7 +181,7 @@ export default async function AdminOrdersPage({
         saved={sh ? { courier: sh.courier, trackingNo: sh.trackingNo, shippedAt: sh.shippedAt.toISOString(), shippedBy: sh.shippedBy } : null}
         defaultCourier={e.source === "lokal" ? e.order.courier : undefined}
         buyerName={buyer.name}
-        buyerPhone={buyer.phone}
+        buyerPhone={canSeeContact ? buyer.phone : null}
         english={e.source === "export"}
         canEdit={canChangeStatus}
       />
@@ -271,9 +273,9 @@ export default async function AdminOrdersPage({
         <div className="space-y-3">
           {entries.map((e) =>
             e.source === "export" ? (
-              <ExportOrderCard key={`export-${e.order.id}`} order={e.order} paid={paidToggle(e)} readOnly={!canChangeStatus} shipping={shippingBox(e)} />
+              <ExportOrderCard key={`export-${e.order.id}`} contact={canSeeContact} order={e.order} paid={paidToggle(e)} readOnly={!canChangeStatus} shipping={shippingBox(e)} />
             ) : e.source === "lokal" ? (
-              <LocalOrderCard key={`lokal-${e.order.id}`} order={e.order} paid={paidToggle(e)} readOnly={!canChangeStatus} shipmentBox={shippingBox(e)} />
+              <LocalOrderCard key={`lokal-${e.order.id}`} contact={canSeeContact} order={e.order} paid={paidToggle(e)} readOnly={!canChangeStatus} shipmentBox={shippingBox(e)} />
             ) : (
               <MarketplaceOrderCard
                 key={`mp-${e.order.id}`}
@@ -281,6 +283,7 @@ export default async function AdminOrdersPage({
                 paid={paidToggle(e)}
                 readOnly={!canChangeStatus}
                 canEditCustomer={canEditCustomer}
+                contact={canSeeContact}
                 shipping={shippingBox(e)}
                 deposit={
                   isDepositChannel(e.order.channel) ? (
@@ -314,11 +317,13 @@ function ExportOrderCard({
   paid,
   readOnly,
   shipping,
+  contact,
 }: {
   order: ExportOrder;
   paid: React.ReactNode;
   readOnly: boolean;
   shipping: React.ReactNode;
+  contact: boolean;
 }) {
   const items = o.items as OrderItemInput[];
   const waDigits = o.whatsapp.replace(/\D/g, "");
@@ -355,7 +360,9 @@ function ExportOrderCard({
         <div>
           <dt className="text-gray-400">WhatsApp</dt>
           <dd>
-            {waDigits ? (
+            {!contact ? (
+              "—"
+            ) : waDigits ? (
               <a href={`https://wa.me/${waDigits}`} target="_blank" rel="noopener noreferrer" className="text-green-700 underline">
                 {o.whatsapp}
               </a>
@@ -368,7 +375,9 @@ function ExportOrderCard({
         <div><dt className="text-gray-400">Est. ongkir</dt><dd>{o.shippingEstimate != null ? rupiah(o.shippingEstimate) : "-"}</dd></div>
         <div><dt className="text-gray-400">Berat</dt><dd>{weight(o.totalWeight)}</dd></div>
       </dl>
-      <p className="mt-3 text-sm text-gray-700 whitespace-pre-line"><span className="text-gray-400">Alamat: </span>{[o.address, [o.city, o.state, o.postalCode].filter(Boolean).join(", "), o.country].filter(Boolean).join(", ")}</p>
+      {contact && (
+        <p className="mt-3 text-sm text-gray-700 whitespace-pre-line"><span className="text-gray-400">Alamat: </span>{[o.address, [o.city, o.state, o.postalCode].filter(Boolean).join(", "), o.country].filter(Boolean).join(", ")}</p>
+      )}
       {o.notes && <p className="mt-1 text-sm text-gray-700 whitespace-pre-line"><span className="text-gray-400">Catatan: </span>{o.notes}</p>}
       {shipping}
     </div>
@@ -393,6 +402,7 @@ function MarketplaceOrderCard({
   canEditCustomer,
   shipping,
   deposit,
+  contact,
 }: {
   order: MarketplaceOrder;
   paid: React.ReactNode;
@@ -400,6 +410,7 @@ function MarketplaceOrderCard({
   canEditCustomer: boolean;
   shipping: React.ReactNode;
   deposit?: React.ReactNode;
+  contact: boolean;
 }) {
   const items = o.items as MarketplaceItem[];
   return (
@@ -451,7 +462,7 @@ function MarketplaceOrderCard({
           </span>
         )}
       </p>
-      {o.customerPhone && (
+      {contact && o.customerPhone && (
         <p className="mt-1 text-sm text-gray-700">
           <span className="text-gray-400">No. HP: </span>
           <PhoneLink phone={o.customerPhone} />
@@ -467,7 +478,7 @@ function MarketplaceOrderCard({
           />
         </div>
       )}
-      {o.address && (
+      {contact && o.address && (
         <p className="mt-1 text-sm text-gray-700 whitespace-pre-line">
           <span className="text-gray-400">Alamat: </span>
           {o.address}
@@ -490,11 +501,13 @@ function LocalOrderCard({
   paid,
   readOnly,
   shipmentBox,
+  contact,
 }: {
   order: LocalOrder;
   paid: React.ReactNode;
   readOnly: boolean;
   shipmentBox: React.ReactNode;
+  contact: boolean;
 }) {
   // bawanghunay.com stores Indonesian numbers like 0812…; WhatsApp needs 62812…
   const digits = (o.customer?.phone ?? "").replace(/\D/g, "").replace(/^0/, "62");
@@ -537,7 +550,7 @@ function LocalOrderCard({
         </tbody>
       </table>
 
-      {o.customer?.address && (
+      {contact && o.customer?.address && (
         <p className="mb-2 text-sm">
           <span className="text-gray-400">Alamat: </span>
           {localAddress(o.customer)}
@@ -547,7 +560,7 @@ function LocalOrderCard({
         <div>
           <dt className="text-gray-400">WhatsApp</dt>
           <dd>
-            {digits ? (
+            {contact && digits ? (
               <a href={`https://wa.me/${digits}`} target="_blank" rel="noopener noreferrer" className="text-green-700 underline">
                 {o.customer?.phone}
               </a>

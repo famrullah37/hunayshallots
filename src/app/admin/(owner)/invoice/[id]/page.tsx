@@ -57,7 +57,9 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   const banks = shown
     .map((a) => ({ name: a.bankName || a.name, number: decryptField(a.accountNumber), holder: decryptField(a.holderName) }))
     .filter((a) => a.number);
-  const phone = waDigits(inv.phone ?? "");
+  // Buyers' phone and address only for admin / cashier / finance (the director sees the rest).
+  const canSeeContact = can(user.role, "viewBuyerContact");
+  const phone = canSeeContact ? waDigits(inv.phone ?? "") : "";
   const wa = [
     `Halo ${inv.customerName}, berikut invoice Hunay ${inv.number}:`,
     ...items.map((i) => `- ${i.name}: ${i.quantity} x ${formatIDR(i.listPrice ?? i.price)}`),
@@ -106,10 +108,14 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
               Kirim ringkasan via WhatsApp
             </a>
           )}
-          {!cancelled && can(user.role, "manageInvoices") && (
+          {!cancelled && can(user.role, "manageInvoices") && (!inv.paid || user.role === "admin") && (
             <DeleteButton
               action={cancelInvoice.bind(null, inv.id)}
-              confirmMessage={`Batalkan ${inv.number}? Pesanannya bisa dibuatkan invoice baru.`}
+              confirmMessage={
+                inv.paid
+                  ? `${inv.number} sudah LUNAS. Membatalkan invoice hanya membatalkan dokumennya: pesanan, Lunas, kas dan laporan tidak berubah. Lanjutkan?`
+                  : `Batalkan ${inv.number}? Pesanannya bisa dibuatkan invoice baru. Pesanan, kas dan laporan tidak berubah.`
+              }
               className="px-2 py-2 text-sm text-red-600 hover:underline"
             >
               Batalkan invoice
@@ -144,8 +150,8 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
           <p className="text-xs font-bold uppercase text-gray-600">Ditagihkan kepada</p>
           <p className="font-semibold">{inv.customerName}</p>
           {inv.company && <p>{inv.company}</p>}
-          {inv.phone && <p>{inv.phone}</p>}
-          {inv.address && <p className="whitespace-pre-line">{inv.address}</p>}
+          {canSeeContact && inv.phone && <p>{inv.phone}</p>}
+          {canSeeContact && inv.address && <p className="whitespace-pre-line">{inv.address}</p>}
         </section>
 
         <table className="w-full text-sm border-collapse">

@@ -27,7 +27,10 @@ const PERMISSIONS = {
   // See the Tutup Kasir page; admin, finance and director also see every receipt per cashier.
   viewClosing: ["admin", "kasir", "keuangan", "direktur"],
   // Fill in / fix the buyer's name and phone on a TikTok/Shopee/POS order, and see the Pelanggan list.
-  editCustomer: ["admin", "produksi", "kasir"],
+  editCustomer: ["admin", "kasir"],
+  // Buyers' phone numbers and addresses (orders, labels, Pelanggan, Piutang): only who ships,
+  // bills or runs the shop. Production, warehouse and the director see orders without them.
+  viewBuyerContact: ["admin", "kasir", "keuangan"],
   // Money: only the finance department (and the admin) pays, receives and records cash.
   markPaid: ["admin", "keuangan"],
   recordCash: ["admin", "keuangan"],

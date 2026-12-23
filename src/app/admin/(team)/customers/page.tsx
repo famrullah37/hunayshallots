@@ -38,7 +38,7 @@ export default async function CustomersPage({
   const { dari = "all", q = "" } = params;
   const jenis: Jenis = JENIS.includes(params.jenis as Jenis) ? (params.jenis as Jenis) : "all";
   const urut: Urut = params.urut && params.urut in URUT ? (params.urut as Urut) : "terakhir";
-  await requirePermission("editCustomer");
+  await requirePermission("viewBuyerContact");
   const { orders: rows, localOk } = await getCustomerOrders(false);
 
   const all = summarizeCustomers(rows);

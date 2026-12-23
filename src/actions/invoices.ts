@@ -34,7 +34,7 @@ export async function getInvoices() {
 /** By number (INV-261222-01, the readable address) or by the internal id (older links). */
 export async function getInvoice(key: string) {
   await requirePermission("viewFinance");
-  const k = decodeURIComponent(key).trim().slice(0, 64);
+  const k = String(key).trim().slice(0, 64); // the route param is already decoded
   const r = await prisma.invoice.findFirst({ where: { OR: [{ number: k }, { id: k }] }, orderBy: { createdAt: "desc" } });
   if (!r) return null;
   const p = await prisma.orderPayment.findUnique({ where: { channel_orderRef: { channel: r.channel, orderRef: r.orderRef } } });
@@ -100,6 +100,9 @@ export async function cancelInvoice(id: string): Promise<string | void> {
   const user = await requirePermission("manageInvoices");
   const r = await prisma.invoice.findUnique({ where: { id } });
   if (!r) return;
+  // A paid invoice is a record the buyer may hold: only the admin may cancel it.
+  const paid = await prisma.orderPayment.findUnique({ where: { channel_orderRef: { channel: r.channel, orderRef: r.orderRef } } });
+  if (paid && user.role !== "admin") return "Invoice ini sudah Lunas. Hanya Admin yang bisa membatalkannya.";
   await prisma.invoice.updateMany({ where: { id, status: "aktif" }, data: { status: "batal" } });
   revalidatePath("/admin/invoice");
   revalidatePath("/admin/invoice", "layout");

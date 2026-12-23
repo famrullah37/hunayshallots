@@ -29,7 +29,7 @@ const NAV: Entry[] = [
       { href: "/admin/quotation", label: "Quotation", roles: ["admin"] },
       { href: "/admin/voucher", label: "Voucher", roles: ["admin"] },
       { href: "/admin/pos/tutup", label: "Tutup Kasir", roles: BOOKS },
-      { href: "/admin/customers", label: "Pelanggan", roles: ["admin", "produksi", "kasir"] },
+      { href: "/admin/customers", label: "Pelanggan", roles: ["admin", "kasir", "keuangan"] },
       { href: "/admin/inquiries", label: "Permintaan Ekspor (RFQ)", roles: ["admin", "produksi"] },
     ],
   },

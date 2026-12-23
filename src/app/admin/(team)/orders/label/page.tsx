@@ -22,7 +22,8 @@ const CHANNEL: Record<string, string> = {
 
 /** Shipping label for one order: filled from the order, editable before printing (nothing is saved). */
 export default async function LabelPage({ searchParams }: { searchParams: Promise<{ src?: string; id?: string }> }) {
-  await requirePermission("viewOrders");
+  // Labels carry the buyer's address and phone: only who ships the parcels.
+  await requirePermission("changeOrderStatus");
   const { src = "", id = "" } = await searchParams;
   // Kasir does not see website buyers' addresses (same rule as the orders page).
 

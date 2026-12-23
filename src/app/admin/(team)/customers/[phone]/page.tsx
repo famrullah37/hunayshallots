@@ -17,7 +17,7 @@ const channelLabel = (c: string) => CHANNEL_LABELS[c as StockChannel] ?? c;
 /** One customer: contact, totals, favourite products and every order (all channels). */
 export default async function CustomerDetailPage({ params }: { params: Promise<{ phone: string }> }) {
   const { phone } = await params;
-  await requirePermission("editCustomer");
+  await requirePermission("viewBuyerContact");
   const key = normalizePhone(decodeURIComponent(phone));
   if (key.length < 8) notFound();
 

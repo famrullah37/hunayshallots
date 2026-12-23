@@ -29,6 +29,8 @@ const nextConfig: NextConfig = {
   output: "standalone",
   serverExternalPackages: ["ioredis"],
   poweredByHeader: false,
+  // Signature, stamp and logo images (data URLs, up to ~300 KB each) are saved in one form.
+  experimental: { serverActions: { bodySizeLimit: "2mb" } },
   env: { APP_VERSION: version, BUILD_TIME: buildTime },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];

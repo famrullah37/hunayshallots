@@ -23,6 +23,8 @@ const BUCKETS = [
 export default async function ReceivablesPage() {
   const user = await requirePermission("viewFinance");
   const canMarkPaid = can(user.role, "markPaid");
+  // Buyers' phone and address only for admin / cashier / finance (not rendered for others).
+  const canSeeContact = can(user.role, "viewBuyerContact");
   const customers = await getReceivables();
   const total = customers.reduce((t, c) => t + c.total, 0);
   const orders = customers.reduce((t, c) => t + c.orders.length, 0);
@@ -58,7 +60,7 @@ export default async function ReceivablesPage() {
       ) : (
         <div className="space-y-3">
           {customers.map((c) => {
-            const phone = waDigits(c.phone);
+            const phone = canSeeContact ? waDigits(c.phone) : "";
             const lines = c.orders.map((o) => `- ${o.number} (${formatWibDate(toWibDate(o.date))}): ${formatIDR(o.amount)}`).join("\n");
             const wa = `Halo ${c.name}, kami dari Hunay ingin mengingatkan pembayaran pesanan berikut:\n${lines}\nTotal: ${formatIDR(c.total)}\nTerima kasih.`;
             const ageClass = c.age > 30 ? "bg-red-100 text-red-700" : c.age > 7 ? "bg-amber-100 text-amber-800" : "bg-gray-100 text-gray-600";
@@ -69,7 +71,7 @@ export default async function ReceivablesPage() {
                     <span className="font-semibold text-gray-900">{c.name}</span>
                     <span className={`ml-2 px-2 py-0.5 rounded-full text-xs font-semibold ${ageClass}`}>{c.age} hari</span>
                     <span className="block text-xs text-gray-500">
-                      {[c.phone, `${c.orders.length} pesanan`, `tertua ${formatWibDate(toWibDate(c.oldest))}`].filter(Boolean).join(" · ")}
+                      {[canSeeContact ? c.phone : null, `${c.orders.length} pesanan`, `tertua ${formatWibDate(toWibDate(c.oldest))}`].filter(Boolean).join(" · ")}
                     </span>
                   </span>
                   <span className="flex items-center gap-3">
@@ -120,7 +122,7 @@ export default async function ReceivablesPage() {
                       ))}
                     </tbody>
                   </table>
-                  {c.address && <p className="mt-2 text-xs text-gray-500">Alamat: {c.address}</p>}
+                  {canSeeContact && c.address && <p className="mt-2 text-xs text-gray-500">Alamat: {c.address}</p>}
                 </div>
               </details>
             );

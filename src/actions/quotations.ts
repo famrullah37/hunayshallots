@@ -32,7 +32,7 @@ export async function getQuotations() {
 /** By number (QT-261222-01, the readable address) or by the internal id (older links). */
 export async function getQuotation(key: string) {
   await requireAdmin();
-  const k = decodeURIComponent(key).trim().slice(0, 64);
+  const k = String(key).trim().slice(0, 64); // the route param is already decoded
   return prisma.quotation.findFirst({ where: { OR: [{ number: k }, { id: k }] } });
 }
 

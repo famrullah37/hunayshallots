@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { hashPassword } from "@/lib/password";
 import { requireAdmin } from "@/actions/auth";
 import { isRole } from "@/lib/roles";
+import { endUserSessions } from "@/lib/sessions";
 
 export type UserFormState = { ok: boolean; error?: string };
 
@@ -50,7 +51,9 @@ export async function createUser(_prev: UserFormState, formData: FormData): Prom
 export async function setUserActive(id: string, isActive: boolean) {
   await requireAdmin();
   const u = await prisma.adminUser.update({ where: { id }, data: { isActive } });
-  await logActivity("tim", isActive ? "aktifkan akun" : "nonaktifkan akun", `${u.name} (${u.username})`, id);
+  // A deactivated account is signed out on every device at once.
+  const ended = isActive ? 0 : await endUserSessions(id);
+  await logActivity("tim", isActive ? "aktifkan akun" : "nonaktifkan akun", `${u.name} (${u.username})${ended ? ` · ${ended} sesi diakhiri` : ""}`, id);
   revalidatePath("/admin/users");
 }
 
@@ -60,6 +63,8 @@ export async function resetUserPassword(id: string, _prev: UserFormState, formDa
   if (password.length < MIN_PASSWORD) return { ok: false, error: `Password minimal ${MIN_PASSWORD} karakter.` };
   if (password.length > 200) return { ok: false, error: "Password maksimal 200 karakter." };
   const u = await prisma.adminUser.update({ where: { id }, data: { passwordHash: await hashPassword(password) } });
-  await logActivity("tim", "reset password", `${u.name} (${u.username})`, id);
+  // Whoever signed in with the old password is signed out now.
+  const ended = await endUserSessions(id);
+  await logActivity("tim", "reset password", `${u.name} (${u.username})${ended ? ` · ${ended} sesi diakhiri` : ""}`, id);
   return { ok: true };
 }

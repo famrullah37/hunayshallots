@@ -19,6 +19,11 @@ const ALIVE_TTL = 5 * 60;
 const IDLE_TTL = 30 * 60;
 const RATE_LIMIT_TTL = 60 * 15; // 15 minutes
 const MAX_ATTEMPTS = 5;
+// Per account as well, so guessing one password from many IPs is stopped too: 20 wrong
+// passwords for a username lock it for an hour (the IP limit above still applies).
+const USER_FAIL_TTL = 60 * 60;
+const MAX_USER_FAILS = 20;
+const userFailKey = (username: string) => `ratelimit:login-user:${username.toLowerCase()}`;
 
 // Roles and their permissions live in @/lib/roles.
 export type CurrentUser = { id: string | null; name: string; role: Role };
@@ -71,6 +76,10 @@ export async function loginAction(formData: FormData) {
       const ttl = await redis.ttl(rateLimitKey);
       redirect(`/admin/login?error=rate&ttl=${ttl}`);
     }
+    if (username && Number(await redis.get(userFailKey(username))) >= MAX_USER_FAILS) {
+      const ttl = await redis.ttl(userFailKey(username));
+      redirect(`/admin/login?error=rate&ttl=${ttl}`);
+    }
   } catch (err) {
     if ((err as Error & { digest?: string })?.digest?.startsWith("NEXT_REDIRECT")) throw err;
     console.error("[auth] rate limit check failed, skipping:", err);
@@ -96,13 +105,21 @@ export async function loginAction(formData: FormData) {
   }
 
   if (!sessionValue) {
+    if (username) {
+      try {
+        const fails = await redis.incr(userFailKey(username));
+        if (fails === 1) await redis.expire(userFailKey(username), USER_FAIL_TTL);
+      } catch {
+        // Redis down: the login still fails, only the count is lost.
+      }
+    }
     await logActivity("tim", "login gagal", `username "${username.slice(0, 40)}" dari IP ${ip}`, null, { id: null, name: username.slice(0, 40) || "—", role: "—" });
     redirect("/admin/login?error=1");
   }
 
   let token: string;
   try {
-    await redis.del(rateLimitKey).catch(() => {});
+    await redis.del(rateLimitKey, userFailKey(username)).catch(() => {});
     token = generateToken();
     await redis.setex(getSessionKey(token), ALIVE_TTL, sessionValue);
     await redis.setex(getActiveKey(token), IDLE_TTL, "1");
