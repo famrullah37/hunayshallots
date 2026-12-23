@@ -21,6 +21,37 @@ export default async function NewInvoicePage({ searchParams }: { searchParams: P
 
   if (!kanal || !ref) {
     const candidates = await recentInvoiceCandidates();
+    // Reseller / B2B first (they need the invoice); POS and the websites only when the buyer
+    // asks; TikTok Shop, Shopee and Instagram are left out (billed by the platform / chat).
+    const needed = candidates.filter((c) => c.channel === "reseller");
+    const onRequest = candidates.filter((c) => ["pos", "hunayshallots", "bawanghunay"].includes(c.channel));
+    const row = (c: (typeof candidates)[number]) => (
+      <Link
+        key={`${c.channel}:${c.orderRef}`}
+        href={`/admin/invoice/new?kanal=${encodeURIComponent(c.channel)}&ref=${encodeURIComponent(c.orderRef)}`}
+        className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm hover:bg-green-50"
+      >
+        <span>
+          <strong>{c.customerName}</strong>
+          <span className="text-gray-500">
+            {" "}
+            · {c.channelLabel} {c.orderNumber} · {formatWibDate(toWibDate(c.date))}
+          </span>
+          <span className="block text-xs text-gray-400">{c.items.map((i) => `${i.quantity}× ${i.name}`).join(", ")}</span>
+        </span>
+        <span className="font-semibold whitespace-nowrap">{formatIDR(c.items.reduce((t, i) => t + i.price * i.quantity, 0) + c.shipping)}</span>
+      </Link>
+    );
+    const group = (title: string, list: typeof candidates, empty: string) => (
+      <section className="mb-6">
+        <h2 className="text-sm font-semibold text-gray-700 mb-2">{title}</h2>
+        {list.length === 0 ? (
+          <p className="text-sm text-gray-400">{empty}</p>
+        ) : (
+          <div className="bg-white rounded-xl border border-gray-200 divide-y divide-gray-100">{list.map(row)}</div>
+        )}
+      </section>
+    );
     return (
       <div className="max-w-4xl">
         <Link href="/admin/invoice" className="text-sm text-green-700 hover:underline">
@@ -28,29 +59,12 @@ export default async function NewInvoicePage({ searchParams }: { searchParams: P
         </Link>
         <h1 className="text-2xl font-bold text-gray-900 mt-2 mb-1">Buat invoice</h1>
         <p className="text-sm text-gray-500 mb-5">Pilih pesanannya (60 hari terakhir, belum punya invoice).</p>
-        {candidates.length === 0 ? (
-          <p className="text-gray-500">Tidak ada pesanan yang bisa dibuatkan invoice.</p>
-        ) : (
-          <div className="bg-white rounded-xl border border-gray-200 divide-y divide-gray-100">
-            {candidates.map((c) => (
-              <Link
-                key={`${c.channel}:${c.orderRef}`}
-                href={`/admin/invoice/new?kanal=${encodeURIComponent(c.channel)}&ref=${encodeURIComponent(c.orderRef)}`}
-                className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm hover:bg-green-50"
-              >
-                <span>
-                  <strong>{c.customerName}</strong>
-                  <span className="text-gray-500">
-                    {" "}
-                    · {c.channelLabel} {c.orderNumber} · {formatWibDate(toWibDate(c.date))}
-                  </span>
-                  <span className="block text-xs text-gray-400">{c.items.map((i) => `${i.quantity}× ${i.name}`).join(", ")}</span>
-                </span>
-                <span className="font-semibold whitespace-nowrap">{formatIDR(c.items.reduce((t, i) => t + i.price * i.quantity, 0) + c.shipping)}</span>
-              </Link>
-            ))}
-          </div>
-        )}
+        {group("Reseller / B2B (dari Quotation)", needed, "Tidak ada pesanan Reseller yang belum punya invoice.")}
+        {group("Kalau diminta pembeli", onRequest, "Tidak ada.")}
+        <p className="text-xs text-gray-400">
+          TikTok Shop, Shopee dan Instagram tidak ditampilkan: tagihannya dari platform / chat. Pembeli luar negeri: pakai Dokumen
+          Ekspor (USD).
+        </p>
       </div>
     );
   }

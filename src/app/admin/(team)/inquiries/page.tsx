@@ -1,6 +1,8 @@
 import { getInquiries, updateInquiryStatus } from "@/actions/inquiry";
 import { requirePermission } from "@/actions/auth";
 import StatusSelect from "@/components/admin/StatusSelect";
+import Link from "next/link";
+import { getCurrentUser } from "@/actions/auth";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Permintaan Penawaran | Hunay Admin" };
@@ -9,6 +11,8 @@ export default async function AdminInquiriesPage() {
   // Guard before the catch below, which would otherwise swallow the redirect for other roles.
   await requirePermission("inquiries");
   const inquiries = await getInquiries().catch(() => []);
+  // Export quotations are made by the admin.
+  const isAdmin = (await getCurrentUser())?.role === "admin";
   const newCount = inquiries.filter((q) => q.status === "new").length;
 
   return (
@@ -30,6 +34,11 @@ export default async function AdminInquiriesPage() {
                   {q.company} <span className="font-normal text-gray-500">— {q.name}, {q.country}</span>
                 </h2>
                 <div className="flex items-center gap-3">
+                  {isAdmin && (
+                    <Link href={`/admin/ekspor/new?rfq=${q.id}`} className="text-xs font-semibold text-green-700 border border-green-700 rounded-lg px-2 py-1 hover:bg-green-50">
+                      Buat penawaran ekspor
+                    </Link>
+                  )}
                   <StatusSelect status={q.status} handledBy={q.handledBy} onChange={updateInquiryStatus.bind(null, q.id)} />
                   <span className="text-xs text-gray-400">
                     {q.createdAt.toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })}

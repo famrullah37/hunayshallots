@@ -686,3 +686,46 @@ model Invoice {
   @@index([createdAt])
   @@map("invoices")
 }
+
+// Export deal (foreign buyer), in USD and English: quotation QE-… -> proforma invoice PI-… (an
+// internal Reseller order in IDR is made at that day's rate, so DP, stock, cash and the shipping
+// rules are those of Reseller orders) -> commercial invoice CI-… + packing list at shipment.
+model ExportDeal {
+  id             String    @id @default(cuid())
+  number         String    @unique // QE-yymmdd-NN
+  status         String    @default("draft") // draft | quoted | accepted (PI) | shipped (CI) | cancelled
+  inquiryId      String?   @map("inquiry_id")
+  buyerCompany   String    @map("buyer_company")
+  buyerName      String?   @map("buyer_name")
+  buyerEmail     String?   @map("buyer_email")
+  buyerPhone     String?   @map("buyer_phone")
+  buyerAddress   String?   @map("buyer_address") @db.Text
+  buyerCountry   String    @map("buyer_country")
+  incoterm       String
+  portOfLoading  String?   @map("port_of_loading")
+  destination    String?
+  paymentTerms   String?   @map("payment_terms") @db.Text
+  leadTime       String?   @map("lead_time")
+  validUntil     DateTime? @map("valid_until")
+  // [{ productId, description, hsCode, unit, quantity, unitPriceCents, cartons, netKg, grossKg }]
+  items          Json
+  freightCents   Int       @default(0) @map("freight_cents")
+  insuranceCents Int       @default(0) @map("insurance_cents")
+  discountCents  Int       @default(0) @map("discount_cents")
+  totalCents     Int       @map("total_cents")
+  notes          String?   @db.Text
+  piNumber       String?   @map("pi_number")
+  piDate         DateTime? @map("pi_date")
+  usdRate        Float?    @map("usd_rate") // IDR per USD used for the internal order
+  orderId        String?   @map("order_id")
+  ciNumber       String?   @map("ci_number")
+  ciDate         DateTime? @map("ci_date")
+  vessel         String? // vessel / flight
+  containerNo    String?   @map("container_no") // container, B/L or AWB number
+  etd            DateTime?
+  createdBy      String?   @map("created_by")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  @@map("export_deals")
+}

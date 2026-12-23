@@ -5,7 +5,7 @@ import { CONTACT_EMAIL } from "@/lib/contact";
 import CompanyLogo from "@/components/admin/CompanyLogo";
 
 /** Left side of the invoice / quotation letterhead: the company, its brands and contacts. */
-export default function DocLetterhead({ company, phone }: { company: CompanyProfile; phone: string }) {
+export default function DocLetterhead({ company, phone, lang = "id", nib }: { company: CompanyProfile; phone: string; lang?: "id" | "en"; nib?: string }) {
   return (
     <div className="flex items-start gap-3">
       {company.logo ? (
@@ -16,10 +16,18 @@ export default function DocLetterhead({ company, phone }: { company: CompanyProf
       )}
       <div>
         <p className="text-xl font-extrabold tracking-wide">{COMPANY_NAME.toUpperCase()}</p>
-        {company.brands && <p className="text-sm font-semibold">Produsen bawang goreng · Merek: {company.brands}</p>}
-        <p className="text-xs text-gray-700 max-w-xs">{SENDER.address}</p>
+        {company.brands && (
+          <p className="text-sm font-semibold">
+            {lang === "en" ? `Fried onion manufacturer · Brand: ${company.brands}` : `Produsen bawang goreng · Merek: ${company.brands}`}
+          </p>
+        )}
+        <p className="text-xs text-gray-700 max-w-xs">
+          {SENDER.address}
+          {lang === "en" ? ", Indonesia" : ""}
+        </p>
         <p className="text-xs text-gray-700">
-          WA {phone} · {CONTACT_EMAIL}
+          {lang === "en" ? `WhatsApp +62 ${phone.replace(/^0/, "")}` : `WA ${phone}`} · {CONTACT_EMAIL}
+          {nib ? ` · NIB ${nib}` : ""}
         </p>
       </div>
     </div>

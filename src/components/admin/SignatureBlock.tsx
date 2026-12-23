@@ -9,7 +9,7 @@ import CompanyStamp from "@/components/admin/CompanyStamp";
  * "Hormat kami" block of a printed document. Digital = the saved signature (and stamp) printed;
  * manual = blank space to sign by hand after printing. The switch itself is not printed.
  */
-export default function SignatureBlock({ signature, stampAuto = false }: { signature: Signature; stampAuto?: boolean }) {
+export default function SignatureBlock({ signature, stampAuto = false, heading = "Hormat kami," }: { signature: Signature; stampAuto?: boolean; heading?: string }) {
   const [mode, setMode] = useState<"digital" | "manual">(signature.image ? "digital" : "manual");
   const digital = mode === "digital" && !!signature.image;
   return (
@@ -25,7 +25,7 @@ export default function SignatureBlock({ signature, stampAuto = false }: { signa
         </label>
       </div>
       {!signature.image && <p className="print:hidden mb-1 text-xs text-gray-400">Belum ada tanda tangan digital (Pengaturan).</p>}
-      <p>Hormat kami,</p>
+      <p>{heading}</p>
       <div className="relative flex h-20 items-end justify-center">
         {digital && signature.stamp && (
           // eslint-disable-next-line @next/next/no-img-element

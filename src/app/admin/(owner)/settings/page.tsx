@@ -12,6 +12,9 @@ import { saveDocPhone, saveSignature } from "@/actions/signature";
 import { getDocPhone } from "@/lib/doc-contact";
 import { saveDpPercent } from "@/actions/deposits";
 import { getDpPercent } from "@/lib/deposit-server";
+import { saveExportSettings } from "@/actions/exports";
+import { getExportSettings } from "@/lib/export-settings";
+import { INCOTERMS } from "@/lib/export-docs";
 import { getSignature } from "@/lib/signature";
 import SignaturePad from "@/components/admin/SignaturePad";
 import CompanyStamp from "@/components/admin/CompanyStamp";
@@ -28,6 +31,7 @@ export default async function SettingsPage() {
   const encryption = await getEncryptionStatus();
   const signature = await getSignature();
   const dpPercent = await getDpPercent();
+  const exportSettings = await getExportSettings();
   const docPhone = await getDocPhone();
   const company = await getCompanyProfile();
 
@@ -56,6 +60,51 @@ export default async function SettingsPage() {
         ) : (
           <p className="text-sm text-green-700">✓ Aktif. Semua data rekening terenkripsi.</p>
         )}
+      </div>
+
+      {/* Exporter data for the export documents */}
+      <div className="bg-white rounded-xl border border-gray-200 p-6 max-w-2xl">
+        <h2 className="text-lg font-semibold text-gray-800 mb-1">🌏 Ekspor (dokumen USD)</h2>
+        <p className="text-sm text-gray-500 mb-3">
+          Dicetak di Proforma Invoice dan Commercial Invoice. No. rekening disimpan terenkripsi. Incoterm, pelabuhan dan syarat bayar
+          menjadi isian awal penawaran ekspor baru (bisa diubah per penawaran).
+        </p>
+        <ActionForm action={saveExportSettings} className="grid gap-3 sm:grid-cols-2">
+          {(
+            [
+              ["bankName", "Bank (untuk T/T USD)", "mis. Bank Mandiri"],
+              ["bankAccount", "No. rekening USD", "hanya angka / huruf"],
+              ["bankHolder", "Beneficiary (atas nama)", "CV. Dua Putri Sholehah"],
+              ["swift", "SWIFT / BIC", "mis. BMRIIDJA"],
+              ["bankAddress", "Alamat bank", "cabang dan kota"],
+              ["nib", "NIB eksportir", "Nomor Induk Berusaha"],
+              ["port", "Port of loading bawaan", "Tanjung Perak, Surabaya, Indonesia"],
+              ["leadTime", "Lead time bawaan", "mis. 14–21 days after deposit"],
+            ] as const
+          ).map(([name, labelText, placeholder]) => (
+            <label key={name}>
+              <span className="block text-xs text-gray-500 mb-1">{labelText}</span>
+              <input name={name} maxLength={300} defaultValue={exportSettings[name]} placeholder={placeholder} className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" />
+            </label>
+          ))}
+          <label>
+            <span className="block text-xs text-gray-500 mb-1">Incoterm bawaan</span>
+            <select name="incoterm" defaultValue={exportSettings.incoterm} className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+              {INCOTERMS.map((t) => (
+                <option key={t}>{t}</option>
+              ))}
+            </select>
+          </label>
+          <label className="sm:col-span-2">
+            <span className="block text-xs text-gray-500 mb-1">Payment terms bawaan</span>
+            <input name="terms" maxLength={300} defaultValue={exportSettings.terms} placeholder="T/T 30% deposit, 70% before shipment" className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" />
+          </label>
+          <div className="sm:col-span-2">
+            <SubmitButton className="px-4 py-2 bg-green-700 text-white rounded-lg text-sm font-semibold hover:bg-green-800 disabled:opacity-60">
+              Simpan data ekspor
+            </SubmitButton>
+          </div>
+        </ActionForm>
       </div>
 
       {/* Reseller DP rule */}
