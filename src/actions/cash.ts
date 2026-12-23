@@ -19,6 +19,7 @@ import { MAX_QTY, moveMaterial, parseQty, reverseMovements } from "@/lib/materia
 import { decryptField } from "@/lib/field-crypto";
 import { debtKey } from "@/lib/payables-server";
 import { createPaymentRequest } from "@/actions/payment-requests";
+import { installmentTotals } from "@/lib/deposit-server";
 
 export type CashRow = {
   key: string;
@@ -57,12 +58,14 @@ export async function getCashRows(end: Date): Promise<{ rows: CashRow[]; localOk
   await requirePermission("viewFinance");
   // After go-live only real transactions count (trial data before that day is left out).
   const from = await reportStart();
-  const [entries, payments, defaults, vendorPayments] = await Promise.all([
+  const [entries, payments, defaults, vendorPayments, installments] = await Promise.all([
     // Tempo purchases moved no money: they are in Hutang until paid (VendorPayment below).
     prisma.cashEntry.findMany({ where: { date: { lt: end, ...(from ? { gte: from } : {}) }, dueDate: null } }),
     prisma.orderPayment.findMany({ where: { paidAt: { lt: end, ...(from ? { gte: from } : {}) } } }),
     getAccountDefaults(),
     prisma.vendorPayment.findMany({ where: { date: { lt: end, ...(from ? { gte: from } : {}) } } }),
+    // Reseller DP / part payments: cash in on their own dates.
+    prisma.orderInstallment.findMany({ where: { paidAt: { lt: end, ...(from ? { gte: from } : {}) } } }),
   ]);
   const paymentAccount = new Map(payments.map((p) => [paymentKey(p.channel, p.orderRef), p.accountId]));
 
@@ -75,6 +78,8 @@ export async function getCashRows(end: Date): Promise<{ rows: CashRow[]; localOk
     localRefs.length ? fetchLocalOrders() : Promise.resolve([]),
   ]);
 
+  // What was already part-paid (any date) is not counted again when the order turns Lunas.
+  const partPaid = await installmentTotals(manualOrders.map((o) => o.id));
   const paidAt = new Map(payments.map((p) => [paymentKey(p.channel, p.orderRef), p.paidAt]));
   const sales = toSales(
     { exportOrders, localOrders: localOrders ?? [], manualOrders },
@@ -99,8 +104,22 @@ export async function getCashRows(end: Date): Promise<{ rows: CashRow[]; localOk
     detail.set(paymentKey(o.channel, o.id), {
       label: o.customerName || o.externalId,
       method: o.paymentMethod,
-      amount: Math.max(o.total - o.platformFee, 0),
+      amount: Math.max(o.total - o.platformFee - (partPaid.get(paymentKey(o.channel, o.id)) ?? 0), 0),
     });
+
+  const instOrders = installments.length
+    ? await prisma.marketplaceOrder.findMany({ where: { id: { in: [...new Set(installments.map((i) => i.orderRef))] } }, select: { id: true, customerName: true, externalId: true } })
+    : [];
+  const instLabel = new Map(instOrders.map((o) => [o.id, o.customerName || o.externalId]));
+  const installmentRows: CashRow[] = installments.map((i) => ({
+    key: `inst:${i.id}`,
+    date: i.paidAt,
+    type: "in" as const,
+    category: SALES_CATEGORY,
+    description: `${CHANNEL_SHORT[i.channel] ?? i.channel} · ${instLabel.get(i.orderRef) ?? i.orderRef} · DP / bayar sebagian`,
+    amount: i.amount,
+    accountId: i.accountId ?? defaults[routeFor(i.channel, null)] ?? null,
+  }));
 
   const orderRows: CashRow[] = sales
     .filter((s) => s.paid && s.status !== "batal" && (detail.get(paymentKey(s.channel, s.orderRef))?.amount ?? s.value) > 0)
@@ -144,7 +163,7 @@ export async function getCashRows(end: Date): Promise<{ rows: CashRow[]; localOk
   }));
 
   return {
-    rows: [...orderRows, ...entryRows, ...debtRows].sort((a, b) => a.date.getTime() - b.date.getTime()),
+    rows: [...orderRows, ...installmentRows, ...entryRows, ...debtRows].sort((a, b) => a.date.getTime() - b.date.getTime()),
     localOk: localOrders !== null,
   };
 }

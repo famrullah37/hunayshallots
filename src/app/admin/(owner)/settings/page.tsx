@@ -8,6 +8,12 @@ import ActionForm from "@/components/admin/ActionForm";
 import SubmitButton from "@/components/admin/SubmitButton";
 import PasswordInput from "@/components/admin/PasswordInput";
 import { formatWibDate, toWibDate } from "@/lib/period";
+import { saveDocPhone, saveSignature } from "@/actions/signature";
+import { getDocPhone } from "@/lib/doc-contact";
+import { saveDpPercent } from "@/actions/deposits";
+import { getDpPercent } from "@/lib/deposit-server";
+import { getSignature } from "@/lib/signature";
+import SignaturePad from "@/components/admin/SignaturePad";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Pengaturan | Hunay Admin" };
@@ -17,6 +23,9 @@ export default async function SettingsPage() {
   const [{ rate: usdRate, updatedAt }, feeRates, goLive] = await Promise.all([getUsdRate(), getPlatformFeeRates(), getGoLiveSettings()]);
   const preview = goLive.live ? [] : await getResetPreview();
   const encryption = await getEncryptionStatus();
+  const signature = await getSignature();
+  const dpPercent = await getDpPercent();
+  const docPhone = await getDocPhone();
 
   return (
     <div className="space-y-8">
@@ -43,6 +52,61 @@ export default async function SettingsPage() {
         ) : (
           <p className="text-sm text-green-700">✓ Aktif. Semua data rekening terenkripsi.</p>
         )}
+      </div>
+
+      {/* Reseller DP rule */}
+      <div className="bg-white rounded-xl border border-gray-200 p-6 max-w-2xl">
+        <h2 className="text-lg font-semibold text-gray-800 mb-1">DP pesanan Reseller / B2B</h2>
+        <p className="text-sm text-gray-500 mb-3">
+          Pesanan Reseller (termasuk dari Quotation) baru boleh <strong>Diproses</strong> setelah DP minimal ini dibayar, dan baru
+          boleh <strong>Dikirim</strong> setelah lunas, kecuali Admin / Keuangan memberi izin tempo di pesanannya.
+        </p>
+        <ActionForm action={saveDpPercent} className="flex items-end gap-3">
+          <label>
+            <span className="block text-xs text-gray-500 mb-1">DP minimal (%)</span>
+            <input name="percent" type="number" min={0} max={100} step={1} defaultValue={dpPercent} className="w-24 border border-gray-300 rounded-lg px-3 py-2 text-sm" />
+          </label>
+          <SubmitButton className="px-4 py-2 bg-green-700 text-white rounded-lg text-sm font-semibold hover:bg-green-800 disabled:opacity-60">
+            Simpan
+          </SubmitButton>
+        </ActionForm>
+      </div>
+
+      {/* Signature printed on invoices and quotations */}
+      <div className="bg-white rounded-xl border border-gray-200 p-6 max-w-2xl">
+        <h2 className="text-lg font-semibold text-gray-800 mb-1">✍️ Tanda tangan dokumen</h2>
+        <p className="text-sm text-gray-500 mb-4">
+          Dicetak di Invoice dan Quotation bila dipilih <strong>Tanda tangan digital</strong>; pilihan <strong>Manual</strong>{" "}
+          menyisakan ruang untuk tanda tangan basah. Gambar disimpan di database (tidak punya alamat publik) dan hanya tampil
+          untuk tim yang login.
+        </p>
+        <ActionForm action={saveSignature} className="space-y-4">
+          <SignaturePad name="image" saved={signature.image} label="Tanda tangan (tulis di kotak atau upload foto di kertas putih)" />
+          <SignaturePad name="stamp" saved={signature.stamp} label="Cap perusahaan (opsional, upload gambar cap)" />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label>
+              <span className="block text-xs text-gray-500 mb-1">Nama penanda tangan</span>
+              <input name="name" maxLength={80} defaultValue={signature.name ?? ""} placeholder="mis. Nurul" className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" />
+            </label>
+            <label>
+              <span className="block text-xs text-gray-500 mb-1">Jabatan</span>
+              <input name="title" maxLength={80} defaultValue={signature.title ?? ""} placeholder="mis. Direktur" className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" />
+            </label>
+          </div>
+          <SubmitButton className="px-4 py-2 bg-green-700 text-white rounded-lg text-sm font-semibold hover:bg-green-800 disabled:opacity-60">
+            Simpan tanda tangan
+          </SubmitButton>
+        </ActionForm>
+        <ActionForm action={saveDocPhone} className="mt-6 flex flex-wrap items-end gap-3 border-t border-gray-100 pt-4">
+          <label>
+            <span className="block text-xs text-gray-500 mb-1">No. HP / WA admin di kop Invoice &amp; Quotation</span>
+            <input name="phone" maxLength={30} defaultValue={docPhone} placeholder="mis. 0813-3570-4143" className="w-56 border border-gray-300 rounded-lg px-3 py-2 text-sm" />
+          </label>
+          <SubmitButton className="px-4 py-2 bg-green-700 text-white rounded-lg text-sm font-semibold hover:bg-green-800 disabled:opacity-60">
+            Simpan no. HP
+          </SubmitButton>
+          <p className="basis-full text-xs text-gray-400">Kosongkan untuk memakai nomor usaha (sama dengan label pengiriman).</p>
+        </ActionForm>
       </div>
 
       {/* Go-live date and trial reset */}

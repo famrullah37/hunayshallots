@@ -169,6 +169,10 @@ model MarketplaceOrder {
   // When it was set to Selesai (received by the buyer). TikTok Shop / Shopee pay out 3-7 days
   // later (src/lib/payout.ts); cleared when the status moves back.
   completedAt  DateTime? @map("completed_at")
+  // Reseller / B2B: allowed to ship before it is fully paid (rest due by the invoice due date),
+  // granted by admin or finance. Null / false = Dikirim only once Lunas.
+  allowTempo   Boolean?  @map("allow_tempo")
+  tempoBy      String?   @map("tempo_by")
 
   @@index([createdAt])
   @@map("marketplace_orders")
@@ -239,6 +243,24 @@ model OrderPayment {
 
   @@unique([channel, orderRef])
   @@map("order_payments")
+}
+
+// Part payment of an order (DP, instalment) before it is fully paid; Reseller / B2B orders.
+// Each is cash in on its own date; the order becomes Lunas (OrderPayment) when they reach its
+// total, and the cash row of that Lunas then holds only what was still open.
+model OrderInstallment {
+  id        String   @id @default(cuid())
+  channel   String
+  orderRef  String   @map("order_ref")
+  amount    Int
+  paidAt    DateTime @map("paid_at")
+  accountId String?  @map("account_id")
+  paidBy    String?  @map("paid_by")
+  note      String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([channel, orderRef])
+  @@map("order_installments")
 }
 
 // Cash book entries entered by hand in /admin/cash: expenses (raw materials, wages, ...)
@@ -392,6 +414,9 @@ model Account {
   // Static QRIS payload (the text inside the QR). The POS turns it into a dynamic QRIS
   // with the sale amount filled in.
   qrisPayload   String?  @map("qris_payload") @db.Text
+  // Shown to buyers as a transfer destination on invoices (and their WhatsApp text). When no
+  // account is ticked, the account set for "Transfer" payments is shown.
+  showOnInvoice Boolean? @map("show_on_invoice")
   isActive      Boolean  @default(true) @map("is_active")
   sortOrder     Int      @default(0) @map("sort_order")
   createdAt     DateTime @default(now()) @map("created_at")

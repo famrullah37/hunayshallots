@@ -14,6 +14,8 @@ import { formatIDR as rupiah } from "@/lib/currency";
 import { formatQty, kindLabel } from "@/lib/materials";
 import { addDays, formatWibDate, startOf, toWibDate } from "@/lib/period";
 import { prisma } from "@/lib/prisma";
+import { installmentTotals } from "@/lib/deposit-server";
+import { paymentKey } from "@/lib/sales";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Neraca · Keuangan | Hunay Admin" };
@@ -69,7 +71,9 @@ export default async function BalanceSheetPage() {
 
   // --- Receivables: sold and not marked Lunas. What will come in: items + shipping − marketplace fee.
   const unpaid = sales.filter((s) => !s.paid);
-  const receivables = unpaid.reduce((s, x) => s + x.value + x.extra - x.fee, 0);
+  // DP / part payments of unpaid orders are already cash: only the rest is still owed.
+  const partPaid = await installmentTotals(unpaid.map((s) => s.orderRef));
+  const receivables = unpaid.reduce((s, x) => s + Math.max(x.value + x.extra - x.fee - (partPaid.get(paymentKey(x.channel, x.orderRef)) ?? 0), 0), 0);
 
   // --- Stock. Materials: what is left of each FIFO batch at its purchase price; batches without a
   // price (hand stock-in) use the material's latest purchase price; curah uses the cost of its

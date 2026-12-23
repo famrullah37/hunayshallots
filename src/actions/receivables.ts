@@ -7,6 +7,7 @@ import { reportStart } from "@/lib/golive";
 import { STOCK_OUT_STATUSES } from "@/lib/status";
 import { CHANNEL_LABELS, orderNumber, paymentKey } from "@/lib/sales";
 import type { StockChannel } from "@/lib/stock";
+import { installmentTotals } from "@/lib/deposit-server";
 
 export type ReceivableOrder = {
   channel: string;
@@ -51,6 +52,8 @@ export async function getReceivables(): Promise<ReceivableCustomer[]> {
     prisma.orderPayment.findMany({ select: { channel: true, orderRef: true } }),
   ]);
   const paid = new Set(payments.map((p) => paymentKey(p.channel, p.orderRef)));
+  // DP / part payments already received are not owed any more.
+  const partPaid = await installmentTotals(manualOrders.map((o) => o.id));
   const label = (c: string) => CHANNEL_LABELS[c as StockChannel] ?? c;
 
   type Raw = Omit<ReceivableOrder, "age"> & { name: string; phone: string | null; address: string | null };
@@ -72,13 +75,15 @@ export async function getReceivables(): Promise<ReceivableCustomer[]> {
   }
   for (const o of manualOrders) {
     if (paid.has(paymentKey(o.channel, o.id))) continue;
+    const open = Math.max(o.total - o.platformFee - (partPaid.get(paymentKey(o.channel, o.id)) ?? 0), 0);
+    if (open <= 0) continue;
     raw.push({
       channel: o.channel,
       channelLabel: label(o.channel),
       orderRef: o.id,
       number: o.externalId,
       date: o.createdAt,
-      amount: Math.max(o.total - o.platformFee, 0),
+      amount: open,
       name: o.customerName || label(o.channel),
       phone: o.customerPhone,
       address: o.address,

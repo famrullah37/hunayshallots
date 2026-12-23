@@ -46,6 +46,9 @@ export default async function AccountsPage() {
                       {[a.bankName, a.accountNumber, a.holderName && `a.n. ${a.holderName}`].filter(Boolean).map((t) => ` · ${t}`)}
                     </span>
                     {qris?.ok && <span className="ml-2 px-2 py-0.5 rounded-full text-xs font-semibold bg-purple-50 text-purple-700">QRIS</span>}
+                    {a.showOnInvoice && a.type !== "tunai" && (
+                      <span className="ml-2 px-2 py-0.5 rounded-full text-xs font-semibold bg-green-50 text-green-700">Tampil di invoice</span>
+                    )}
                     {!a.isActive && <span className="ml-2 text-xs text-gray-400">Nonaktif</span>}
                   </span>
                   <span className="text-xs text-green-700">Ubah ▾</span>

@@ -1,5 +1,9 @@
 import Link from "next/link";
 import { isPayoutChannel } from "@/lib/payout";
+import { isDepositChannel } from "@/lib/deposit";
+import { getDpPercent } from "@/lib/deposit-server";
+import DepositPanel from "@/components/admin/DepositPanel";
+import { prisma } from "@/lib/prisma";
 import { getOrders, updateOrderStatus, updateLocalOrderStatus } from "@/actions/order";
 import StatusSelect from "@/components/admin/StatusSelect";
 import type { OrderItemInput } from "@/actions/order";
@@ -69,6 +73,15 @@ export default async function AdminOrdersPage({
     getPayments().catch(() => new Map()),
     getShipments().catch(() => new Map()),
   ]);
+  // Reseller / B2B orders: their DP / part payments, the DP rule and the accounts to pay into.
+  const resellerIds = marketplaceOrders.filter((o) => isDepositChannel(o.channel)).map((o) => o.id);
+  const [installments, dpPercent, payAccounts] = resellerIds.length
+    ? await Promise.all([
+        prisma.orderInstallment.findMany({ where: { orderRef: { in: resellerIds } }, orderBy: { paidAt: "asc" } }),
+        getDpPercent(),
+        canMarkPaid ? prisma.account.findMany({ where: { isActive: true }, select: { id: true, name: true }, orderBy: { sortOrder: "asc" } }) : Promise.resolve([]),
+      ])
+    : [[], 50, []];
 
   const all: Entry[] = [
     ...exportOrders.map((order) => ({ source: "export" as const, date: order.createdAt, isNew: order.status === "new", order })),
@@ -269,6 +282,19 @@ export default async function AdminOrdersPage({
                 readOnly={!canChangeStatus}
                 canEditCustomer={canEditCustomer}
                 shipping={shippingBox(e)}
+                deposit={
+                  isDepositChannel(e.order.channel) ? (
+                    <DepositPanel
+                      order={e.order}
+                      paid={Boolean(paymentOf(e))}
+                      installments={installments.filter((i) => i.orderRef === e.order.id)}
+                      dpPercent={dpPercent}
+                      accounts={payAccounts}
+                      canRecord={canMarkPaid}
+                      isAdmin={user.role === "admin"}
+                    />
+                  ) : null
+                }
               />
             )
           )}
@@ -366,12 +392,14 @@ function MarketplaceOrderCard({
   readOnly,
   canEditCustomer,
   shipping,
+  deposit,
 }: {
   order: MarketplaceOrder;
   paid: React.ReactNode;
   readOnly: boolean;
   canEditCustomer: boolean;
   shipping: React.ReactNode;
+  deposit?: React.ReactNode;
 }) {
   const items = o.items as MarketplaceItem[];
   return (
@@ -451,6 +479,7 @@ function MarketplaceOrderCard({
           {o.notes}
         </p>
       )}
+      {deposit}
       {shipping}
     </div>
   );

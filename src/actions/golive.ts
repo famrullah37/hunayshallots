@@ -117,6 +117,7 @@ export async function resetTrialData(_prev: FormResult, formData: FormData): Pro
     prisma.cashEntry.deleteMany(),
     prisma.accountTransfer.deleteMany(),
     prisma.orderPayment.deleteMany(),
+    prisma.orderInstallment.deleteMany(),
     prisma.stockDeduction.deleteMany(),
     prisma.shipment.deleteMany(),
     prisma.quotation.deleteMany(),

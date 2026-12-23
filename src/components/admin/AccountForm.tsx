@@ -17,6 +17,7 @@ export type AccountValues = {
   holderName: string | null;
   qrisPayload: string | null;
   sortOrder: number;
+  showOnInvoice: boolean | null;
 };
 
 /** Add or edit an account. The QRIS for the POS is set in its own section (QrisForm). */
@@ -75,6 +76,16 @@ function Fields({ account }: { account?: AccountValues }) {
           <label>
             <span className="block text-xs text-gray-500 mb-1">Atas nama</span>
             <input name="holderName" maxLength={80} defaultValue={account?.holderName ?? ""} className={field} />
+          </label>
+          <label className="sm:col-span-3 flex items-start gap-2 text-sm text-gray-700">
+            <input type="checkbox" name="showOnInvoice" value="1" defaultChecked={!!account?.showOnInvoice} className="mt-0.5 accent-green-600" />
+            <span>
+              <strong>Tampil di invoice</strong>{" "}
+              <span className="text-gray-500">
+                — rekening tujuan transfer untuk pembeli. Jangan centang rekening pribadi, e-wallet internal atau saldo penjual
+                marketplace.
+              </span>
+            </span>
           </label>
         </div>
       )}

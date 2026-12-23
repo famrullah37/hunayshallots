@@ -9,11 +9,16 @@ import { can } from "@/lib/roles";
 import { CONTACT_EMAIL } from "@/lib/contact";
 import { formatIDR } from "@/lib/currency";
 import { decryptField } from "@/lib/field-crypto";
+import { getAccountDefaults } from "@/lib/accounts-server";
 import type { InvoiceItem } from "@/lib/invoice-server";
 import { formatWibDate, toWibDate } from "@/lib/period";
 import { CHANNEL_LABELS } from "@/lib/sales";
 import { SENDER, waDigits } from "@/lib/shipping";
 import type { StockChannel } from "@/lib/stock";
+import SignatureBlock from "@/components/admin/SignatureBlock";
+import { getSignature } from "@/lib/signature";
+import { terbilang } from "@/lib/terbilang";
+import { getDocPhone } from "@/lib/doc-contact";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Invoice | Hunay Admin" };
@@ -24,14 +29,30 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   const { id } = await params;
   const inv = await getInvoice(id);
   if (!inv) notFound();
+  const signature = await getSignature();
+  const docPhone = await getDocPhone();
+  // DP / part payments already received for this order (Reseller): shown with what is left.
+  const parts = inv.paid
+    ? []
+    : await prisma.orderInstallment.findMany({ where: { channel: inv.channel, orderRef: inv.orderRef }, orderBy: { paidAt: "asc" } });
+  const partPaid = parts.reduce((s, p) => s + p.amount, 0);
+  const rest = Math.max(inv.total - partPaid, 0);
   const items = inv.items as InvoiceItem[];
   const cancelled = inv.status === "batal";
   const today = toWibDate(new Date());
   const overdue = !inv.paid && !cancelled && toWibDate(inv.dueDate) < today;
   const issue = formatWibDate(toWibDate(inv.issueDate));
   const due = formatWibDate(toWibDate(inv.dueDate));
-  // Where the buyer transfers to: active bank / e-wallet accounts (numbers stored encrypted).
-  const banks = (await prisma.account.findMany({ where: { isActive: true, type: { not: "tunai" } }, orderBy: { sortOrder: "asc" } }))
+  // Where the buyer transfers to: accounts ticked "Tampil di invoice", else the account set for
+  // Transfer payments. Never every account: personal or seller-balance accounts stay private.
+  const ticked = await prisma.account.findMany({ where: { isActive: true, type: { not: "tunai" }, showOnInvoice: true }, orderBy: { sortOrder: "asc" } });
+  const transferId = ticked.length ? null : (await getAccountDefaults()).transfer;
+  const shown = ticked.length
+    ? ticked
+    : transferId
+      ? await prisma.account.findMany({ where: { id: transferId, isActive: true, type: { not: "tunai" } } })
+      : [];
+  const banks = shown
     .map((a) => ({ name: a.bankName || a.name, number: decryptField(a.accountNumber), holder: decryptField(a.holderName) }))
     .filter((a) => a.number);
   const phone = waDigits(inv.phone ?? "");
@@ -41,6 +62,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
     inv.discount ? `Diskon: -${formatIDR(inv.discount)}` : "",
     inv.shippingCost ? `Ongkir: ${formatIDR(inv.shippingCost)}` : "",
     `Total: ${formatIDR(inv.total)}`,
+    partPaid > 0 ? `Sudah dibayar: ${formatIDR(partPaid)}. Sisa: ${formatIDR(rest)}` : "",
     `Jatuh tempo: ${due}.`,
     ...banks.map((b) => `Transfer ke ${b.name} ${b.number}${b.holder ? ` a.n. ${b.holder}` : ""}`),
     "Terima kasih.",
@@ -111,7 +133,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
             <p className="text-sm font-semibold">CV. Dua Putri Sholehah</p>
             <p className="text-xs text-gray-700 max-w-xs">{SENDER.address}</p>
             <p className="text-xs text-gray-700">
-              WA {SENDER.phone} · {CONTACT_EMAIL}
+              WA {docPhone} · {CONTACT_EMAIL}
             </p>
           </div>
           <div className="text-right">
@@ -175,7 +197,28 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
             <span>Total tagihan</span>
             <span>{formatIDR(inv.total)}</span>
           </p>
+          {parts.map((p) => (
+            <p key={p.id} className="flex justify-between">
+              <span>Dibayar {formatWibDate(toWibDate(p.paidAt))}</span>
+              <span>− {formatIDR(p.amount)}</span>
+            </p>
+          ))}
+          {partPaid > 0 && (
+            <p className="flex justify-between border-t border-black pt-1 text-base font-bold">
+              <span>Sisa tagihan</span>
+              <span>{formatIDR(rest)}</span>
+            </p>
+          )}
         </div>
+        <p className="mt-2 text-right text-sm">
+          <span className="font-semibold">Terbilang{partPaid > 0 ? " (total)" : ""}:</span> <em>{terbilang(inv.total)}</em>
+          {partPaid > 0 && (
+            <>
+              <br />
+              <span className="font-semibold">Terbilang (sisa):</span> <em>{terbilang(rest)}</em>
+            </>
+          )}
+        </p>
 
         <section className="mt-6 text-sm space-y-1">
           <p className="text-xs font-bold uppercase text-gray-600">Pembayaran</p>
@@ -187,15 +230,17 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
               {b.holder ? ` a.n. ${b.holder}` : ""}
             </p>
           ))}
+          {banks.length === 0 && (
+            <p className="print:hidden text-red-600">
+              ⚠ Rekening tujuan belum tampil: centang <strong>Tampil di invoice</strong> pada rekening usaha di Akun Kas, Bank &amp;
+              QRIS (tidak ikut tercetak).
+            </p>
+          )}
           {inv.notes && <p className="whitespace-pre-line">{inv.notes}</p>}
         </section>
 
         <footer className="mt-12 flex justify-end text-sm">
-          <div className="text-center w-48">
-            <p>Hormat kami,</p>
-            <div className="h-16" />
-            <p className="border-t border-black pt-1 font-semibold">CV. Dua Putri Sholehah</p>
-          </div>
+          <SignatureBlock signature={signature} />
         </footer>
       </article>
     </div>

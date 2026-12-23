@@ -9,6 +9,10 @@ import { formatIDR } from "@/lib/currency";
 import { formatWibDate, toWibDate } from "@/lib/period";
 import { QUOTATION_STATUS } from "@/lib/quotation";
 import { SENDER, waDigits } from "@/lib/shipping";
+import SignatureBlock from "@/components/admin/SignatureBlock";
+import { getSignature } from "@/lib/signature";
+import { terbilang } from "@/lib/terbilang";
+import { getDocPhone } from "@/lib/doc-contact";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Quotation | Hunay Admin" };
@@ -19,6 +23,8 @@ export default async function QuotationPage({ params }: { params: Promise<{ id: 
   const { id } = await params;
   const q = await getQuotation(id);
   if (!q) notFound();
+  const signature = await getSignature();
+  const docPhone = await getDocPhone();
   const items = q.items as QuotationItem[];
   const subtotal = items.reduce((t, i) => t + i.price * i.quantity, 0);
   const st = QUOTATION_STATUS[q.status] ?? QUOTATION_STATUS.draft;
@@ -120,7 +126,7 @@ export default async function QuotationPage({ params }: { params: Promise<{ id: 
             <p className="text-sm font-semibold">CV. Dua Putri Sholehah</p>
             <p className="text-xs text-gray-700 max-w-xs">{SENDER.address}</p>
             <p className="text-xs text-gray-700">
-              WA {SENDER.phone} · {CONTACT_EMAIL}
+              WA {docPhone} · {CONTACT_EMAIL}
             </p>
           </div>
           <div className="text-right">
@@ -184,6 +190,9 @@ export default async function QuotationPage({ params }: { params: Promise<{ id: 
             <span>{formatIDR(q.total)}</span>
           </p>
         </div>
+        <p className="mt-2 text-right text-sm">
+          <span className="font-semibold">Terbilang:</span> <em>{terbilang(q.total)}</em>
+        </p>
 
         <section className="mt-6 text-sm space-y-1">
           <p className="text-xs font-bold uppercase text-gray-600">Syarat</p>
@@ -193,11 +202,7 @@ export default async function QuotationPage({ params }: { params: Promise<{ id: 
         </section>
 
         <footer className="mt-12 flex justify-end text-sm">
-          <div className="text-center w-48">
-            <p>Hormat kami,</p>
-            <div className="h-16" />
-            <p className="border-t border-black pt-1 font-semibold">CV. Dua Putri Sholehah</p>
-          </div>
+          <SignatureBlock signature={signature} />
         </footer>
       </article>
     </div>

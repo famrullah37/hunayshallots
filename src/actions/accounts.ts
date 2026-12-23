@@ -58,6 +58,7 @@ export async function saveAccount(_prev: FormResult, formData: FormData): Promis
     // QRIS is set in its own section; a cash drawer account never keeps one.
     ...(type === "tunai" ? { qrisPayload: null } : {}),
     sortOrder: Math.round(Number(formData.get("sortOrder")) || 0),
+    showOnInvoice: type !== "tunai" && formData.get("showOnInvoice") === "1",
   };
   if (id) await prisma.account.updateMany({ where: { id }, data });
   else await prisma.account.create({ data });

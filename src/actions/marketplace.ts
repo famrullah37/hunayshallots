@@ -14,6 +14,8 @@ import { findUsableVoucher } from "@/lib/voucher-server";
 import { spreadDiscount, voucherDiscount } from "@/lib/voucher";
 import { formatIDR } from "@/lib/currency";
 import { isPaket } from "@/lib/paket";
+import { dpRequired, isDepositChannel } from "@/lib/deposit";
+import { getDpPercent } from "@/lib/deposit-server";
 
 export type MarketplaceItem = { productId: string; name: string; quantity: number; price: number };
 
@@ -72,6 +74,8 @@ export async function createMarketplaceOrder(formData: FormData) {
   const paymentMethod =
     DIRECT.includes(channel) && PAYMENT_METHODS.some((m) => m.value === payment) ? payment : null;
   if (!MARKETPLACE_STATUSES.some((s) => s.value === status)) throw new Error("Status tidak valid");
+  // Reseller / B2B: nothing is paid yet when the order is recorded, so it waits for the DP.
+  if (isDepositChannel(channel) && status !== "batal") status = "baru";
 
   const productIds = formData.getAll("productId").map(String).slice(0, MAX_ITEMS);
   const quantities = formData.getAll("quantity");
@@ -328,10 +332,32 @@ export async function updateMarketplaceCustomer(id: string, formData: FormData) 
   await logActivity("pesanan", "ubah pembeli", `${await describeOrder(order.channel, id)}: ${String(formData.get("customerName") ?? "").trim() || "-"}`, id);
 }
 
+/**
+ * Reseller / B2B: Diproses only after a DP of at least the set percentage, Dikirim / Selesai
+ * only once Lunas, unless tempo was allowed for the order. Returns the reason when refused.
+ */
+async function depositGate(id: string, status: string): Promise<string | null> {
+  if (status === "baru" || status === "batal") return null;
+  const order = await prisma.marketplaceOrder.findUnique({ where: { id }, select: { channel: true, total: true, platformFee: true, allowTempo: true } });
+  if (!order || !isDepositChannel(order.channel) || order.allowTempo) return null;
+  const paid = await prisma.orderPayment.findUnique({ where: { channel_orderRef: { channel: order.channel, orderRef: id } } });
+  if (paid) return null;
+  const due = Math.max(order.total - order.platformFee, 0);
+  const sofar = (await prisma.orderInstallment.aggregate({ where: { channel: order.channel, orderRef: id }, _sum: { amount: true } }))._sum.amount ?? 0;
+  if (status === "diproses") {
+    const percent = await getDpPercent();
+    const need = dpRequired(due, percent);
+    return sofar >= need ? null : `Belum bisa Diproses: DP minimal ${percent}% (${formatIDR(need)}) belum dibayar${sofar ? `, baru ${formatIDR(sofar)}` : ""}. Catat DP-nya dulu.`;
+  }
+  return `Belum bisa ${status === "dikirim" ? "Dikirim" : "Selesai"}: belum lunas (sisa ${formatIDR(due - sofar)}). Catat pelunasannya, atau Admin / Keuangan memberi izin tempo.`;
+}
+
 /** Returns a message when the change is refused (e.g. not enough stock). */
 export async function updateMarketplaceOrderStatus(id: string, status: string): Promise<string | void> {
   const user = await requirePermission("changeOrderStatus");
   if (!MARKETPLACE_STATUSES.some((s) => s.value === status)) return;
+  const refused = await depositGate(id, status);
+  if (refused) return refused;
   let order;
   try {
   order = await prisma.$transaction(async (tx) => {
