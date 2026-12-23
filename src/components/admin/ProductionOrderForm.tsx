@@ -178,6 +178,10 @@ function Fields({
         </div>
       )}
 
+      <label className="flex items-center gap-2 text-xs text-gray-600">
+        <input type="checkbox" name="dup" value="1" className="accent-green-600" />
+        Tetap buat PO walaupun produk ini sudah punya PO berjalan / permintaan stok
+      </label>
       <SubmitButton className="bg-green-700 hover:bg-green-800 text-white font-semibold rounded-lg px-6 py-2.5 text-sm transition disabled:opacity-60 aria-disabled:opacity-60">
         {blocked ? "Stok kurang — kurangi jumlah atau centang Tetap kirim" : "Kirim PO ke Produksi"}
       </SubmitButton>

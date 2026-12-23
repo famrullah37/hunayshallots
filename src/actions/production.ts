@@ -9,6 +9,7 @@ import { MAX_QTY, formatQty, moveMaterial, parseQty, reverseMovements, smallUnit
 import { isDate, startOf, toWibDate } from "@/lib/period";
 import type { FormResult } from "@/actions/materials";
 import { isPaket, packable } from "@/lib/paket";
+import { openWorkFor } from "@/lib/open-work";
 
 /**
  * What a new PO of `pcs` pieces lacks, after the stock already promised to open POs
@@ -195,6 +196,14 @@ export async function createProductionOrder(_prev: FormResult, formData: FormDat
   if (!product) return { ok: false, message: "Pilih produknya." };
   if (!Number.isFinite(quantity) || quantity <= 0 || quantity > 1_000_000) return { ok: false, message: "Isi jumlah pcs yang harus dikemas." };
   if (due && !isDate(due)) return { ok: false, message: "Tanggal target tidak valid." };
+  // A PO (or a waiting request) for this product already exists: warn before a second one. A PO
+  // made from a request is that request's answer, so only other open work counts there.
+  const open = await openWorkFor(productId, { exceptRequestId: request?.id });
+  if (open && formData.get("dup") !== "1")
+    return {
+      ok: false,
+      message: `Sudah ada untuk ${product.nameId}: ${open}. Kalau memang perlu tambahan, centang "Tetap buat PO" lalu kirim lagi.`,
+    };
   // Not enough curah / kemasan: hold the PO unless the admin ticked "tetap kirim".
   const short = await shortages(productId, quantity);
   if (short.length > 0 && formData.get("force") !== "1")

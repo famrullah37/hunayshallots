@@ -7,6 +7,7 @@ import { requirePermission } from "@/actions/auth";
 import { logActivity } from "@/lib/activity";
 import { roleLabel } from "@/lib/roles";
 import { PAKET_CATEGORY } from "@/lib/paket";
+import { openWorkFor } from "@/lib/open-work";
 
 export type FormResult = { ok: boolean; message: string } | null;
 
@@ -50,6 +51,13 @@ export async function createStockRequest(_prev: FormResult, formData: FormData):
   });
   if (!product) return { ok: false, message: "Pilih produknya (barang dagangan dibeli, bukan diproduksi)." };
   if (!Number.isFinite(quantity) || quantity <= 0 || quantity > 100_000) return { ok: false, message: "Isi jumlah pcs yang dibutuhkan." };
+  // Something is already being made or asked for: say so before a second request for the same need.
+  const open = await openWorkFor(product.id);
+  if (open && formData.get("dup") !== "1")
+    return {
+      ok: false,
+      message: `Sudah ada untuk ${product.nameId}: ${open}. Kalau memang perlu tambahan, centang "Tetap ajukan" lalu kirim lagi.`,
+    };
   const r = await prisma.$transaction(async (tx) =>
     tx.stockRequest.create({
     data: {

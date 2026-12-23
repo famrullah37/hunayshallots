@@ -9,6 +9,7 @@ import DarkModeToggle, { DARK_MODE_SCRIPT } from "@/components/admin/DarkModeTog
 import { prisma } from "@/lib/prisma";
 import { getGoLive } from "@/lib/golive";
 import { formatWibDate } from "@/lib/period";
+import { getStockAlerts } from "@/lib/stock-alerts";
 
 type Item = { href: string; label: string; roles: Role[]; match?: string[] };
 type Entry = Item | { label: string; adminLabel?: string; roles: Role[]; children: Item[] };
@@ -97,6 +98,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     ? await prisma.productionOrder.count({ where: { status: "baru" } }).catch(() => 0)
     : null;
   const goLive = await getGoLive();
+  // Low-stock reminders for whoever acts on them (no warehouse keeper yet).
+  const stockAlerts = await getStockAlerts(user.role).catch(() => []);
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -123,6 +126,19 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           <LogoutButton />
         </div>
       </nav>
+      {stockAlerts.length > 0 && (
+        <div className="print:hidden border-b border-red-200 bg-red-50 px-6 py-1.5 text-sm">
+          <span className="font-semibold text-red-800">⚠ Stok perlu tindakan:</span>{" "}
+          {stockAlerts.map((a, i) => (
+            <span key={a.key}>
+              {i > 0 && <span className="text-red-300"> · </span>}
+              <Link href={a.href} className={`underline ${a.tone === "red" ? "text-red-700 font-semibold" : "text-amber-800"}`}>
+                {a.text}
+              </Link>
+            </span>
+          ))}
+        </div>
+      )}
       {!goLive.live && (
         <div className="print:hidden bg-amber-100 text-amber-900 text-sm px-6 py-1.5 text-center">
           🧪 Mode uji coba · pembukuan resmi mulai {formatWibDate(goLive.date)}
