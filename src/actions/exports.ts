@@ -13,6 +13,10 @@ import { INCOTERMS, exportTotals, usd, type ExportItem } from "@/lib/export-docs
 import { EXPORT_KEYS } from "@/lib/export-settings";
 import { updateMarketplaceOrderStatus } from "@/actions/marketplace";
 import type { MarketplaceItem } from "@/actions/marketplace";
+import { spreadDiscount } from "@/lib/voucher";
+import { isPaket } from "@/lib/paket";
+
+const MAX_LINES = 50;
 
 type FormResult = { ok: boolean; message: string } | null;
 
@@ -51,8 +55,10 @@ export async function saveExportDeal(_prev: FormResult, formData: FormData): Pro
   const incoterm = String(formData.get("incoterm") ?? "");
   if (!(INCOTERMS as readonly string[]).includes(incoterm)) return { ok: false, message: "Pilih Incoterm." };
 
-  const ids = formData.getAll("productId").map(String);
-  const products = await prisma.product.findMany({ where: { id: { in: ids.filter(Boolean) } }, select: { id: true, nameEn: true } });
+  const ids = formData.getAll("productId").map(String).slice(0, MAX_LINES);
+  const products = await prisma.product.findMany({ where: { id: { in: ids.filter(Boolean) } }, select: { id: true, nameEn: true, category: true } });
+  // Paket satuan only go inside a box: never sold on their own, not even for export.
+  if (products.some((p) => isPaket(p.category))) return { ok: false, message: "Paket satuan tidak dijual sendiri; pilih produk box / pouch-nya." };
   const field = (name: string) => formData.getAll(name);
   const items: ExportItem[] = [];
   for (let i = 0; i < ids.length; i++) {
@@ -142,9 +148,16 @@ export async function issueProforma(id: string, _prev: FormResult, formData: For
   const d = await prisma.exportDeal.findUnique({ where: { id } });
   if (!d || !["draft", "quoted"].includes(d.status)) return { ok: false, message: "Penawaran ini sudah jadi PI atau dibatalkan." };
   const items = d.items as ExportItem[];
-  const orderItems: MarketplaceItem[] = items.map((i) => ({ productId: i.productId, name: i.description, quantity: i.quantity, price: Math.round((i.unitPriceCents / 100) * rate) }));
+  const toIdr = (c: number) => Math.round((c / 100) * rate);
+  const listed: MarketplaceItem[] = items.map((i) => ({ productId: i.productId, name: i.description, quantity: i.quantity, price: toIdr(i.unitPriceCents) }));
+  const listedGoods = listed.reduce((t, i) => t + i.price * i.quantity, 0);
+  // The discount is spread over the item prices (as for quotations), so sales and margins show what
+  // the buyer pays for the goods; freight and insurance stay on top in the total. The total is built
+  // from these rupiah amounts, so items + extras add up to it exactly.
+  const discount = Math.min(toIdr(d.discountCents), listedGoods);
+  const orderItems = spreadDiscount(listed, discount);
   const goods = orderItems.reduce((t, i) => t + i.price * i.quantity, 0);
-  const total = Math.max(Math.round((d.totalCents / 100) * rate), 0);
+  const total = goods + toIdr(d.freightCents) + toIdr(d.insuranceCents);
   if (total > 2_000_000_000) return { ok: false, message: "Total dalam Rupiah terlalu besar." };
 
   const result = await prisma.$transaction(async (tx) => {
@@ -163,7 +176,13 @@ export async function issueProforma(id: string, _prev: FormResult, formData: For
         address: [d.buyerAddress, d.buyerCountry].filter(Boolean).join(", "),
         items: orderItems,
         total,
-        notes: [`Ekspor ${d.number} / ${piNumber}`, `${usd(d.totalCents)} × kurs ${rate.toLocaleString("id-ID")}`, `${d.incoterm}${d.portOfLoading ? ` ${d.portOfLoading}` : ""}`, total !== goods ? `freight / asuransi / diskon ${formatIDR(total - goods)}` : ""]
+        notes: [
+          `Ekspor ${d.number} / ${piNumber}`,
+          `${usd(d.totalCents)} × kurs ${rate.toLocaleString("id-ID")}`,
+          `${d.incoterm}${d.portOfLoading ? ` ${d.portOfLoading}` : ""}`,
+          total !== goods ? `freight / asuransi ${formatIDR(total - goods)}` : "",
+          discount ? `diskon ${formatIDR(discount)}` : "",
+        ]
           .filter(Boolean)
           .join(" · "),
         status: "baru",
@@ -190,13 +209,15 @@ export async function issueCommercial(id: string, _prev: FormResult, formData: F
   const refused = await updateMarketplaceOrderStatus(d.orderId, "dikirim");
   if (refused) return { ok: false, message: refused };
   const ciNumber = await prisma.$transaction(async (tx) => {
+    // Claimed first: a double click must not issue two commercial invoices.
+    const claimed = await tx.exportDeal.updateMany({ where: { id, status: "accepted" }, data: { status: "shipped" } });
+    if (!claimed.count) return null;
     const ci = await nextDocNumber(tx, "CI", async (t, prefix) =>
       (await t.exportDeal.findMany({ where: { ciNumber: { startsWith: prefix } }, select: { ciNumber: true } })).map((x) => x.ciNumber),
     );
     await tx.exportDeal.update({
       where: { id },
       data: {
-        status: "shipped",
         ciNumber: ci,
         ciDate: startOf(toWibDate(new Date())),
         vessel: text(formData.get("vessel"), 120),
@@ -206,6 +227,7 @@ export async function issueCommercial(id: string, _prev: FormResult, formData: F
     });
     return ci;
   });
+  if (!ciNumber) return { ok: false, message: "Commercial Invoice sudah terbit." };
   refresh();
   await logActivity("pesanan", "terbit commercial invoice", `${d.number} → ${ciNumber} · ${d.buyerCompany}`, id, user);
   return { ok: true, message: `${ciNumber} dan Packing List terbit. Pesanan internal ditandai Dikirim.` };
