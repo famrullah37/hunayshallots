@@ -23,7 +23,7 @@ export default async function EditQuotationPage({ params }: { params: Promise<{ 
   });
   return (
     <div className="max-w-4xl">
-      <Link href={`/admin/quotation/${q.id}`} className="text-sm text-green-700 hover:underline">
+      <Link href={`/admin/quotation/${q.number}`} className="text-sm text-green-700 hover:underline">
         ← {q.number}
       </Link>
       <h1 className="text-2xl font-bold text-gray-900 mt-2 mb-6">Ubah quotation {q.number}</h1>

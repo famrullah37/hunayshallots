@@ -1,5 +1,9 @@
 // Company facts shared by the homepage and /wholesale — change them here, not per page.
 
+// Legal entity on invoices, quotations and the stamp (one for every brand).
+export const COMPANY_NAME = "CV. Dua Putri Sholehah";
+export const COMPANY_CITY = "PROBOLINGGO · JAWA TIMUR";
+
 export const FOUNDED_YEAR = 2010;
 export const MONTHLY_CAPACITY = "1 ton+";
 export const MOQ = "10 kg";

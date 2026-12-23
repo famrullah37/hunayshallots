@@ -67,7 +67,7 @@ export default async function InvoicesPage() {
                 return (
                   <tr key={i.id} className={i.status === "batal" ? "text-gray-400" : ""}>
                     <td className="px-4 py-2 whitespace-nowrap">
-                      <Link href={`/admin/invoice/${i.id}`} className="font-mono text-green-700 hover:underline">
+                      <Link href={`/admin/invoice/${i.number}`} className="font-mono text-green-700 hover:underline">
                         {i.number}
                       </Link>
                     </td>

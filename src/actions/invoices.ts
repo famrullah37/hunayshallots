@@ -31,9 +31,11 @@ export async function getInvoices() {
   return rows.map((r) => ({ ...r, paid: paid.has(paymentKey(r.channel, r.orderRef)) }));
 }
 
-export async function getInvoice(id: string) {
+/** By number (INV-261222-01, the readable address) or by the internal id (older links). */
+export async function getInvoice(key: string) {
   await requirePermission("viewFinance");
-  const r = await prisma.invoice.findUnique({ where: { id } });
+  const k = decodeURIComponent(key).trim().slice(0, 64);
+  const r = await prisma.invoice.findFirst({ where: { OR: [{ number: k }, { id: k }] }, orderBy: { createdAt: "desc" } });
   if (!r) return null;
   const p = await prisma.orderPayment.findUnique({ where: { channel_orderRef: { channel: r.channel, orderRef: r.orderRef } } });
   return { ...r, paid: Boolean(p), paidAt: p?.paidAt ?? null };
@@ -90,7 +92,7 @@ export async function createInvoice(channel: string, orderRef: string, _prev: Fo
   );
   revalidatePath("/admin/invoice");
   await logActivity("pesanan", "buat invoice", `${inv.number} · ${src.channelLabel} ${src.orderNumber} · ${customerName} · ${formatIDR(total)}`, inv.id, user);
-  redirect(`/admin/invoice/${inv.id}`);
+  redirect(`/admin/invoice/${inv.number}`);
 }
 
 /** Cancel an invoice (e.g. wrong details); the order can then get a new one. */
@@ -100,6 +102,6 @@ export async function cancelInvoice(id: string): Promise<string | void> {
   if (!r) return;
   await prisma.invoice.updateMany({ where: { id, status: "aktif" }, data: { status: "batal" } });
   revalidatePath("/admin/invoice");
-  revalidatePath(`/admin/invoice/${id}`);
+  revalidatePath("/admin/invoice", "layout");
   await logActivity("pesanan", "batal invoice", `${r.number} · ${r.customerName} · ${formatIDR(r.total)}`, id, user);
 }

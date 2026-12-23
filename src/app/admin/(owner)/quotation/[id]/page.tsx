@@ -4,15 +4,16 @@ import { notFound } from "next/navigation";
 import { acceptQuotation, deleteQuotation, getQuotation, setQuotationStatus, type QuotationItem } from "@/actions/quotations";
 import DeleteButton from "@/components/admin/DeleteButton";
 import PrintButton from "@/components/admin/PrintButton";
-import { CONTACT_EMAIL } from "@/lib/contact";
 import { formatIDR } from "@/lib/currency";
 import { formatWibDate, toWibDate } from "@/lib/period";
 import { QUOTATION_STATUS } from "@/lib/quotation";
-import { SENDER, waDigits } from "@/lib/shipping";
+import { waDigits } from "@/lib/shipping";
 import SignatureBlock from "@/components/admin/SignatureBlock";
 import { getSignature } from "@/lib/signature";
 import { terbilang } from "@/lib/terbilang";
 import { getDocPhone } from "@/lib/doc-contact";
+import DocLetterhead from "@/components/admin/DocLetterhead";
+import { getCompanyProfile } from "@/lib/company-profile";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Quotation | Hunay Admin" };
@@ -25,6 +26,7 @@ export default async function QuotationPage({ params }: { params: Promise<{ id: 
   if (!q) notFound();
   const signature = await getSignature();
   const docPhone = await getDocPhone();
+  const company = await getCompanyProfile();
   const items = q.items as QuotationItem[];
   const subtotal = items.reduce((t, i) => t + i.price * i.quantity, 0);
   const st = QUOTATION_STATUS[q.status] ?? QUOTATION_STATUS.draft;
@@ -68,7 +70,7 @@ export default async function QuotationPage({ params }: { params: Promise<{ id: 
             </a>
           )}
           {editable && (
-            <Link href={`/admin/quotation/${q.id}/edit`} className="px-4 py-2 rounded-lg border border-gray-300 text-sm font-semibold text-gray-700 hover:bg-gray-50">
+            <Link href={`/admin/quotation/${q.number}/edit`} className="px-4 py-2 rounded-lg border border-gray-300 text-sm font-semibold text-gray-700 hover:bg-gray-50">
               Ubah
             </Link>
           )}
@@ -121,14 +123,7 @@ export default async function QuotationPage({ params }: { params: Promise<{ id: 
 
       <article className="bg-white text-black mx-auto max-w-[210mm] border border-gray-200 p-10 print:border-0 print:p-0" style={{ fontFamily: "Arial, sans-serif" }}>
         <header className="flex items-start justify-between border-b-2 border-black pb-4">
-          <div>
-            <p className="text-2xl font-extrabold tracking-wide">HUNAY</p>
-            <p className="text-sm font-semibold">CV. Dua Putri Sholehah</p>
-            <p className="text-xs text-gray-700 max-w-xs">{SENDER.address}</p>
-            <p className="text-xs text-gray-700">
-              WA {docPhone} · {CONTACT_EMAIL}
-            </p>
-          </div>
+          <DocLetterhead company={company} phone={docPhone} />
           <div className="text-right">
             <p className="text-xl font-bold">PENAWARAN HARGA</p>
             <p className="text-sm font-mono">{q.number}</p>
@@ -202,7 +197,7 @@ export default async function QuotationPage({ params }: { params: Promise<{ id: 
         </section>
 
         <footer className="mt-12 flex justify-end text-sm">
-          <SignatureBlock signature={signature} />
+          <SignatureBlock signature={signature} stampAuto={company.stampAuto} />
         </footer>
       </article>
     </div>

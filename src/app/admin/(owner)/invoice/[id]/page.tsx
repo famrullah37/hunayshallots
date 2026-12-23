@@ -6,19 +6,20 @@ import DeleteButton from "@/components/admin/DeleteButton";
 import PrintButton from "@/components/admin/PrintButton";
 import { prisma } from "@/lib/prisma";
 import { can } from "@/lib/roles";
-import { CONTACT_EMAIL } from "@/lib/contact";
 import { formatIDR } from "@/lib/currency";
 import { decryptField } from "@/lib/field-crypto";
 import { getAccountDefaults } from "@/lib/accounts-server";
 import type { InvoiceItem } from "@/lib/invoice-server";
 import { formatWibDate, toWibDate } from "@/lib/period";
 import { CHANNEL_LABELS } from "@/lib/sales";
-import { SENDER, waDigits } from "@/lib/shipping";
+import { waDigits } from "@/lib/shipping";
 import type { StockChannel } from "@/lib/stock";
 import SignatureBlock from "@/components/admin/SignatureBlock";
 import { getSignature } from "@/lib/signature";
 import { terbilang } from "@/lib/terbilang";
 import { getDocPhone } from "@/lib/doc-contact";
+import DocLetterhead from "@/components/admin/DocLetterhead";
+import { getCompanyProfile } from "@/lib/company-profile";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Invoice | Hunay Admin" };
@@ -31,6 +32,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   if (!inv) notFound();
   const signature = await getSignature();
   const docPhone = await getDocPhone();
+  const company = await getCompanyProfile();
   // DP / part payments already received for this order (Reseller): shown with what is left.
   const parts = inv.paid
     ? []
@@ -128,14 +130,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
           </p>
         )}
         <header className="flex items-start justify-between border-b-2 border-black pb-4">
-          <div>
-            <p className="text-2xl font-extrabold tracking-wide">HUNAY</p>
-            <p className="text-sm font-semibold">CV. Dua Putri Sholehah</p>
-            <p className="text-xs text-gray-700 max-w-xs">{SENDER.address}</p>
-            <p className="text-xs text-gray-700">
-              WA {docPhone} · {CONTACT_EMAIL}
-            </p>
-          </div>
+          <DocLetterhead company={company} phone={docPhone} />
           <div className="text-right">
             <p className="text-xl font-bold">INVOICE</p>
             <p className="text-sm font-mono">{inv.number}</p>
@@ -240,7 +235,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
         </section>
 
         <footer className="mt-12 flex justify-end text-sm">
-          <SignatureBlock signature={signature} />
+          <SignatureBlock signature={signature} stampAuto={company.stampAuto} />
         </footer>
       </article>
     </div>

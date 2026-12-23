@@ -18,9 +18,10 @@ const int = (v: FormDataEntryValue | null, max = 1_000_000_000) => {
 };
 const text = (v: FormDataEntryValue | null, max: number) => String(v ?? "").trim().slice(0, max) || null;
 
-function refresh(id?: string) {
-  revalidatePath("/admin/quotation");
-  if (id) revalidatePath(`/admin/quotation/${id}`);
+// The detail pages are addressed by number (/admin/quotation/QT-…), so refresh the whole branch.
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+function refresh(_id?: string) {
+  revalidatePath("/admin/quotation", "layout");
 }
 
 export async function getQuotations() {
@@ -28,9 +29,11 @@ export async function getQuotations() {
   return prisma.quotation.findMany({ orderBy: { createdAt: "desc" }, take: 200 });
 }
 
-export async function getQuotation(id: string) {
+/** By number (QT-261222-01, the readable address) or by the internal id (older links). */
+export async function getQuotation(key: string) {
   await requireAdmin();
-  return prisma.quotation.findUnique({ where: { id } });
+  const k = decodeURIComponent(key).trim().slice(0, 64);
+  return prisma.quotation.findFirst({ where: { OR: [{ number: k }, { id: k }] } });
 }
 
 /** Create, or update a draft / sent quotation (formData has id). Totals are worked out here. */
@@ -83,7 +86,7 @@ export async function saveQuotation(_prev: FormResult, formData: FormData): Prom
     await prisma.quotation.update({ where: { id }, data });
     refresh(id);
     await logActivity("pesanan", "ubah quotation", `${q.number} · ${customerName} · ${formatIDR(total)}`, id, user);
-    redirect(`/admin/quotation/${id}`);
+    redirect(`/admin/quotation/${q.number}`);
   }
 
   // QT-yymmdd-NN, numbered per day; retry on a same-moment clash.
@@ -96,7 +99,7 @@ export async function saveQuotation(_prev: FormResult, formData: FormData): Prom
       });
       refresh();
       await logActivity("pesanan", "buat quotation", `${q.number} · ${customerName} · ${formatIDR(total)}`, q.id, user);
-      redirect(`/admin/quotation/${q.id}`);
+      redirect(`/admin/quotation/${q.number}`);
     } catch (err) {
       if ((err as { code?: string }).code !== "P2002" || attempt === 2) throw err;
     }

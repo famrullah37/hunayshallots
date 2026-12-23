@@ -6,6 +6,7 @@ import { requireAdmin } from "@/actions/auth";
 import { logActivity } from "@/lib/activity";
 import { SIGNATURE_KEYS, isImageDataUrl } from "@/lib/signature";
 import { DOC_PHONE_KEY } from "@/lib/doc-contact";
+import { COMPANY_KEYS } from "@/lib/company-profile";
 
 type FormResult = { ok: boolean; message: string } | null;
 
@@ -20,6 +21,7 @@ export async function saveSignature(_prev: FormResult, formData: FormData): Prom
   for (const [field, key, label] of [
     ["image", SIGNATURE_KEYS.image, "tanda tangan"],
     ["stamp", SIGNATURE_KEYS.stamp, "cap"],
+    ["logo", COMPANY_KEYS.logo, "logo CV"],
   ] as const) {
     const value = String(formData.get(field) ?? "");
     if (value === CLEAR) {
@@ -38,6 +40,10 @@ export async function saveSignature(_prev: FormResult, formData: FormData): Prom
     const value = String(formData.get(field) ?? "").trim().slice(0, 80);
     ops.push(value ? prisma.siteSettings.upsert({ where: { key }, update: { value }, create: { key, value } }) : prisma.siteSettings.deleteMany({ where: { key } }));
   }
+  const brands = String(formData.get("brands") ?? "").trim().slice(0, 120);
+  ops.push(prisma.siteSettings.upsert({ where: { key: COMPANY_KEYS.brands }, update: { value: brands }, create: { key: COMPANY_KEYS.brands, value: brands } }));
+  const stampAuto = formData.get("stampAuto") === "1" ? "1" : "0";
+  ops.push(prisma.siteSettings.upsert({ where: { key: COMPANY_KEYS.stampAuto }, update: { value: stampAuto }, create: { key: COMPANY_KEYS.stampAuto, value: stampAuto } }));
   await prisma.$transaction(ops);
   revalidatePath("/admin/settings");
   revalidatePath("/admin/invoice");

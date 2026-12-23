@@ -14,6 +14,9 @@ import { saveDpPercent } from "@/actions/deposits";
 import { getDpPercent } from "@/lib/deposit-server";
 import { getSignature } from "@/lib/signature";
 import SignaturePad from "@/components/admin/SignaturePad";
+import CompanyStamp from "@/components/admin/CompanyStamp";
+import CompanyLogo from "@/components/admin/CompanyLogo";
+import { getCompanyProfile } from "@/lib/company-profile";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Pengaturan | Hunay Admin" };
@@ -26,6 +29,7 @@ export default async function SettingsPage() {
   const signature = await getSignature();
   const dpPercent = await getDpPercent();
   const docPhone = await getDocPhone();
+  const company = await getCompanyProfile();
 
   return (
     <div className="space-y-8">
@@ -82,7 +86,29 @@ export default async function SettingsPage() {
         </p>
         <ActionForm action={saveSignature} className="space-y-4">
           <SignaturePad name="image" saved={signature.image} label="Tanda tangan (tulis di kotak atau upload foto di kertas putih)" />
-          <SignaturePad name="stamp" saved={signature.stamp} label="Cap perusahaan (opsional, upload gambar cap)" />
+          <div className="rounded-lg border border-gray-200 p-3">
+            <p className="text-sm font-medium text-gray-700 mb-2">Stempel perusahaan</p>
+            <div className="flex flex-wrap items-center gap-4">
+              <CompanyStamp size={110} />
+              <label className="flex items-start gap-2 text-sm text-gray-700 max-w-sm">
+                <input type="checkbox" name="stampAuto" value="1" defaultChecked={company.stampAuto} className="mt-0.5 accent-green-600" />
+                <span>
+                  <strong>Pakai stempel digital ini</strong> di Invoice &amp; Quotation (saat dipilih Tanda tangan digital). Kalau upload
+                  gambar stempel asli di bawah, gambar itu yang dipakai.
+                </span>
+              </label>
+            </div>
+          </div>
+          <SignaturePad name="stamp" saved={signature.stamp} label="Gambar stempel asli (opsional, hasil scan cap CV)" />
+          <div className="flex items-center gap-3 text-sm text-gray-600">
+            {!company.logo && <CompanyLogo size={48} />}
+            <span>{company.logo ? "Logo CV tersimpan (lihat di bawah)." : "Logo sementara (dummy) di kop. Upload logo asli di bawah untuk menggantinya."}</span>
+          </div>
+          <SignaturePad name="logo" saved={company.logo} label="Logo CV di kop (upload gambar logo asli)" />
+          <label className="block">
+            <span className="block text-xs text-gray-500 mb-1">Merek di bawah nama CV (pisahkan dengan koma)</span>
+            <input name="brands" maxLength={120} defaultValue={company.brands} placeholder="mis. Hunay, Merek Baru" className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" />
+          </label>
           <div className="grid gap-3 sm:grid-cols-2">
             <label>
               <span className="block text-xs text-gray-500 mb-1">Nama penanda tangan</span>

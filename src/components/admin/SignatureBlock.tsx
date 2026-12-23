@@ -2,14 +2,14 @@
 
 import { useState } from "react";
 import type { Signature } from "@/lib/signature";
-
-const COMPANY = "CV. Dua Putri Sholehah";
+import { COMPANY_NAME as COMPANY } from "@/lib/company";
+import CompanyStamp from "@/components/admin/CompanyStamp";
 
 /**
  * "Hormat kami" block of a printed document. Digital = the saved signature (and stamp) printed;
  * manual = blank space to sign by hand after printing. The switch itself is not printed.
  */
-export default function SignatureBlock({ signature }: { signature: Signature }) {
+export default function SignatureBlock({ signature, stampAuto = false }: { signature: Signature; stampAuto?: boolean }) {
   const [mode, setMode] = useState<"digital" | "manual">(signature.image ? "digital" : "manual");
   const digital = mode === "digital" && !!signature.image;
   return (
@@ -31,6 +31,7 @@ export default function SignatureBlock({ signature }: { signature: Signature }) 
           // eslint-disable-next-line @next/next/no-img-element
           <img src={signature.stamp} alt="Cap perusahaan" className="absolute left-0 top-0 h-20 opacity-80" />
         )}
+        {digital && !signature.stamp && stampAuto && <CompanyStamp size={96} className="absolute -left-4 -top-3" />}
         {digital && (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={signature.image!} alt="Tanda tangan" className="relative max-h-20 max-w-full" />

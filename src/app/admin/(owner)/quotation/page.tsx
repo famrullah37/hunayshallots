@@ -48,7 +48,7 @@ export default async function QuotationListPage() {
                 return (
                   <tr key={q.id} className="hover:bg-gray-50">
                     <td className="px-4 py-3 font-mono text-xs">
-                      <Link href={`/admin/quotation/${q.id}`} className="text-green-700 hover:underline">
+                      <Link href={`/admin/quotation/${q.number}`} className="text-green-700 hover:underline">
                         {q.number}
                       </Link>
                     </td>
