@@ -163,14 +163,16 @@ export async function logoutAction() {
 export async function keepAlive(active = true): Promise<boolean> {
   try {
     const token = (await cookies()).get(COOKIE_NAME)?.value;
-    if (!token) return false;
+    if (!token || token.length > 200) return false;
     const session = getSessionKey(token);
+    // Extend only a real session: a made-up cookie must not leave keys behind in Redis.
+    if ((await redis.expire(session, ALIVE_TTL)) !== 1) return false;
     if (active) await redis.setex(getActiveKey(token), IDLE_TTL, "1");
     else if (!(await redis.exists(getActiveKey(token)))) {
       await redis.del(session);
       return false;
     }
-    return (await redis.expire(session, ALIVE_TTL)) === 1;
+    return true;
   } catch {
     return false;
   }

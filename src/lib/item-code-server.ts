@@ -48,7 +48,7 @@ async function holder(tx: Tx, code: string, table: Table, exceptId?: string): Pr
 /**
  * The code to save. Must run inside the transaction that also writes the row (it takes the
  * lock, so the check and the write cannot be overtaken): the typed one when free, else an
- * error; empty → the next number for the prefix.
+ * error; empty → the row's current code when editing, else the next number for the prefix.
  */
 export async function resolveItemCode(
   tx: Tx,
@@ -58,6 +58,14 @@ export async function resolveItemCode(
   exceptId?: string,
 ): Promise<{ code: string } | { error: string }> {
   await lock(tx);
+  if (!typed && exceptId) {
+    // Clearing the field while editing keeps the code (it may be printed on labels and documents).
+    const row =
+      table === "product"
+        ? await tx.product.findUnique({ where: { id: exceptId }, select: { code: true } })
+        : await tx.material.findUnique({ where: { id: exceptId }, select: { code: true } });
+    if (row?.code && !(await holder(tx, row.code, table, exceptId))) return { code: row.code };
+  }
   if (!typed) return { code: await nextCode(tx, prefix) };
   const who = await holder(tx, typed, table, exceptId);
   if (who) return { error: `Kode ${typed} sudah dipakai ${who}. Pakai kode lain atau kosongkan supaya dibuat otomatis.` };

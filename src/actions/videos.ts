@@ -12,8 +12,28 @@ cloudinary.config({
   api_secret: process.env.CLOUDINARY_API_SECRET,
 });
 
-export async function updateGalleryVideo(slot: number, videoUrl: string | null) {
+/** Slot 1..7 only (any other number would make a stray row or crash on the defaults). */
+function checkSlot(slot: unknown): number {
+  const n = Number(slot);
+  if (!Number.isInteger(n) || n < 1 || n > DEFAULT_VIDEOS.length) throw new Error("Slot video tidak dikenal.");
+  return n;
+}
+
+/** Only a video in this site's own Cloudinary account (what the upload returns), or none. */
+function checkVideoUrl(url: unknown): string | null {
+  if (url == null || url === "") return null;
+  const cloud = process.env.CLOUDINARY_CLOUD_NAME || process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
+  const s = String(url).trim();
+  if (s.length > 500 || !cloud || !s.startsWith(`https://res.cloudinary.com/${cloud}/video/upload/`)) throw new Error("Alamat video tidak valid.");
+  return s;
+}
+
+const title = (v: unknown, fallback: string) => String(v ?? "").trim().slice(0, 120) || fallback;
+
+export async function updateGalleryVideo(rawSlot: number, rawUrl: string | null) {
   await requireAdmin();
+  const slot = checkSlot(rawSlot);
+  const videoUrl = checkVideoUrl(rawUrl);
   const def = DEFAULT_VIDEOS[slot - 1];
   await prisma.galleryVideo.upsert({
     where: { slot },
@@ -29,9 +49,12 @@ export async function updateGalleryVideo(slot: number, videoUrl: string | null) 
   revalidatePath("/admin/videos");
 }
 
-export async function updateGalleryVideoTitle(slot: number, titleId: string, titleEn: string) {
+export async function updateGalleryVideoTitle(rawSlot: number, rawId: string, rawEn: string) {
   await requireAdmin();
+  const slot = checkSlot(rawSlot);
   const def = DEFAULT_VIDEOS[slot - 1];
+  const titleId = title(rawId, def.titleId);
+  const titleEn = title(rawEn, def.titleEn);
   await prisma.galleryVideo.upsert({
     where: { slot },
     update: { titleId, titleEn },
@@ -46,8 +69,10 @@ export async function updateGalleryVideoTitle(slot: number, titleId: string, tit
   revalidatePath("/admin/videos");
 }
 
-export async function getVideoUploadSignature(slot: number) {
+export async function getVideoUploadSignature(rawSlot: number) {
   await requireAdmin();
+  const slot = checkSlot(rawSlot);
+  if (!process.env.CLOUDINARY_API_SECRET) throw new Error("Cloudinary belum dikonfigurasi.");
   const timestamp = Math.round(Date.now() / 1000);
   const publicId = `hunay/videos/slot-${slot}`;
   const paramsToSign = {

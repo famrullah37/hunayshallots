@@ -43,8 +43,9 @@ export default function VideoManager({ initialVideos }: { initialVideos: Video[]
       setUpload(slot, { status: "error", error: "File harus berformat video (mp4, mov, webm)" });
       return;
     }
-    if (file.size > 500_000_000) {
-      setUpload(slot, { status: "error", error: "Ukuran file maksimal 500 MB" });
+    // Cloudinary's plan takes videos up to 100 MB: say so before a long upload fails at the end.
+    if (file.size > 100_000_000) {
+      setUpload(slot, { status: "error", error: "Ukuran video maksimal 100 MB. Kompres dulu (mis. 1080p, aplikasi HandBrake / CapCut)." });
       return;
     }
 
