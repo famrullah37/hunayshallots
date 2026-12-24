@@ -5,40 +5,50 @@ import { formatItemCode, materialCodePrefix, productCodePrefix } from "@/lib/ite
 type Tx = Prisma.TransactionClient;
 type Table = "product" | "material";
 
-/** One code at a time per table (two saves at once cannot take the same number). */
-async function lock(tx: Tx, table: Table) {
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"item-code:" + table}))`;
+// Kode barang is unique across products AND materials (case ignored): a scanned or typed code
+// always points at one thing. There is no unique index (db push on an existing table would
+// block start-up), so every save takes one shared lock and checks inside its transaction.
+
+/** One code at a time for both tables (two saves at once cannot take the same code). */
+async function lock(tx: Tx) {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('item-code'))`;
 }
 
-async function codesWith(tx: Tx, table: Table, prefix: string) {
-  const where = { code: { startsWith: `${prefix}-` } };
-  const rows =
-    table === "product"
-      ? await tx.product.findMany({ where, select: { code: true } })
-      : await tx.material.findMany({ where, select: { code: true } });
-  return rows.map((r) => r.code ?? "");
+/** Every code in use (products and materials), upper case. */
+async function allCodes(tx: Tx, prefix?: string) {
+  const where = prefix ? { code: { startsWith: `${prefix}-`, mode: "insensitive" as const } } : { code: { not: null } };
+  const [p, m] = await Promise.all([
+    tx.product.findMany({ where, select: { code: true } }),
+    tx.material.findMany({ where, select: { code: true } }),
+  ]);
+  return [...p, ...m].map((r) => (r.code ?? "").toUpperCase());
 }
 
 /** Next free number for this prefix: one above the highest "PREFIX-n" in use. */
-async function nextCode(tx: Tx, table: Table, prefix: string) {
+async function nextCode(tx: Tx, prefix: string) {
   let max = 0;
-  for (const code of await codesWith(tx, table, prefix)) {
+  for (const code of await allCodes(tx, prefix)) {
     const m = code.slice(prefix.length + 1).match(/^(\d+)$/);
     if (m) max = Math.max(max, parseInt(m[1], 10));
   }
   return formatItemCode(prefix, max + 1);
 }
 
-/** Is this code taken by another row (case ignored)? */
-async function taken(tx: Tx, table: Table, code: string, exceptId?: string) {
-  const where = { code: { equals: code, mode: "insensitive" as const }, ...(exceptId ? { id: { not: exceptId } } : {}) };
-  const n = table === "product" ? await tx.product.count({ where }) : await tx.material.count({ where });
-  return n > 0;
+/** Who already has this code (case ignored), other than the row being saved. */
+async function holder(tx: Tx, code: string, table: Table, exceptId?: string): Promise<string | null> {
+  const eq = { equals: code, mode: "insensitive" as const };
+  const notMe = (t: Table) => (exceptId && t === table ? { id: { not: exceptId } } : {});
+  const [p, m] = await Promise.all([
+    tx.product.findFirst({ where: { code: eq, ...notMe("product") }, select: { nameId: true } }),
+    tx.material.findFirst({ where: { code: eq, ...notMe("material") }, select: { name: true } }),
+  ]);
+  return p ? `produk ${p.nameId}` : m ? `bahan ${m.name}` : null;
 }
 
 /**
- * The code to save, inside the caller's transaction (it takes the lock): the typed one when
- * free, else an error message; empty → the next number for the prefix.
+ * The code to save. Must run inside the transaction that also writes the row (it takes the
+ * lock, so the check and the write cannot be overtaken): the typed one when free, else an
+ * error; empty → the next number for the prefix.
  */
 export async function resolveItemCode(
   tx: Tx,
@@ -47,39 +57,67 @@ export async function resolveItemCode(
   prefix: string,
   exceptId?: string,
 ): Promise<{ code: string } | { error: string }> {
-  await lock(tx, table);
-  if (!typed) return { code: await nextCode(tx, table, prefix) };
-  if (await taken(tx, table, typed, exceptId)) return { error: `Kode ${typed} sudah dipakai barang lain.` };
+  await lock(tx);
+  if (!typed) return { code: await nextCode(tx, prefix) };
+  const who = await holder(tx, typed, table, exceptId);
+  if (who) return { error: `Kode ${typed} sudah dipakai ${who}. Pakai kode lain atau kosongkan supaya dibuat otomatis.` };
   return { code: typed };
 }
 
 let filled = false;
 
 /**
- * Give a code to every product and material that has none (the rows made before codes
- * existed). New and edited rows always get one, so after one pass this is a no-op.
+ * Once per server start: give a code to every product and material without one (rows made
+ * before codes existed), and renumber any code used twice (the oldest row keeps it).
  */
 export async function ensureItemCodes() {
   if (filled) return;
   try {
-    const [products, materials] = await Promise.all([
-      prisma.product.findMany({ where: { code: null }, select: { id: true, category: true }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] }),
-      prisma.material.findMany({ where: { code: null }, select: { id: true, kind: true }, orderBy: { createdAt: "asc" } }),
-    ]);
-    if (products.length || materials.length) {
-      await prisma.$transaction(async (tx) => {
-        for (const p of products) {
-          const r = await resolveItemCode(tx, "product", "", productCodePrefix(p.category));
-          if ("code" in r) await tx.product.updateMany({ where: { id: p.id, code: null }, data: { code: r.code } });
+    await prisma.$transaction(
+      async (tx) => {
+        await lock(tx);
+        const [products, materials] = await Promise.all([
+          tx.product.findMany({ select: { id: true, code: true, category: true }, orderBy: [{ createdAt: "asc" }] }),
+          tx.material.findMany({ select: { id: true, code: true, kind: true }, orderBy: { createdAt: "asc" } }),
+        ]);
+        const seen = new Set<string>();
+        const redo: { table: Table; id: string; prefix: string }[] = [];
+        for (const r of [
+          ...products.map((p) => ({ table: "product" as const, id: p.id, code: p.code, prefix: productCodePrefix(p.category) })),
+          ...materials.map((m) => ({ table: "material" as const, id: m.id, code: m.code, prefix: materialCodePrefix(m.kind) })),
+        ]) {
+          const key = r.code?.toUpperCase();
+          if (key && !seen.has(key)) seen.add(key);
+          else redo.push(r);
         }
-        for (const m of materials) {
-          const r = await resolveItemCode(tx, "material", "", materialCodePrefix(m.kind));
-          if ("code" in r) await tx.material.updateMany({ where: { id: m.id, code: null }, data: { code: r.code } });
+        for (const r of redo) {
+          const code = await nextCode(tx, r.prefix);
+          if (r.table === "product") await tx.product.update({ where: { id: r.id }, data: { code } });
+          else await tx.material.update({ where: { id: r.id }, data: { code } });
         }
-      });
-    }
+      },
+      { timeout: 30_000 },
+    );
     filled = true;
   } catch (e) {
     console.error("[item-code] filling codes failed:", e);
   }
+}
+
+/** Codes in use by every product and material except this product, upper case (form warning). */
+export async function takenItemCodes(exceptProductId?: string): Promise<string[]> {
+  const [p, m] = await Promise.all([
+    prisma.product.findMany({ where: { code: { not: null }, ...(exceptProductId ? { id: { not: exceptProductId } } : {}) }, select: { code: true } }),
+    prisma.material.findMany({ where: { code: { not: null } }, select: { code: true } }),
+  ]);
+  return [...new Set([...p, ...m].map((r) => r.code!.toUpperCase()))];
+}
+
+/** Codes used by more than one product or material (should be none), for a warning. */
+export async function duplicateItemCodes(): Promise<Set<string>> {
+  const codes = await allCodes(prisma as unknown as Tx);
+  const seen = new Set<string>();
+  const dup = new Set<string>();
+  for (const c of codes) (seen.has(c) ? dup : seen).add(c);
+  return dup;
 }

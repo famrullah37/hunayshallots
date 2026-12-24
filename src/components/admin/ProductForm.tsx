@@ -3,6 +3,7 @@
 import { useState } from "react";
 import CloudinaryUpload from "./CloudinaryUpload";
 import type { Product } from "@/generated/prisma/client";
+import { normalizeItemCode } from "@/lib/item-code";
 
 const CATEGORIES = [
   { value: "bawang-putih", labelId: "Bawang Putih", labelEn: "Fried Garlic" },
@@ -20,10 +21,14 @@ interface Props {
   costPrice?: number | null;
   /** Cloudinary API key for signed photo uploads. */
   uploadKey?: string;
+  /** Kode barang already used by other products and materials (upper case): warned while typing. */
+  takenCodes?: string[];
 }
 
-export default function ProductForm({ product, action, submitLabel = "Simpan", costPrice, uploadKey }: Props) {
+export default function ProductForm({ product, action, submitLabel = "Simpan", costPrice, uploadKey, takenCodes = [] }: Props) {
   const [imageUrl, setImageUrl] = useState(product?.imageUrl || "");
+  const [code, setCode] = useState(product?.code ?? "");
+  const codeTaken = !!code && takenCodes.includes(normalizeItemCode(code));
 
   return (
     <form action={action} className="space-y-6 max-w-2xl">
@@ -33,12 +38,18 @@ export default function ProductForm({ product, action, submitLabel = "Simpan", c
         <label className="block text-sm font-medium text-gray-700 mb-1">Kode Barang</label>
         <input
           name="code"
-          defaultValue={product?.code ?? ""}
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
           maxLength={20}
           placeholder="kosong = otomatis (mis. BM-001)"
-          className="w-full border border-gray-300 rounded-lg px-3 py-2 font-mono uppercase focus:outline-none focus:ring-2 focus:ring-green-500"
+          aria-invalid={codeTaken}
+          className={`w-full border rounded-lg px-3 py-2 font-mono uppercase focus:outline-none focus:ring-2 ${codeTaken ? "border-red-500 focus:ring-red-500" : "border-gray-300 focus:ring-green-500"}`}
         />
-        <p className="text-xs text-gray-400 mt-1">Huruf, angka dan tanda -. Tidak boleh sama dengan produk lain</p>
+        {codeTaken ? (
+          <p className="text-xs font-semibold text-red-600 mt-1">Kode {normalizeItemCode(code)} sudah dipakai barang lain. Ganti, atau kosongkan supaya dibuat otomatis.</p>
+        ) : (
+          <p className="text-xs text-gray-400 mt-1">Huruf, angka dan tanda -. Tidak boleh sama dengan produk atau bahan lain</p>
+        )}
       </div>
 
       {/* bawanghunay.com reads nameId/descriptionId from this dashboard (/api/internal/products),
@@ -245,7 +256,8 @@ export default function ProductForm({ product, action, submitLabel = "Simpan", c
       <div className="flex items-center gap-3 pt-2 border-t border-gray-100">
         <button
           type="submit"
-          className="px-6 py-2 bg-green-700 text-white rounded-lg font-medium hover:bg-green-800 transition"
+          disabled={codeTaken}
+          className="px-6 py-2 bg-green-700 text-white rounded-lg font-medium hover:bg-green-800 transition disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {submitLabel}
         </button>

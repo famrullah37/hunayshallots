@@ -2,6 +2,7 @@
 
 import { logActivity } from "@/lib/activity";
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAdmin, requireTeam } from "@/actions/auth";
@@ -10,11 +11,17 @@ import { PAKET_CATEGORY } from "@/lib/paket";
 import { normalizeItemCode, productCodePrefix } from "@/lib/item-code";
 import { resolveItemCode } from "@/lib/item-code-server";
 
-/** Typed kode barang, or the next number for the category when empty. Throws when it is taken. */
-async function codeFor(formData: FormData, category: string, exceptId?: string) {
-  const r = await prisma.$transaction((tx) => resolveItemCode(tx, "product", normalizeItemCode(formData.get("code")), productCodePrefix(category), exceptId));
-  if ("error" in r) throw new Error(r.error);
-  return r.code;
+/**
+ * Save the product with its kode barang in one transaction (the code check holds a lock until
+ * the row is written, so two saves cannot end with the same code). Typed code, or the next
+ * number for the category when empty. Throws when the code is taken.
+ */
+async function withCode<T>(formData: FormData, category: string, exceptId: string | undefined, write: (tx: Prisma.TransactionClient, code: string) => Promise<T>) {
+  return prisma.$transaction(async (tx) => {
+    const r = await resolveItemCode(tx, "product", normalizeItemCode(formData.get("code")), productCodePrefix(category), exceptId);
+    if ("error" in r) throw new Error(r.error);
+    return write(tx, r.code);
+  });
 }
 
 function toSlug(text: string) {
@@ -86,8 +93,7 @@ export async function createProduct(formData: FormData) {
   const user = await requireTeam();
   const data = readProduct(formData);
   const slug = await uniqueSlug(data.nameEn);
-  const code = await codeFor(formData, data.category);
-  const product = await prisma.product.create({ data: { slug, code, ...data } });
+  const product = await withCode(formData, data.category, undefined, (tx, code) => tx.product.create({ data: { slug, code, ...data } }));
   // HPP field is only rendered for the admin.
   if (user.role === "admin" && formData.has("costPrice")) await saveProductCost(product.id, formData.get("costPrice"));
   await logActivity("produk", "tambah produk", `${product.code} ${product.nameId} · harga ${product.price.toLocaleString("id-ID")}`, product.id, user);
@@ -109,8 +115,7 @@ export async function updateProduct(id: string, formData: FormData) {
     if (data.category === PAKET_CATEGORY && (await prisma.productComponent.count({ where: { productId: id } })))
       throw new Error("Resep produk ini berisi paket satuan, jadi tidak bisa dijadikan paket satuan.");
   }
-  const code = await codeFor(formData, data.category, id);
-  const after = await prisma.product.update({ where: { id }, data: { ...data, code } });
+  const after = await withCode(formData, data.category, id, (tx, code) => tx.product.update({ where: { id }, data: { ...data, code } }));
   if (user.role === "admin" && formData.has("costPrice")) await saveProductCost(id, formData.get("costPrice"));
   const changes = [
     before && before.price !== after.price && `harga ${before.price.toLocaleString("id-ID")} → ${after.price.toLocaleString("id-ID")}`,

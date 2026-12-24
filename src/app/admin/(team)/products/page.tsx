@@ -5,6 +5,7 @@ import { getProducts } from "@/lib/catalog";
 import { requirePermission } from "@/actions/auth";
 import DeleteButton from "@/components/admin/DeleteButton";
 import { getProductCosts } from "@/actions/costs";
+import { duplicateItemCodes } from "@/lib/item-code-server";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Produk | Hunay Admin" };
@@ -12,10 +13,13 @@ export const metadata = { title: "Produk | Hunay Admin" };
 export default async function AdminProductsPage() {
   const user = await requirePermission("products");
   const isAdmin = user.role === "admin";
-  const [products, costs] = await Promise.all([
+  const [products, costs, dupCodes] = await Promise.all([
     getProducts().catch(() => []),
     isAdmin ? getProductCosts() : Promise.resolve(new Map<string, number>()),
+    duplicateItemCodes().catch(() => new Set<string>()),
   ]);
+  const isDup = (code: string | null) => !!code && dupCodes.has(code.toUpperCase());
+  const noCode = products.filter((p) => !p.code).length;
 
   return (
     <div>
@@ -29,6 +33,13 @@ export default async function AdminProductsPage() {
         </Link>
       </div>
 
+      {(dupCodes.size > 0 || noCode > 0) && (
+        <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+          {dupCodes.size > 0 && <p>Kode dipakai lebih dari satu barang: {[...dupCodes].join(", ")}. Ubah salah satunya (Edit → Kode Barang).</p>}
+          {noCode > 0 && <p>{noCode} produk belum punya kode. Buka ulang halaman ini; kode dibuat otomatis.</p>}
+        </div>
+      )}
+
       {products.length === 0 ? (
         <div className="bg-white rounded-xl border border-gray-200 p-12 text-center text-gray-500">
           Belum ada produk. <Link href="/admin/products/new" className="text-green-700 underline">Tambah sekarang</Link>
@@ -38,6 +49,7 @@ export default async function AdminProductsPage() {
           <table className="w-full text-sm">
             <thead className="bg-gray-50 text-gray-600 text-left">
               <tr>
+                <th className="px-4 py-3 font-medium">Kode</th>
                 <th className="px-4 py-3 font-medium">Produk</th>
                 <th className="px-4 py-3 font-medium">Harga</th>
                 {isAdmin && <th className="px-4 py-3 font-medium">HPP</th>}
@@ -50,6 +62,18 @@ export default async function AdminProductsPage() {
             <tbody className="divide-y divide-gray-100">
               {products.map((product) => (
                 <tr key={product.id} className="hover:bg-gray-50">
+                  <td className="px-4 py-3 whitespace-nowrap">
+                    {product.code ? (
+                      <span
+                        className={`rounded px-2 py-0.5 font-mono text-xs font-semibold ${isDup(product.code) ? "bg-red-100 text-red-700" : "bg-gray-100 text-gray-700"}`}
+                        title={isDup(product.code) ? "Kode ini dipakai barang lain" : undefined}
+                      >
+                        {product.code}
+                      </span>
+                    ) : (
+                      <span className="text-xs text-gray-400">—</span>
+                    )}
+                  </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-3">
                       {product.imageUrl ? (
@@ -62,10 +86,7 @@ export default async function AdminProductsPage() {
                         </div>
                       )}
                       <div>
-                        <p className="font-medium text-gray-900">
-                          {product.code && <span className="mr-1.5 font-mono text-xs text-gray-500">{product.code}</span>}
-                          {product.nameId}
-                        </p>
+                        <p className="font-medium text-gray-900">{product.nameId}</p>
                         <p className="text-gray-400 text-xs">{product.nameEn}</p>
                       </div>
                     </div>
