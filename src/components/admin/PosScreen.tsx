@@ -10,7 +10,7 @@ import { toDynamicQris } from "@/lib/accounts";
 import { checkVoucher } from "@/actions/vouchers";
 import { voucherDiscount, type VoucherRule } from "@/lib/voucher";
 
-type Product = { id: string; name: string; price: number; stock: number; imageUrl: string | null; category: string };
+type Product = { id: string; code: string | null; name: string; price: number; stock: number; imageUrl: string | null; category: string };
 type Line = { productId: string; name: string; price: number; quantity: number };
 type Customer = { name: string; phone: string; orders: number };
 
@@ -63,8 +63,10 @@ export default function PosScreen({
   const printer = usePrinter();
 
   const categories = useMemo(() => [...new Set(products.map((p) => p.category))], [products]);
+  const q = query.trim().toLowerCase();
+  // Search by name or kode barang.
   const shown = products.filter(
-    (p) => (category === "all" || p.category === category) && p.name.toLowerCase().includes(query.trim().toLowerCase()),
+    (p) => (category === "all" || p.category === category) && (p.name.toLowerCase().includes(q) || !!p.code?.toLowerCase().includes(q)),
   );
   const subtotal = lines.reduce((s, l) => s + l.price * l.quantity, 0);
   // Preview only: the server checks the voucher again and computes the real discount.
@@ -169,7 +171,16 @@ export default function PosScreen({
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Cari produk…"
+              onKeyDown={(e) => {
+                // Enter on an exact kode barang (typed or scanned) adds that product and clears the box.
+                if (e.key !== "Enter") return;
+                const hit = products.find((p) => p.code && p.code.toLowerCase() === q);
+                if (!hit) return;
+                e.preventDefault();
+                if (hit.stock > 0) add(hit);
+                setQuery("");
+              }}
+              placeholder="Cari nama / kode barang…"
               className="flex-1 min-w-48 border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-500"
             />
             {["all", ...categories].map((c) => (
@@ -205,6 +216,7 @@ export default function PosScreen({
                         <div className="absolute inset-0 flex items-center justify-center text-3xl">📦</div>
                       )}
                     </div>
+                    {p.code && <p className="font-mono text-[11px] text-gray-400">{p.code}</p>}
                     <p className="text-sm font-medium text-gray-900 leading-tight line-clamp-2">{p.name}</p>
                     <p className="text-sm font-bold text-green-700 mt-1">{rupiah(p.price)}</p>
                     <p className={`text-xs ${p.stock - inCart <= 0 ? "text-red-600 font-semibold" : "text-gray-400"}`}>{p.stock <= 0 ? "Stok habis" : `Stok ${p.stock}`}</p>

@@ -6,7 +6,15 @@ import { fetchLocalOrders, localAddress, type LocalOrder } from "@/lib/bawanghun
 import { CHANNEL_LABELS, orderNumber } from "@/lib/sales";
 import type { StockChannel } from "@/lib/stock";
 
-export type InvoiceItem = { name: string; quantity: number; price: number; listPrice?: number };
+export type InvoiceItem = { name: string; quantity: number; price: number; listPrice?: number; productId?: string; code?: string | null };
+
+/** Kode barang of each item with a productId, as it is now (stored on the invoice when it is made). */
+export async function withItemCodes(items: InvoiceItem[]): Promise<InvoiceItem[]> {
+  const ids = [...new Set(items.map((i) => i.productId).filter((x): x is string => Boolean(x)))];
+  if (!ids.length) return items;
+  const codes = new Map((await prisma.product.findMany({ where: { id: { in: ids } }, select: { id: true, code: true } })).map((p) => [p.id, p.code]));
+  return items.map((i) => (i.productId && codes.get(i.productId) ? { ...i, code: codes.get(i.productId) } : i));
+}
 
 export type InvoiceSource = {
   channel: string;
@@ -47,7 +55,12 @@ export async function loadInvoiceSource(
       customerName: o.customerName,
       phone: o.whatsapp,
       address: [o.address, o.city, o.state, o.postalCode, o.country].filter(Boolean).join(", "),
-      items: (o.items as { name?: string; quantity: number; price: number }[]).map((i) => ({ name: i.name ?? "-", quantity: i.quantity, price: i.price })),
+      items: (o.items as { productId?: string; name?: string; quantity: number; price: number }[]).map((i) => ({
+        name: i.name ?? "-",
+        quantity: i.quantity,
+        price: i.price,
+        ...(typeof i.productId === "string" ? { productId: i.productId } : {}),
+      })),
       shipping: 0,
     };
   }
@@ -72,7 +85,8 @@ export async function loadInvoiceSource(
   }
   const o = await prisma.marketplaceOrder.findUnique({ where: { id: orderRef } });
   if (!o || o.channel !== channel) return null;
-  const items = (o.items as { name?: string; quantity: number; price: number; listPrice?: number }[]).map((i) => ({
+  const items = (o.items as { productId?: string; name?: string; quantity: number; price: number; listPrice?: number }[]).map((i) => ({
+    ...(typeof i.productId === "string" ? { productId: i.productId } : {}),
     name: i.name ?? "-",
     quantity: i.quantity,
     price: i.price,

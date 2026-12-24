@@ -40,6 +40,8 @@ const nextConfig: NextConfig = {
     return [
       { source: "/produk", destination: "/products", permanent: true },
       { source: "/produk/:slug*", destination: "/products/:slug*", permanent: true },
+      // The spec sheet is now a page edited in the admin (Pengaturan → Spec Sheet), printable to PDF.
+      { source: "/hunay-spec-sheet.pdf", destination: "/spec-sheet", permanent: false },
       // Old Indonesian toggle; the Indonesian site is now bawanghunay.com.
       {
         source: "/",

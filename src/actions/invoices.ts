@@ -7,7 +7,7 @@ import { nextDocNumber } from "@/lib/doc-number";
 import { requirePermission } from "@/actions/auth";
 import { logActivity } from "@/lib/activity";
 import { formatIDR } from "@/lib/currency";
-import { loadInvoiceSource } from "@/lib/invoice-server";
+import { loadInvoiceSource, withItemCodes } from "@/lib/invoice-server";
 import { paymentKey } from "@/lib/sales";
 import { isDate, startOf } from "@/lib/period";
 
@@ -64,6 +64,7 @@ export async function createInvoice(channel: string, orderRef: string, _prev: Fo
   const total = net + shippingCost;
   if (total > 2_000_000_000) return { ok: false, message: "Total terlalu besar." };
 
+  const items = await withItemCodes(src.items);
   const inv = await prisma.$transaction(async (tx) =>
     tx.invoice.create({
     data: {
@@ -77,7 +78,7 @@ export async function createInvoice(channel: string, orderRef: string, _prev: Fo
       company: text(formData.get("company"), 120),
       phone: text(formData.get("phone"), 30) ?? src.phone,
       address: text(formData.get("address"), 500) ?? src.address,
-      items: src.items,
+      items,
       subtotal,
       discount,
       shippingCost,

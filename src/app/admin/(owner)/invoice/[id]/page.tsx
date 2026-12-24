@@ -40,6 +40,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   const partPaid = parts.reduce((s, p) => s + p.amount, 0);
   const rest = Math.max(inv.total - partPaid, 0);
   const items = inv.items as InvoiceItem[];
+  const withCode = items.some((i) => i.code);
   const cancelled = inv.status === "batal";
   const today = toWibDate(new Date());
   const overdue = !inv.paid && !cancelled && toWibDate(inv.dueDate) < today;
@@ -158,6 +159,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
           <thead>
             <tr className="border-y border-black text-left">
               <th className="py-2 pr-2 w-8">No</th>
+              {withCode && <th className="py-2 pr-2 w-24">Kode</th>}
               <th className="py-2 pr-2">Produk</th>
               <th className="py-2 pr-2 text-right w-20">Jumlah</th>
               <th className="py-2 pr-2 text-right w-32">Harga / pcs</th>
@@ -168,6 +170,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
             {items.map((i, n) => (
               <tr key={n} className="border-b border-gray-300">
                 <td className="py-2 pr-2">{n + 1}</td>
+                {withCode && <td className="py-2 pr-2 font-mono text-xs">{i.code ?? "-"}</td>}
                 <td className="py-2 pr-2">{i.name}</td>
                 <td className="py-2 pr-2 text-right">{i.quantity} pcs</td>
                 <td className="py-2 pr-2 text-right">{formatIDR(i.listPrice ?? i.price)}</td>

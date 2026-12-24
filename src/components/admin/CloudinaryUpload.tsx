@@ -38,7 +38,17 @@ export default function CloudinaryUpload({ value, onChange, label = "Upload Imag
           console.error("[CloudinaryUpload] upload error:", err);
           setError(message);
         }}
-        options={{ maxFiles: 1, resourceType: "image", clientAllowedFormats: ["jpg", "png", "webp"] }}
+        // Cloudinary's plan takes images up to 10 MB. The widget shrinks big photos in the browser
+        // before sending them (at most 2400 px on the long side, usually well under 5 MB), so a
+        // phone or camera photo still goes through; smaller images are sent as they are.
+        options={{
+          maxFiles: 1,
+          resourceType: "image",
+          clientAllowedFormats: ["jpg", "jpeg", "png", "webp"],
+          maxImageWidth: 2400,
+          maxImageHeight: 2400,
+          validateMaxWidthHeight: false,
+        }}
       >
         {({ open }) => (
           <button
@@ -50,6 +60,7 @@ export default function CloudinaryUpload({ value, onChange, label = "Upload Imag
           </button>
         )}
       </CldUploadWidget>
+      <p className="text-xs text-gray-500">JPG, PNG atau WebP. Foto besar diperkecil otomatis sebelum diupload (maks. 2400 px).</p>
       {error && <p className="text-sm text-red-600">{error}</p>}
       {value && (
         <div className="relative w-40 h-40 rounded-lg overflow-hidden border border-gray-200">

@@ -62,6 +62,17 @@ export default async function SettingsPage() {
         )}
       </div>
 
+      <div className="bg-white rounded-xl border border-gray-200 p-6 max-w-2xl">
+        <h2 className="text-lg font-semibold text-gray-800 mb-1">📄 Product Specification Sheet</h2>
+        <p className="text-sm text-gray-500 mb-3">
+          Lembar spesifikasi produk untuk pembeli luar negeri (tombol &quot;Download Spec Sheet&quot; di halaman Wholesale). Isinya bisa
+          diubah kapan saja: produk, spesifikasi, MOQ, sertifikat, kontak.
+        </p>
+        <Link href="/admin/settings/spec-sheet" className="inline-block px-4 py-2 bg-green-700 text-white rounded-lg text-sm font-semibold hover:bg-green-800">
+          Ubah spec sheet
+        </Link>
+      </div>
+
       {/* Exporter data for the export documents */}
       <div className="bg-white rounded-xl border border-gray-200 p-6 max-w-2xl">
         <h2 className="text-lg font-semibold text-gray-800 mb-1">🌏 Ekspor (dokumen USD)</h2>

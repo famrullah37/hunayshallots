@@ -10,6 +10,8 @@ datasource db {
 model Product {
   id            String   @id @default(cuid())
   slug          String   @unique
+  // Kode barang (BM-001, ...): unique among products, checked in code. See src/lib/item-code.ts.
+  code          String?
   nameId        String   @map("name_id")
   nameEn        String   @map("name_en")
   descriptionId String?  @map("description_id")
@@ -308,6 +310,8 @@ model CashEntry {
 model Material {
   id        String   @id @default(cuid())
   name      String
+  // Kode barang (BB-001, KM-001, ...): unique among materials, checked in code.
+  code      String?
   kind      String // "bahan_baku" | "hasil_produksi" | "kemasan"
   unit      String // kg, liter, pcs, ...
   stock     Float    @default(0) // never below zero: taking out more than is in stock is refused

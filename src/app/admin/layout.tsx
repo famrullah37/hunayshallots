@@ -10,6 +10,7 @@ import { prisma } from "@/lib/prisma";
 import { getGoLive } from "@/lib/golive";
 import { formatWibDate } from "@/lib/period";
 import { getStockAlerts } from "@/lib/stock-alerts";
+import { ensureItemCodes } from "@/lib/item-code-server";
 
 type Item = { href: string; label: string; roles: Role[]; match?: string[] };
 type Entry = Item | { label: string; adminLabel?: string; roles: Role[]; children: Item[] };
@@ -86,6 +87,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   if (!user) return <div className="min-h-screen bg-gray-50">{children}</div>;
   // Each page view counts as activity: extend the session (it ends after 30 min idle).
   await keepAlive();
+  // Products and materials made before kode barang existed get one (once per server start).
+  await ensureItemCodes();
   // What this role sees: groups keep only their allowed items; a single item becomes a plain link.
   const entries = NAV.filter((n) => n.roles.includes(user.role)).flatMap((n): NavEntry[] => {
     if (!("children" in n)) return [{ href: n.href, label: n.label, match: n.match }];

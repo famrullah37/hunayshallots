@@ -62,7 +62,10 @@ export default async function AdminProductsPage() {
                         </div>
                       )}
                       <div>
-                        <p className="font-medium text-gray-900">{product.nameId}</p>
+                        <p className="font-medium text-gray-900">
+                          {product.code && <span className="mr-1.5 font-mono text-xs text-gray-500">{product.code}</span>}
+                          {product.nameId}
+                        </p>
                         <p className="text-gray-400 text-xs">{product.nameEn}</p>
                       </div>
                     </div>

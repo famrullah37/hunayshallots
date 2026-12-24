@@ -28,6 +28,7 @@ export default async function QuotationPage({ params }: { params: Promise<{ id: 
   const docPhone = await getDocPhone();
   const company = await getCompanyProfile();
   const items = q.items as QuotationItem[];
+  const withCode = items.some((i) => i.code);
   const subtotal = items.reduce((t, i) => t + i.price * i.quantity, 0);
   const st = QUOTATION_STATUS[q.status] ?? QUOTATION_STATUS.draft;
   const date = formatWibDate(toWibDate(q.createdAt));
@@ -144,6 +145,7 @@ export default async function QuotationPage({ params }: { params: Promise<{ id: 
           <thead>
             <tr className="border-y border-black text-left">
               <th className="py-2 pr-2 w-8">No</th>
+              {withCode && <th className="py-2 pr-2 w-24">Kode</th>}
               <th className="py-2 pr-2">Produk</th>
               <th className="py-2 pr-2 text-right w-20">Jumlah</th>
               <th className="py-2 pr-2 text-right w-32">Harga / pcs</th>
@@ -154,6 +156,7 @@ export default async function QuotationPage({ params }: { params: Promise<{ id: 
             {items.map((i, n) => (
               <tr key={n} className="border-b border-gray-300">
                 <td className="py-2 pr-2">{n + 1}</td>
+                {withCode && <td className="py-2 pr-2 font-mono text-xs">{i.code ?? "-"}</td>}
                 <td className="py-2 pr-2">{i.name}</td>
                 <td className="py-2 pr-2 text-right">{i.quantity} pcs</td>
                 <td className="py-2 pr-2 text-right">{formatIDR(i.price)}</td>

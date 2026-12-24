@@ -13,7 +13,7 @@ import { LOGO_ONLY_CERTIFICATES, MARKETS as MARKET_LIST } from "@/lib/company";
 
 const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://hunayshallots.com";
 const PAGE_URL = `${BASE_URL}/wholesale`;
-const SPEC_SHEET = "/hunay-spec-sheet.pdf";
+const SPEC_SHEET = "/spec-sheet";
 
 // ─── Export terms ────────────────────────────────────────────────────────────
 // TODO(Hunay): replace every "On request" with confirmed figures before promoting
@@ -191,7 +191,7 @@ export default function WholesalePage() {
             <a href="#quote" className="bg-forest-green text-white px-8 py-3 rounded-full font-semibold hover:bg-green-800 transition">
               Request a Quote
             </a>
-            <a href={SPEC_SHEET} download className="border-2 border-forest-green text-forest-green px-8 py-3 rounded-full font-semibold hover:bg-forest-green hover:text-white transition">
+            <a href={SPEC_SHEET} target="_blank" rel="noopener" className="border-2 border-forest-green text-forest-green px-8 py-3 rounded-full font-semibold hover:bg-forest-green hover:text-white transition">
               Download Spec Sheet (PDF)
             </a>
             <a href={WA_LINK} target="_blank" rel="noopener noreferrer" className="border-2 border-forest-green text-forest-green px-8 py-3 rounded-full font-semibold hover:bg-forest-green hover:text-white transition">

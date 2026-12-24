@@ -10,7 +10,7 @@ import { spreadDiscount } from "@/lib/voucher";
 import { addDays, isDate, startOf, toWibDate } from "@/lib/period";
 
 export type FormResult = { ok: boolean; message: string } | null;
-export type QuotationItem = { productId: string; name: string; quantity: number; price: number };
+export type QuotationItem = { productId: string; code?: string | null; name: string; quantity: number; price: number };
 
 const int = (v: FormDataEntryValue | null, max = 1_000_000_000) => {
   const n = Math.round(Number(String(v ?? "").replace(/\D/g, "")));
@@ -46,13 +46,13 @@ export async function saveQuotation(_prev: FormResult, formData: FormData): Prom
   const productIds = formData.getAll("productId").map(String);
   const qtys = formData.getAll("quantity");
   const prices = formData.getAll("price");
-  const products = await prisma.product.findMany({ where: { id: { in: productIds.filter(Boolean) } }, select: { id: true, nameId: true } });
+  const products = await prisma.product.findMany({ where: { id: { in: productIds.filter(Boolean) } }, select: { id: true, nameId: true, code: true } });
   const items: QuotationItem[] = [];
   for (let i = 0; i < productIds.length; i++) {
     const p = products.find((x) => x.id === productIds[i]);
     const quantity = int(qtys[i], 1_000_000);
     if (!p || quantity <= 0) continue;
-    items.push({ productId: p.id, name: p.nameId, quantity, price: int(prices[i]) });
+    items.push({ productId: p.id, code: p.code, name: p.nameId, quantity, price: int(prices[i]) });
   }
   if (items.length === 0) return { ok: false, message: "Isi minimal satu produk dengan jumlahnya." };
 

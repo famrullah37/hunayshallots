@@ -42,7 +42,7 @@ export default async function PosPage() {
   const list = products
     .filter((p) => p.showInPos)
     .sort((a, b) => Number(b.isActive) - Number(a.isActive))
-    .map((p) => ({ id: p.id, name: p.nameId, price: p.price, stock: p.stock, imageUrl: p.imageUrl, category: p.category }));
+    .map((p) => ({ id: p.id, code: p.code, name: p.nameId, price: p.price, stock: p.stock, imageUrl: p.imageUrl, category: p.category }));
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-2 mb-4 print:hidden">

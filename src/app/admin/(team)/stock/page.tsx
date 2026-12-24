@@ -111,7 +111,10 @@ async function ProductStock({ canEdit }: { canEdit: boolean }) {
                 return (
                   <tr key={p.id} className="hover:bg-gray-50">
                     <td className="px-4 py-3">
-                      <p className="font-medium text-gray-900">{p.nameId}</p>
+                      <p className="font-medium text-gray-900">
+                        {p.code && <span className="mr-1.5 font-mono text-xs text-gray-500">{p.code}</span>}
+                        {p.nameId}
+                      </p>
                       {!p.isActive && <p className="text-xs text-gray-400">Nonaktif</p>}
                     </td>
                     <td className="px-4 py-3">
@@ -197,7 +200,10 @@ async function MaterialStock({
                 return (
                   <tr key={m.id} className={m.isActive ? "hover:bg-gray-50" : "opacity-60"}>
                     <td className="px-4 py-3 align-top">
-                      <p className="font-medium text-gray-900">{m.name}</p>
+                      <p className="font-medium text-gray-900">
+                        {m.code && <span className="mr-1.5 font-mono text-xs text-gray-500">{m.code}</span>}
+                        {m.name}
+                      </p>
                       <p className="text-xs text-gray-400">
                         {m.minStock > 0 ? `min. ${showQty(m.minStock, m.unit, kind)}` : "tanpa batas minimum"}
                         {m.usedInPacking && " · dipakai saat kemas"}
@@ -319,7 +325,7 @@ function MaterialFields({
 }: {
   action: typeof saveMaterial;
   kind: MaterialKind;
-  material?: { id: string; name: string; unit: string; minStock: number; usedInPacking: boolean | null };
+  material?: { id: string; name: string; code: string | null; unit: string; minStock: number; usedInPacking: boolean | null };
 }) {
   const info = MATERIAL_KINDS.find((k) => k.value === kind)!;
   const listId = `units-${kind}-${material?.id ?? "new"}`;
@@ -330,6 +336,16 @@ function MaterialFields({
       <label className="col-span-2">
         <span className="block text-xs text-gray-500 mb-1">Nama</span>
         <input name="name" required maxLength={100} defaultValue={material?.name} className={`w-full ${input}`} />
+      </label>
+      <label className="col-span-2">
+        <span className="block text-xs text-gray-500 mb-1">Kode barang</span>
+        <input
+          name="code"
+          maxLength={20}
+          defaultValue={material?.code ?? ""}
+          placeholder="kosong = otomatis"
+          className={`w-full uppercase ${input}`}
+        />
       </label>
       <label>
         <span className="block text-xs text-gray-500 mb-1">Satuan</span>

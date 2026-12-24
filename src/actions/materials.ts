@@ -8,6 +8,8 @@ import { requireAdmin, requirePermission } from "@/actions/auth";
 import { MAX_QTY, formatQty, isMaterialKind, moveMaterial, parseQty, reverseMovements, roundQty } from "@/lib/materials";
 import { addDays, isDate, startOf, toWibDate } from "@/lib/period";
 import { STAFF_BACKDATE_DAYS } from "@/lib/cash";
+import { materialCodePrefix, normalizeItemCode } from "@/lib/item-code";
+import { resolveItemCode } from "@/lib/item-code-server";
 
 export type FormResult = { ok: boolean; message: string } | null;
 
@@ -97,16 +99,22 @@ export async function saveMaterial(_prev: FormResult, formData: FormData): Promi
   // Bumbu added while packing: offered in packing recipes, left out of Catat Goreng.
   const usedInPacking = kind === "bahan_baku" ? formData.get("usedInPacking") === "1" : null;
 
-  if (id) {
-    await prisma.material.updateMany({ where: { id }, data: { name, kind, unit, minStock, usedInPacking } });
-  } else {
+  if (!id) {
     const dup = await prisma.material.findFirst({ where: { kind, name: { equals: name, mode: "insensitive" } } });
     if (dup) return { ok: false, message: `"${name}" sudah ada.` };
-    await prisma.material.create({ data: { name, kind, unit, minStock, usedInPacking } });
   }
+  // Kode barang: the typed one when free, else the next number for the kind (BB / HP / KM).
+  const saved = await prisma.$transaction(async (tx) => {
+    const r = await resolveItemCode(tx, "material", normalizeItemCode(formData.get("code")), materialCodePrefix(kind), id || undefined);
+    if ("error" in r) return r;
+    if (id) await tx.material.updateMany({ where: { id }, data: { name, kind, unit, minStock, usedInPacking, code: r.code } });
+    else await tx.material.create({ data: { name, kind, unit, minStock, usedInPacking, code: r.code } });
+    return r;
+  });
+  if ("error" in saved) return { ok: false, message: saved.error };
   refresh();
   await logActivity("stok", id ? "ubah bahan" : "tambah bahan", `${name} (${kind}, ${unit}${usedInPacking ? ", dipakai saat kemas" : ""})`, id || null);
-  return { ok: true, message: id ? `Tersimpan: ${name}` : `Ditambahkan: ${name} (${unit})` };
+  return { ok: true, message: id ? `Tersimpan: ${saved.code} ${name}` : `Ditambahkan: ${saved.code} ${name} (${unit})` };
 }
 
 export async function setMaterialActive(id: string, isActive: boolean) {

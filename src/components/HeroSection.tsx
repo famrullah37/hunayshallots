@@ -39,7 +39,7 @@ export default function HeroSection() {
               </Link>
             </div>
             <a
-              href="/hunay-spec-sheet.pdf"
+              href="/spec-sheet"
               target="_blank"
               rel="noopener"
               className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-gray-600 hover:text-forest-green"

@@ -35,6 +35,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: BASE_URL, lastModified: latest([productsUpdated, postsUpdated].filter((d): d is Date => !!d)), changeFrequency: "weekly", priority: 1 },
     { url: `${BASE_URL}/products`, lastModified: productsUpdated, changeFrequency: "weekly", priority: 0.9 },
     { url: `${BASE_URL}/wholesale`, changeFrequency: "monthly", priority: 0.9 },
+    { url: `${BASE_URL}/spec-sheet`, changeFrequency: "monthly", priority: 0.5 },
     { url: `${BASE_URL}/ja/wholesale`, changeFrequency: "monthly", priority: 0.7 },
     { url: `${BASE_URL}/ko/wholesale`, changeFrequency: "monthly", priority: 0.7 },
     { url: `${BASE_URL}/blog`, lastModified: postsUpdated, changeFrequency: "weekly", priority: 0.8 },

@@ -92,7 +92,7 @@ export default function WholesaleLocalized({ copy }: { copy: WholesaleCopy }) {
           <p className="text-lg text-gray-600 max-w-3xl mx-auto mb-8">{copy.intro}</p>
           <div className="flex flex-col sm:flex-row gap-3 justify-center">
             <a href="#quote" className="bg-forest-green text-white px-8 py-3 rounded-full font-semibold hover:bg-green-800 transition">{copy.ctaQuote}</a>
-            <a href="/hunay-spec-sheet.pdf" download className="border-2 border-forest-green text-forest-green px-8 py-3 rounded-full font-semibold hover:bg-forest-green hover:text-white transition">{copy.ctaSpec}</a>
+            <a href="/spec-sheet" target="_blank" rel="noopener" className="border-2 border-forest-green text-forest-green px-8 py-3 rounded-full font-semibold hover:bg-forest-green hover:text-white transition">{copy.ctaSpec}</a>
           </div>
         </section>
 
