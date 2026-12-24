@@ -334,18 +334,18 @@ function MaterialFields({
       <input type="hidden" name="kind" value={kind} />
       {material && <input type="hidden" name="id" value={material.id} />}
       <label className="col-span-2">
-        <span className="block text-xs text-gray-500 mb-1">Nama</span>
-        <input name="name" required maxLength={100} defaultValue={material?.name} className={`w-full ${input}`} />
-      </label>
-      <label className="col-span-2">
         <span className="block text-xs text-gray-500 mb-1">Kode barang</span>
         <input
           name="code"
           maxLength={20}
           defaultValue={material?.code ?? ""}
           placeholder="kosong = otomatis"
-          className={`w-full uppercase ${input}`}
+          className={`w-full font-mono uppercase ${input}`}
         />
+      </label>
+      <label className="col-span-2">
+        <span className="block text-xs text-gray-500 mb-1">Nama</span>
+        <input name="name" required maxLength={100} defaultValue={material?.name} className={`w-full ${input}`} />
       </label>
       <label>
         <span className="block text-xs text-gray-500 mb-1">Satuan</span>
