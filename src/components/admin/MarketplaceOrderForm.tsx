@@ -79,7 +79,6 @@ export default function MarketplaceOrderForm({
             <option value="shopee">Shopee</option>
             <option value="instagram">Instagram (DM)</option>
             <option value="reseller">Reseller / B2B</option>
-            <option value="pos">Penjualan Langsung (POS)</option>
           </select>
         </div>
         <div>

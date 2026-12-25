@@ -26,7 +26,12 @@ export async function saveGoLiveDate(_prev: FormResult, formData: FormData): Pro
   await requireAdmin();
   const date = String(formData.get("date") ?? "");
   if (!isDate(date)) return { ok: false, message: "Tanggal tidak valid." };
-  const before = (await getGoLive()).date;
+  const current = await getGoLive();
+  // Moving the date forward after go-live would open "reset data uji coba" again on real books.
+  if (current.live) return { ok: false, message: "Sudah go-live: tanggalnya terkunci." };
+  // A past date would lock at once, so a typing mistake could not be put right.
+  if (date < toWibDate(new Date())) return { ok: false, message: "Tanggal go-live tidak boleh sebelum hari ini." };
+  const before = current.date;
   await prisma.siteSettings.upsert({ where: { key: GO_LIVE_KEY }, update: { value: date }, create: { key: GO_LIVE_KEY, value: date } });
   refreshAll();
   if (before !== date) await logActivity("sistem", "ubah tanggal go-live", `${before} → ${date}`);

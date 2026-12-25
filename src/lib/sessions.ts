@@ -1,11 +1,12 @@
 // End every open login of one team member: after the admin resets their password or deactivates
 // the account, a session opened with the old password must not stay usable. Sessions live in
-// Redis as session:admin:<token> = "user:<id>" (see src/actions/auth.ts).
+// Redis as session:admin:<hash of the token> = signed value (see @/lib/session-token).
 
 import { redis } from "@/lib/redis";
+import { sessionPrefix } from "@/lib/session-token";
 
 export async function endUserSessions(userId: string): Promise<number> {
-  const target = `user:${userId}`;
+  const prefix = sessionPrefix(userId);
   let cursor = "0";
   let ended = 0;
   try {
@@ -15,9 +16,9 @@ export async function endUserSessions(userId: string): Promise<number> {
       if (keys.length) {
         const values = await redis.mget(...keys);
         for (let i = 0; i < keys.length; i++) {
-          if (values[i] !== target) continue;
-          const token = keys[i].slice("session:admin:".length);
-          await redis.del(keys[i], `session:admin-active:${token}`);
+          if (!values[i]?.startsWith(prefix)) continue;
+          const id = keys[i].slice("session:admin:".length);
+          await redis.del(keys[i], `session:admin-active:${id}`);
           ended++;
         }
       }

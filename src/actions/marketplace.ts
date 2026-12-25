@@ -8,6 +8,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { accountForPayment } from "@/lib/accounts-server";
 import { requirePermission } from "@/actions/auth";
+import { can, type Role } from "@/lib/roles";
 import { MARKETPLACE_STATUSES, PAYMENT_METHODS, STOCK_OUT_STATUSES } from "@/lib/status";
 import { StockShortage, applyStock, isStockShortage, type StockChannel } from "@/lib/stock";
 import { findUsableVoucher } from "@/lib/voucher-server";
@@ -49,15 +50,20 @@ function posStamp() {
   return `${parts.year}${parts.month}${parts.day}-${parts.hour}${parts.minute}${parts.second}`;
 }
 
+/** Orders without the buyer's phone and address for roles that may not see them. */
+function hideContact<T extends { customerPhone: string | null; address: string | null }>(rows: T[], role: Role): T[] {
+  return can(role, "viewBuyerContact") ? rows : rows.map((o) => ({ ...o, customerPhone: null, address: null }));
+}
+
 export async function getMarketplaceOrders() {
-  await requirePermission("viewOrders");
-  return prisma.marketplaceOrder.findMany({ orderBy: { createdAt: "desc" }, take: 500 });
+  const user = await requirePermission("viewOrders");
+  return hideContact(await prisma.marketplaceOrder.findMany({ orderBy: { createdAt: "desc" }, take: 500 }), user.role);
 }
 
 /** All manual orders in [start, end) — for reports, which must not be cut off by the list limit. */
 export async function getMarketplaceOrdersBetween(start: Date, end: Date) {
-  await requirePermission("viewOrders");
-  return prisma.marketplaceOrder.findMany({ where: { createdAt: { gte: start, lt: end } } });
+  const user = await requirePermission("viewOrders");
+  return hideContact(await prisma.marketplaceOrder.findMany({ where: { createdAt: { gte: start, lt: end } } }), user.role);
 }
 
 export async function createMarketplaceOrder(formData: FormData) {
@@ -70,6 +76,8 @@ export async function createMarketplaceOrder(formData: FormData) {
     // Random suffix: two cashiers saving in the same second must not collide with the duplicate check.
     (AUTO_PREFIX[channel] ? `${AUTO_PREFIX[channel]}-${posStamp()}-${Math.random().toString(36).slice(2, 5).toUpperCase()}` : "");
   if (!CHANNELS.includes(channel) || !externalId) throw new Error("Kanal dan nomor pesanan wajib diisi");
+  // This form takes the price from the browser; POS sales always use the list price (createPosSale).
+  if (channel === "pos") throw new Error("Penjualan langsung dicatat lewat layar POS.");
   const payment = String(formData.get("paymentMethod") ?? "");
   const paymentMethod =
     DIRECT.includes(channel) && PAYMENT_METHODS.some((m) => m.value === payment) ? payment : null;
@@ -353,9 +361,17 @@ async function depositGate(id: string, status: string): Promise<string | null> {
 }
 
 /** Returns a message when the change is refused (e.g. not enough stock). */
-export async function updateMarketplaceOrderStatus(id: string, status: string): Promise<string | void> {
+export async function updateMarketplaceOrderStatus(id: string, status: string, rawReason?: string): Promise<string | void> {
   const user = await requirePermission("changeOrderStatus");
   if (!MARKETPLACE_STATUSES.some((s) => s.value === status)) return;
+  // A POS sale is paid on the spot: cancelling one lowers the expected drawer cash, so a cashier
+  // could keep the money without a difference showing. Only the admin changes its status.
+  const reason = typeof rawReason === "string" ? rawReason.trim().slice(0, 200) : "";
+  const target = await prisma.marketplaceOrder.findUnique({ where: { id }, select: { channel: true } });
+  if (target?.channel === "pos") {
+    if (user.role !== "admin") return "Status penjualan POS hanya bisa diubah oleh Admin.";
+    if (status === "batal" && reason.length < 5) return "Tulis alasan pembatalannya (minimal 5 huruf).";
+  }
   const refused = await depositGate(id, status);
   if (refused) return refused;
   let order;
@@ -382,7 +398,7 @@ export async function updateMarketplaceOrderStatus(id: string, status: string): 
     if (isStockShortage(e)) return e.message;
     throw e;
   }
-  await logActivity("pesanan", "ubah status", `${await describeOrder(order.channel, id)} → ${statusText(status)}`, id, user);
+  await logActivity("pesanan", "ubah status", `${await describeOrder(order.channel, id)} → ${statusText(status)}${reason ? ` · alasan: ${reason}` : ""}`, id, user);
   await markPaidWhenDone(order.channel, id, status, order.paymentMethod, user);
   revalidatePath("/admin/cash");
   revalidatePath("/admin/finance");

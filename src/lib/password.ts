@@ -10,6 +10,9 @@ export async function hashPassword(password: string): Promise<string> {
   return `${salt}:${hash.toString("hex")}`;
 }
 
+/** Matches no password: checked when a username does not exist, so both cases take as long. */
+export const DUMMY_HASH = `${"0".repeat(32)}:${"0".repeat(128)}`;
+
 export async function verifyPassword(password: string, stored: string): Promise<boolean> {
   const [salt, hashHex] = stored.split(":");
   if (!salt || !hashHex) return false;

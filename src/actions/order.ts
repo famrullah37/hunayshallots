@@ -11,6 +11,7 @@ import { prisma } from "@/lib/prisma";
 import { nextDocNumber } from "@/lib/doc-number";
 import { redis } from "@/lib/redis";
 import { requirePermission } from "@/actions/auth";
+import { can, type Role } from "@/lib/roles";
 import { revalidatePath } from "next/cache";
 import { isStatus, LOCAL_STATUSES } from "@/lib/status";
 import { fetchLocalOrders, setLocalOrderStatus } from "@/lib/bawanghunay";
@@ -124,15 +125,20 @@ export async function submitOrder(input: OrderInput): Promise<{ ok: boolean }> {
   return { ok: false };
 }
 
+/** Orders without the buyer's phone and address for roles that may not see them. */
+function hideContact<T extends { whatsapp: string; address: string; postalCode: string | null }>(rows: T[], role: Role): T[] {
+  return can(role, "viewBuyerContact") ? rows : rows.map((o) => ({ ...o, whatsapp: "", address: "", postalCode: null }));
+}
+
 export async function getOrders() {
-  await requirePermission("viewOrders");
-  return prisma.order.findMany({ orderBy: { createdAt: "desc" }, take: 500 });
+  const user = await requirePermission("viewOrders");
+  return hideContact(await prisma.order.findMany({ orderBy: { createdAt: "desc" }, take: 500 }), user.role);
 }
 
 /** All orders in [start, end) — for reports, which must not be cut off by the list limit. */
 export async function getOrdersBetween(start: Date, end: Date) {
-  await requirePermission("viewOrders");
-  return prisma.order.findMany({ where: { createdAt: { gte: start, lt: end } } });
+  const user = await requirePermission("viewOrders");
+  return hideContact(await prisma.order.findMany({ where: { createdAt: { gte: start, lt: end } } }), user.role);
 }
 
 /** Returns a message when the change is refused (e.g. not enough stock). */

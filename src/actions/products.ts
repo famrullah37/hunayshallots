@@ -105,7 +105,7 @@ export async function createProduct(formData: FormData) {
 
 export async function updateProduct(id: string, formData: FormData) {
   const user = await requireTeam();
-  const before = await prisma.product.findUnique({ where: { id }, select: { price: true, isActive: true, showInPos: true, category: true } });
+  const before = await prisma.product.findUnique({ where: { id }, select: { price: true, exportPrice: true, resellerPrice: true, isActive: true, showInPos: true, category: true } });
   const data = readProduct(formData);
   if (before && before.category !== data.category) {
     // A paket satuan in a box's recipe must stay a paket (else the box would take sellable
@@ -117,8 +117,11 @@ export async function updateProduct(id: string, formData: FormData) {
   }
   const after = await withCode(formData, data.category, id, (tx, code) => tx.product.update({ where: { id }, data: { ...data, code } }));
   if (user.role === "admin" && formData.has("costPrice")) await saveProductCost(id, formData.get("costPrice"));
+  const num = (n: number | null) => n?.toLocaleString("id-ID") ?? "kosong";
   const changes = [
-    before && before.price !== after.price && `harga ${before.price.toLocaleString("id-ID")} → ${after.price.toLocaleString("id-ID")}`,
+    before && before.price !== after.price && `harga ${num(before.price)} → ${num(after.price)}`,
+    before && before.exportPrice !== after.exportPrice && `harga ekspor ${num(before.exportPrice)} → ${num(after.exportPrice)}`,
+    before && before.resellerPrice !== after.resellerPrice && `harga reseller ${num(before.resellerPrice)} → ${num(after.resellerPrice)}`,
     before && before.isActive !== after.isActive && (after.isActive ? "tampil di website" : "disembunyikan dari website"),
     before && before.showInPos !== after.showInPos && (after.showInPos ? "tampil di POS" : "dihapus dari POS"),
   ].filter(Boolean);

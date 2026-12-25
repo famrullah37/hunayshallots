@@ -125,7 +125,7 @@ export default async function CloseCashPage({ searchParams }: { searchParams: Pr
               </tbody>
             </table>
           </div>
-          <p className="mt-2 text-xs text-gray-500">Transaksi dicoret = dibatalkan (tidak dihitung). Membatalkan penjualan: menu Pesanan, filter POS.</p>
+          <p className="mt-2 text-xs text-gray-500">Transaksi dicoret = dibatalkan (tidak dihitung). Membatalkan penjualan: oleh Admin, menu Pesanan, filter POS.</p>
         </details>
       )}
 

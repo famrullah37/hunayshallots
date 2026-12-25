@@ -8,6 +8,7 @@ import AdminNav, { type NavEntry } from "@/components/admin/AdminNav";
 import DarkModeToggle, { DARK_MODE_SCRIPT } from "@/components/admin/DarkModeToggle";
 import { prisma } from "@/lib/prisma";
 import { getGoLive } from "@/lib/golive";
+import { TWO_FACTOR_OFFERED } from "@/lib/two-factor";
 import { formatWibDate } from "@/lib/period";
 import { getStockAlerts } from "@/lib/stock-alerts";
 import { ensureItemCodes } from "@/lib/item-code-server";
@@ -124,9 +125,15 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         </div>
         <div className="flex items-center gap-4 text-sm">
           <DarkModeToggle />
-          <span className="text-green-200">
-            {user.name} · {roleLabel(user.role)}
-          </span>
+          {TWO_FACTOR_OFFERED ? (
+            <Link href="/admin/keamanan" className="text-green-200 hover:text-white hover:underline" title="Keamanan akun: login 2 langkah">
+              {user.name} · {roleLabel(user.role)}
+            </Link>
+          ) : (
+            <span className="text-green-200">
+              {user.name} · {roleLabel(user.role)}
+            </span>
+          )}
           <LogoutButton />
         </div>
       </nav>

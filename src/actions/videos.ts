@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { v2 as cloudinary } from "cloudinary";
 import { DEFAULT_VIDEOS } from "@/lib/video-defaults";
 import { requireAdmin } from "@/actions/auth";
+import { logActivity } from "@/lib/activity";
 
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
@@ -31,7 +32,7 @@ function checkVideoUrl(url: unknown): string | null {
 const title = (v: unknown, fallback: string) => String(v ?? "").trim().slice(0, 120) || fallback;
 
 export async function updateGalleryVideo(rawSlot: number, rawUrl: string | null) {
-  await requireAdmin();
+  const user = await requireAdmin();
   const slot = checkSlot(rawSlot);
   const videoUrl = checkVideoUrl(rawUrl);
   const def = DEFAULT_VIDEOS[slot - 1];
@@ -45,12 +46,13 @@ export async function updateGalleryVideo(rawSlot: number, rawUrl: string | null)
       videoUrl,
     },
   });
+  await logActivity("sistem", videoUrl ? "ganti video" : "hapus video", `Galeri slot ${slot}`, null, user);
   revalidatePath("/");
   revalidatePath("/admin/videos");
 }
 
 export async function updateGalleryVideoTitle(rawSlot: number, rawId: string, rawEn: string) {
-  await requireAdmin();
+  const user = await requireAdmin();
   const slot = checkSlot(rawSlot);
   const def = DEFAULT_VIDEOS[slot - 1];
   const titleId = title(rawId, def.titleId);
@@ -65,6 +67,7 @@ export async function updateGalleryVideoTitle(rawSlot: number, rawId: string, ra
       videoUrl: def.videoUrl,
     },
   });
+  await logActivity("sistem", "ubah judul video", `Galeri slot ${slot}: ${titleEn}`, null, user);
   revalidatePath("/");
   revalidatePath("/admin/videos");
 }

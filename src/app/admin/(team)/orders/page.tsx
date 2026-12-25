@@ -157,7 +157,7 @@ export default async function AdminOrdersPage({
           paidBy={p?.paidBy}
           paidAt={p?.paidAt}
           onChange={setPaid.bind(null, channelOf(e), e.order.id)}
-          readOnly={!canMarkPaid}
+          readOnly={!canMarkPaid || (isPayoutChannel(channelOf(e)) && user.role !== "admin")}
         />
       )}
       </>
@@ -284,6 +284,7 @@ export default async function AdminOrdersPage({
                 readOnly={!canChangeStatus}
                 canEditCustomer={canEditCustomer}
                 contact={canSeeContact}
+                isAdmin={user.role === "admin"}
                 shipping={shippingBox(e)}
                 deposit={
                   isDepositChannel(e.order.channel) ? (
@@ -403,8 +404,11 @@ function MarketplaceOrderCard({
   shipping,
   deposit,
   contact,
+  isAdmin,
 }: {
   order: MarketplaceOrder;
+  /** Only the admin changes the status of a POS sale. */
+  isAdmin: boolean;
   paid: React.ReactNode;
   readOnly: boolean;
   canEditCustomer: boolean;
@@ -430,7 +434,8 @@ function MarketplaceOrderCard({
             handledBy={o.handledBy}
             options={marketplaceStatusesFor(o.channel)}
             onChange={updateMarketplaceOrderStatus.bind(null, o.id)}
-            readOnly={readOnly}
+            readOnly={readOnly || (o.channel === "pos" && !isAdmin)}
+            askReason={o.channel === "pos" ? "batal" : undefined}
           />
           <span className="text-xs text-gray-400">{dateTime(o.createdAt)}</span>
         </div>

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requirePermission } from "@/actions/auth";
 import FinanceTabs from "@/components/admin/FinanceTabs";
 import ActionForm from "@/components/admin/ActionForm";
@@ -17,8 +18,8 @@ import { prisma } from "@/lib/prisma";
 import { can } from "@/lib/roles";
 import { TRANSFER_CATEGORIES } from "@/lib/cash";
 import { formatIDR } from "@/lib/currency";
-import { decryptField } from "@/lib/field-crypto";
 import { owedToVendor } from "@/lib/payables-server";
+import { transferWarnings, vendorOfDebt } from "@/lib/vendor-bank";
 import { addDays, formatWibDate, toWibDate } from "@/lib/period";
 
 export const dynamic = "force-dynamic";
@@ -56,14 +57,14 @@ export default async function PaymentRequestsPage({
   if (canRequest && params.vendor) {
     const owed = await owedToVendor(prisma, params.vendor);
     if (owed.owed > 0) {
-      const v = owed.vendorId ? await prisma.vendor.findUnique({ where: { id: owed.vendorId } }) : null;
+      const v = await vendorOfDebt(owed);
       vendorPrefill = {
         key: params.vendor,
         name: v?.name ?? owed.vendor ?? "",
         owed: owed.owed,
         bankName: v?.bankName ?? "",
-        bankAccount: decryptField(v?.bankAccount) ?? "",
-        bankHolder: decryptField(v?.bankHolder) ?? "",
+        bankAccount: v?.bankAccount ?? "",
+        bankHolder: v?.bankHolder ?? "",
       };
     }
   }
@@ -73,6 +74,7 @@ export default async function PaymentRequestsPage({
   const waiting = requests.filter((r) => r.status === "diajukan");
   const approved = requests.filter((r) => r.status === "disetujui");
   const history = requests.filter((r) => !["diajukan", "disetujui"].includes(r.status));
+  const warnings = await transferWarnings([...waiting, ...approved]);
 
   const kasForm = (
     <section className="bg-white rounded-xl border border-gray-200 p-5">
@@ -146,22 +148,42 @@ export default async function PaymentRequestsPage({
           <span className="block text-gray-600 mb-1">Nominal (Rp)</span>
           <input name="amount" inputMode="numeric" required defaultValue={nominal} className={input} />
         </label>
-        <label className="text-sm">
-          <span className="block text-gray-600 mb-1">Penerima</span>
-          <input name="payeeName" required maxLength={120} defaultValue={vendorPrefill?.name ?? ""} placeholder="mis. UD Makmur Jaya" className={input} />
-        </label>
-        <label className="text-sm">
-          <span className="block text-gray-600 mb-1">Bank tujuan</span>
-          <input name="bankName" required maxLength={60} defaultValue={vendorPrefill?.bankName ?? ""} placeholder="BCA / BRI / Mandiri" className={input} />
-        </label>
-        <label className="text-sm">
-          <span className="block text-gray-600 mb-1">No. rekening</span>
-          <input name="bankAccount" required inputMode="numeric" maxLength={30} defaultValue={vendorPrefill?.bankAccount ?? ""} className={`${input} font-mono`} />
-        </label>
-        <label className="text-sm sm:col-span-2">
-          <span className="block text-gray-600 mb-1">Atas nama</span>
-          <input name="bankHolder" maxLength={100} defaultValue={vendorPrefill?.bankHolder ?? ""} className={input} />
-        </label>
+        {vendorPrefill ? (
+          // Always the account in Data Vendor (the server ignores any other), so it is shown, not typed.
+          <div className="text-sm sm:col-span-2">
+            <span className="block text-gray-600 mb-1">Rekening tujuan (dari Data Vendor)</span>
+            {vendorPrefill.bankAccount ? (
+              <p className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-gray-900">
+                {vendorPrefill.bankName} <span className="font-mono">{vendorPrefill.bankAccount}</span>
+                {vendorPrefill.bankHolder && ` a.n. ${vendorPrefill.bankHolder}`}
+              </p>
+            ) : (
+              <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-800">Belum ada rekening. Lengkapi dulu di Data Vendor.</p>
+            )}
+            <Link href="/admin/cash/vendor" className="mt-1 inline-block text-xs text-green-700 hover:underline">
+              Ubah di Data Vendor →
+            </Link>
+          </div>
+        ) : (
+          <>
+            <label className="text-sm">
+              <span className="block text-gray-600 mb-1">Penerima</span>
+              <input name="payeeName" required maxLength={120} placeholder="mis. UD Makmur Jaya" className={input} />
+            </label>
+            <label className="text-sm">
+              <span className="block text-gray-600 mb-1">Bank tujuan</span>
+              <input name="bankName" required maxLength={60} placeholder="BCA / BRI / Mandiri" className={input} />
+            </label>
+            <label className="text-sm">
+              <span className="block text-gray-600 mb-1">No. rekening</span>
+              <input name="bankAccount" required inputMode="numeric" maxLength={30} className={`${input} font-mono`} />
+            </label>
+            <label className="text-sm sm:col-span-2">
+              <span className="block text-gray-600 mb-1">Atas nama</span>
+              <input name="bankHolder" maxLength={100} className={input} />
+            </label>
+          </>
+        )}
         <label className="text-sm sm:col-span-2">
           <span className="block text-gray-600 mb-1">Untuk apa</span>
           <textarea
@@ -206,6 +228,17 @@ export default async function PaymentRequestsPage({
         {r.decidedBy && r.status !== "dibatalkan" && ` · disetujui/diputus ${r.decidedBy}`}
         {r.decisionNote && ` · "${r.decisionNote}"`}
       </p>
+      {warnings.has(r.id) && (
+        <div role="alert" className="!mt-2 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-red-800">
+          <p className="font-semibold">⚠ Periksa rekening sebelum transfer</p>
+          <ul className="list-disc pl-5">
+            {warnings.get(r.id)!.map((w) => (
+              <li key={w}>{w}</li>
+            ))}
+          </ul>
+          <p className="mt-1 text-xs">Pastikan ke vendor lewat nomor telepon yang sudah Anda kenal, bukan nomor dari pengajuan atau pesan yang baru masuk.</p>
+        </div>
+      )}
     </div>
   );
 

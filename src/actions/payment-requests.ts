@@ -11,6 +11,7 @@ import { TRANSFER_CATEGORIES } from "@/lib/cash";
 import { can } from "@/lib/roles";
 import { decryptField, encryptField, isEncryptionReady } from "@/lib/field-crypto";
 import { allocateVendorPayment, owedToVendor } from "@/lib/payables-server";
+import { vendorOfDebt } from "@/lib/vendor-bank";
 import { addDays, isDate, startOf, toWibDate } from "@/lib/period";
 
 export type FormResult = { ok: boolean; message: string } | null;
@@ -108,17 +109,30 @@ export async function createPaymentRequest(_prev: FormResult, formData: FormData
   } else {
     const vendorKey = String(formData.get("vendorKey") ?? "") || null;
     const category = String(formData.get("category") ?? "") || null;
-    const payeeName = String(formData.get("payeeName") ?? "").trim().slice(0, 120);
-    const bankName = String(formData.get("bankName") ?? "").trim().slice(0, 60);
-    const bankAccount = String(formData.get("bankAccount") ?? "").replace(/[\s.-]/g, "");
-    const bankHolder = String(formData.get("bankHolder") ?? "").trim().slice(0, 100);
+    let payeeName = String(formData.get("payeeName") ?? "").trim().slice(0, 120);
+    let bankName = String(formData.get("bankName") ?? "").trim().slice(0, 60);
+    let bankAccount = String(formData.get("bankAccount") ?? "").replace(/[\s.-]/g, "");
+    let bankHolder = String(formData.get("bankHolder") ?? "").trim().slice(0, 100);
+    const owed = vendorKey ? await owedToVendor(prisma, vendorKey) : null;
+    if (owed) {
+      if (!owed.owed) return { ok: false, message: "Vendor ini tidak punya hutang tempo yang terbuka." };
+      // A debt is paid to the account in Data Vendor, whatever the form sent: changing that account
+      // is logged and shown to the director, typing another one here would not be.
+      const v = await vendorOfDebt(owed);
+      if (!v) return { ok: false, message: `Vendor ${owed.vendor ?? "ini"} belum terdaftar di Data Vendor. Tambahkan dulu, lengkap dengan rekeningnya.` };
+      if (!v.bankName || !v.bankAccount) return { ok: false, message: `Rekening ${v.name} belum ada di Data Vendor. Lengkapi dulu, lalu ajukan lagi.` };
+      payeeName = v.name;
+      bankName = v.bankName;
+      bankAccount = v.bankAccount.replace(/[\s.-]/g, "");
+      bankHolder = v.bankHolder ?? "";
+      if (!/^\d{4,30}$/.test(bankAccount) || bankHolder === "(terenkripsi)")
+        return { ok: false, message: `Rekening ${v.name} di Data Vendor tidak terbaca atau tidak valid. Hubungi admin.` };
+    }
     if (!payeeName || !bankName || !bankAccount) return { ok: false, message: "Isi penerima, bank dan no. rekening tujuan." };
     if (!/^\d{4,30}$/.test(bankAccount)) return { ok: false, message: "No. rekening hanya boleh berisi angka." };
     if (!isEncryptionReady())
       return { ok: false, message: "Kunci enkripsi data belum diatur di server (DATA_ENCRYPTION_KEY), jadi no. rekening belum bisa disimpan." };
-    if (vendorKey) {
-      const owed = await owedToVendor(prisma, vendorKey);
-      if (!owed.owed) return { ok: false, message: "Vendor ini tidak punya hutang tempo yang terbuka." };
+    if (vendorKey && owed) {
       if (amount > owed.owed) return { ok: false, message: `Lebih dari sisa hutang ${owed.vendor ?? "vendor"} (${formatIDR(owed.owed)}).` };
       // Requests still waiting for the director already cover part of the debt: never ask twice.
       const pending = (await pendingByVendor()).get(vendorKey);

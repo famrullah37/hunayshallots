@@ -10,6 +10,13 @@ const securityHeaders = [
     key: "Content-Security-Policy",
     value: "object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'; upgrade-insecure-requests",
   },
+  // Trial run of a script allow-list: reported in the browser console only, nothing is blocked.
+  // Once no page reports a script it needs, move this into the policy above.
+  {
+    key: "Content-Security-Policy-Report-Only",
+    value:
+      "script-src 'self' 'unsafe-inline' https://analytics.hunayshallots.com https://upload-widget.cloudinary.com https://widget.cloudinary.com",
+  },
   { key: "Strict-Transport-Security", value: "max-age=31536000" },
   { key: "X-Frame-Options", value: "SAMEORIGIN" },
   { key: "X-Content-Type-Options", value: "nosniff" },
@@ -24,6 +31,10 @@ const buildTime = new Date().toLocaleString("id-ID", {
   dateStyle: "medium",
   timeStyle: "short",
 });
+
+// Only this site's own Cloudinary account: with "/**" anyone could have pictures from any account
+// resized through this server. The name is a build arg (Dockerfile); without it all are allowed.
+const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME?.trim();
 
 const nextConfig: NextConfig = {
   output: "standalone",
@@ -56,7 +67,7 @@ const nextConfig: NextConfig = {
       {
         protocol: "https",
         hostname: "res.cloudinary.com",
-        pathname: "/**",
+        pathname: cloudName ? `/${cloudName}/**` : "/**",
       },
     ],
   },

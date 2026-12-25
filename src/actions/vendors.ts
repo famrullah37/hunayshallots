@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/actions/auth";
 import { toWibDate } from "@/lib/period";
 import { phoneKey, vendorKey, isCashOnlyVendor } from "@/lib/vendor";
+import { BANK_CHANGE_ACTION, bankChange, maskBank } from "@/lib/vendor-bank";
 
 export type FormResult = { ok: boolean; message: string } | null;
 
@@ -94,7 +95,7 @@ export async function getVendors(): Promise<VendorRow[]> {
 
 /** Create, or update when formData has an id. Renaming also renames it on past purchases. */
 export async function saveVendor(_prev: FormResult, formData: FormData): Promise<FormResult> {
-  await requirePermission("manageFinance");
+  const user = await requirePermission("manageFinance");
   const id = String(formData.get("id") ?? "");
   const text = (k: string, max: number) => String(formData.get(k) ?? "").trim().replace(/\s+/g, " ").slice(0, max) || null;
   const name = text("name", 100);
@@ -133,18 +134,45 @@ export async function saveVendor(_prev: FormResult, formData: FormData): Promise
     paymentTerms: text("paymentTerms", 100),
     note: text("note", 300),
   };
+  const bank = { bankName: data.bankName, bankAccount: bankAccount || null, bankHolder: text("bankHolder", 100) };
+  let bankChanged: string | null = null;
   if (id) {
-    await prisma.$transaction([
-      prisma.vendor.updateMany({ where: { id }, data }),
-      prisma.cashEntry.updateMany({ where: { vendorId: id }, data: { vendor: name } }),
-    ]);
+    const found = await prisma.$transaction(async (tx) => {
+      const before = await tx.vendor.findUnique({ where: { id } });
+      if (!before) return false;
+      await tx.vendor.update({ where: { id }, data });
+      await tx.cashEntry.updateMany({ where: { vendorId: id }, data: { vendor: name } });
+      bankChanged = bankChange({ bankName: before.bankName, bankAccount: decryptField(before.bankAccount), bankHolder: decryptField(before.bankHolder) }, bank);
+      // Written here rather than with logActivity (which never fails): a bank account cannot
+      // change without its trace, which is also what warns the director on a transfer request.
+      if (bankChanged)
+        await tx.activityLog.create({
+          data: {
+            userId: user.id,
+            userName: user.name,
+            role: user.role,
+            module: "vendor",
+            action: BANK_CHANGE_ACTION,
+            detail: `Vendor ${name}${before.name !== name ? ` (sebelumnya ${before.name})` : ""}: ${bankChanged}`.slice(0, 500),
+            refId: id,
+          },
+        });
+      return true;
+    });
+    if (!found) return { ok: false, message: "Vendor tidak ditemukan. Muat ulang halaman." };
   } else {
     await prisma.vendor.create({ data });
   }
   revalidatePath("/admin/cash/vendor");
   revalidatePath("/admin/cash");
-  await logActivity("vendor", id ? "ubah" : "tambah", `Vendor ${name}`, id || null);
-  return { ok: true, message: id ? `Tersimpan: ${name}` : `Vendor ditambahkan: ${name}` };
+  revalidatePath("/admin/pengajuan");
+  await logActivity("vendor", id ? "ubah" : "tambah", `Vendor ${name}${id ? "" : ` · ${maskBank(bank)}`}`, id || null, user);
+  return {
+    ok: true,
+    message: id
+      ? `Tersimpan: ${name}${bankChanged ? `. Rekening berubah (${bankChanged}): Direktur melihat peringatannya di pengajuan transfer.` : ""}`
+      : `Vendor ditambahkan: ${name}`,
+  };
 }
 
 export async function setVendorActive(id: string, isActive: boolean) {

@@ -1,5 +1,8 @@
 import { requireAdmin } from "@/actions/auth";
 import { getUsers, createUser, setUserActive, resetUserPassword } from "@/actions/users";
+import { resetTwoFactor } from "@/actions/two-factor";
+import DeleteButton from "@/components/admin/DeleteButton";
+import { twoFactorIds } from "@/lib/two-factor";
 import { ROLES, isRole, roleLabel } from "@/lib/roles";
 import { CreateUserForm, ResetPasswordForm } from "@/components/admin/UserForms";
 
@@ -8,7 +11,7 @@ export const metadata = { title: "Tim | Hunay Admin" };
 
 export default async function AdminUsersPage() {
   await requireAdmin();
-  const users = await getUsers().catch(() => []);
+  const [users, twoFactor] = await Promise.all([getUsers().catch(() => []), twoFactorIds()]);
 
   return (
     <div>
@@ -42,9 +45,19 @@ export default async function AdminUsersPage() {
                 <p className="text-xs text-gray-500">
                   {isRole(u.role) ? roleLabel(u.role) : u.role}
                   {!u.isActive && " · nonaktif"}
+                  {twoFactor.has(u.id) && " · 🔐 2 langkah"}
                 </p>
               </div>
               <div className="flex items-center gap-5">
+                {twoFactor.has(u.id) && (
+                  <DeleteButton
+                    action={resetTwoFactor.bind(null, u.id)}
+                    confirmMessage={`Matikan login 2 langkah ${u.name}? Lakukan hanya bila HP dan kode cadangannya hilang, setelah memastikan langsung ke orangnya.`}
+                    className="text-sm text-gray-600 hover:text-red-600"
+                  >
+                    Reset 2 langkah
+                  </DeleteButton>
+                )}
                 <ResetPasswordForm action={resetUserPassword.bind(null, u.id)} />
                 <form action={setUserActive.bind(null, u.id, !u.isActive)}>
                   <button

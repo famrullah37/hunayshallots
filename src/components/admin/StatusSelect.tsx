@@ -9,14 +9,17 @@ export default function StatusSelect({
   onChange,
   options = STATUSES,
   readOnly = false,
+  askReason,
 }: {
   status: string;
   handledBy: string | null;
   /** Resolves to a message when the change is refused (e.g. not enough stock). */
-  onChange: (status: string) => Promise<string | void>;
+  onChange: (status: string, reason?: string) => Promise<string | void>;
   options?: readonly StatusOption[];
   /** Roles that may only view orders (kasir, gudang) see a badge instead of the select. */
   readOnly?: boolean;
+  /** Status that needs a reason (cancelling a POS sale): asked before it is sent. */
+  askReason?: string;
 }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
@@ -36,8 +39,10 @@ export default function StatusSelect({
         onChange={(e) => {
           const next = e.target.value;
           setError("");
+          const reason = next === askReason ? window.prompt("Alasan pembatalan (tercatat di Log Aktivitas):") : undefined;
+          if (reason === null) return; // cancelled: nothing changes
           startTransition(async () => {
-            const refused = await onChange(next);
+            const refused = await onChange(next, reason);
             if (refused) setError(refused);
           });
         }}

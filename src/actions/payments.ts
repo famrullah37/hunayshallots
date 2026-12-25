@@ -24,7 +24,8 @@ export async function setPaid(channel: string, orderRef: string, paid: boolean) 
   if (!CHANNELS.includes(channel) || !orderRef || orderRef.length > 100) return;
   // TikTok Shop / Shopee: the payout (date, account, amount actually paid) is recorded in
   // Keuangan -> Pencairan, never with a plain Lunas tick.
-  if (paid && isPayoutChannel(channel)) return;
+  // Undoing one is for the admin only, as in undoPayout.
+  if (isPayoutChannel(channel) && (paid || user.role !== "admin")) return;
   if (paid) {
     // POS / Instagram orders go to the account for how they were paid (tunai / transfer / QRIS).
     const method = ["tiktok", "shopee", "instagram", "reseller", "pos"].includes(channel)

@@ -3,9 +3,8 @@
 .next
 node_modules
 npm-debug.log
-.env
-.env.local
-.env.production
+.env*
+_private
 README.md
 Dockerfile
 docker-compose.yml
